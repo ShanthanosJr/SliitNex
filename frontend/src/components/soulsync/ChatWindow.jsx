@@ -3,7 +3,7 @@ import { useSelector } from 'react-redux';
 import { useChatSocket } from '../../hooks/useChatSocket';
 import { useSoulSync } from '../../hooks/useSoulSync';
 
-const ChatWindow = ({ conversationId }) => {
+const ChatWindow = ({ conversationId, targetUserId }) => {
     const { user } = useSelector(state => state.auth);
     const { apiCall } = useSoulSync();
 
@@ -15,7 +15,24 @@ const ChatWindow = ({ conversationId }) => {
 
     // Initial Fetch
     useEffect(() => {
-        if (!conversationId) return;
+        if (!conversationId && !targetUserId) return;
+        
+        if (!conversationId && targetUserId) {
+            // Fetch partner profile to mock local conversation data
+            const loadPartner = async () => {
+                try {
+                    const data = await apiCall(`/profile/${targetUserId}`);
+                    if (data.success) {
+                        setConversation({
+                            participants: [user, data.profile]
+                        });
+                    }
+                } catch(e) { console.error('Failed to resolve target ID', e); }
+            };
+            loadPartner();
+            return;
+        }
+
         const loadChat = async () => {
             try {
                 const data = await apiCall(`/conversations/${conversationId}`);
@@ -27,7 +44,7 @@ const ChatWindow = ({ conversationId }) => {
             }
         };
         loadChat();
-    }, [conversationId, apiCall, loadInitialMessages]);
+    }, [conversationId, targetUserId, apiCall, loadInitialMessages, user]);
 
     useEffect(() => {
         scrollToBottom();
@@ -48,56 +65,62 @@ const ChatWindow = ({ conversationId }) => {
         }
 
         try {
-            await apiCall(`/conversations/${conversationId}/message`, 'POST', {
+            const apiEndpoint = conversationId ? `/conversations/${conversationId}/message` : `/conversations/message`;
+            
+            const res = await apiCall(apiEndpoint, 'POST', {
                 content: msgInput.trim(),
-                receiverId: partner._realId || partner._id
+                receiverId: partner._realId || partner._id || targetUserId
             });
             setMsgInput('');
             emitTyping(false);
+            
+            if (!conversationId && res.conversationId) {
+                // Instantly pivot user to the new permanent URL thread
+                window.location.href = `/soulsync/chat/${res.conversationId}`;
+            }
         } catch (err) {
             console.error(err);
         }
     };
 
-    if (!conversationId) {
+    if (!conversationId && !targetUserId) {
         return (
-            <div className="flex-1 flex flex-col items-center justify-center opacity-50 space-y-4">
-                <span className="text-6xl mb-4">💬</span>
-                <p className="font-bold text-xl">Select a conversation to start chatting</p>
-                <p className="text-sm">Or head to the matches page to find new connections.</p>
+            <div className="flex-1 flex flex-col items-center justify-center p-8 text-center space-y-6">
+                <p className="font-serif text-3xl md:text-4xl text-text-muted italic">Select a conversation.</p>
+                <p className="text-text-secondary font-light max-w-sm">Or head back to the matches collection to find new connections.</p>
             </div>
         );
     }
 
     if (!conversation) {
-        return <div className="flex-1 flex items-center justify-center">Loading...</div>;
+        return <div className="flex-1 flex items-center justify-center font-serif text-xl italic text-text-muted">Loading...</div>;
     }
 
-    const partner = conversation.participants.find(p => p._id !== user._id);
+    const partner = conversation.participants.find(p => p._id !== user._id) || conversation.participants[0];
 
     return (
-        <div className="flex-1 flex flex-col h-full bg-surface/50 relative">
+        <div className="flex-1 flex flex-col h-full relative">
             {/* Header */}
-            <div className="p-4 border-b border-border bg-background flex items-center justify-between shadow-sm z-10">
-                <div className="flex items-center space-x-3">
-                    <div className="w-10 h-10 rounded-full bg-primary/20 flex items-center justify-center font-bold text-primary overflow-hidden">
+            <div className="p-8 border-b border-divider bg-surface flex items-center justify-between shrink-0">
+                <div className="flex items-center space-x-4">
+                    <div className="w-12 h-12 rounded-full bg-soft-surface shadow-sm flex items-center justify-center font-serif text-accent text-2xl overflow-hidden">
                         {partner?.profilePicture ? <img src={partner.profilePicture} alt="Avatar" className="w-full h-full object-cover" /> : partner?.firstName[0]}
                     </div>
-                    <span className="font-black text-lg">{partner?.firstName} {partner?.lastName}</span>
+                    <span className="font-serif text-2xl text-primary">{partner?.firstName} {partner?.lastName}</span>
                 </div>
                 {user.isIncognito && (
-                    <span className="bg-primary/20 text-primary text-xs font-bold px-2 py-1 rounded-md">👻 You are Incognito</span>
+                    <span className="text-[10px] uppercase tracking-widest bg-transparent border border-divider text-text-secondary px-3 py-1 rounded-full">Incognito</span>
                 )}
             </div>
 
             {/* Messages Area */}
-            <div className="flex-1 overflow-y-auto p-4 space-y-6">
+            <div className="flex-1 overflow-y-auto p-8 space-y-6 bg-surface">
                 {messages.map((msg, i) => {
                     const isMe = msg.sender === user._id;
                     return (
                         <div key={msg._id || i} className={`flex ${isMe ? 'justify-end' : 'justify-start'}`}>
-                            <div className={`max-w-[75%] p-3 rounded-2xl shadow-sm ${isMe ? 'bg-primary text-background rounded-tr-none' : 'bg-surface border border-border text-text rounded-tl-none'}`}>
-                                <p className="text-sm">{msg.content}</p>
+                            <div className={`max-w-[75%] px-6 py-4 rounded-[20px] shadow-sm ${isMe ? 'bg-primary text-background rounded-tr-sm' : 'bg-soft-surface text-text rounded-tl-sm'}`}>
+                                <p className="text-sm font-light leading-relaxed">{msg.content}</p>
                             </div>
                         </div>
                     );
@@ -105,7 +128,7 @@ const ChatWindow = ({ conversationId }) => {
 
                 {typingUsers.size > 0 && Array.from(typingUsers).filter(id => id !== user._id).map(id => (
                     <div key={id} className="flex justify-start">
-                        <div className="max-w-[75%] p-3 rounded-2xl bg-surface border border-border text-text rounded-tl-none italic opacity-60 text-xs">
+                        <div className="max-w-[75%] px-6 py-4 rounded-[20px] bg-soft-surface text-text-muted rounded-tl-sm italic text-xs font-serif">
                             Typing...
                         </div>
                     </div>
@@ -115,10 +138,10 @@ const ChatWindow = ({ conversationId }) => {
             </div>
 
             {/* Input Form */}
-            <form onSubmit={handleSend} className="p-4 bg-background border-t border-border flex items-center space-x-2">
-                <input
-                    type="text"
-                    className="flex-1 bg-surface border border-border rounded-full px-6 py-3 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-all"
+            <form onSubmit={handleSend} className="p-6 bg-surface border-t border-divider flex items-end space-x-4 shrink-0">
+                <textarea
+                    rows="1"
+                    className="flex-1 bg-transparent border-b border-divider px-2 py-3 focus:outline-none focus:border-primary text-text placeholder-text-muted transition-colors font-light resize-none overflow-hidden"
                     placeholder="Type a secure message..."
                     value={msgInput}
                     onChange={(e) => {
@@ -126,11 +149,15 @@ const ChatWindow = ({ conversationId }) => {
                         emitTyping(e.target.value.length > 0);
                     }}
                     onBlur={() => emitTyping(false)}
+                    onKeyDown={(e) => {
+                        if (e.key === 'Enter' && !e.shiftKey) {
+                            e.preventDefault();
+                            handleSend(e);
+                        }
+                    }}
                 />
-                <button type="submit" disabled={!msgInput.trim()} className="h-12 w-12 rounded-full bg-primary flex items-center justify-center text-background hover:opacity-90 transition-opacity disabled:opacity-50">
-                    <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 ml-1" viewBox="0 0 20 20" fill="currentColor">
-                        <path d="M10.894 2.553a1 1 0 00-1.788 0l-7 14a1 1 0 001.169 1.409l5-1.429A1 1 0 009 15.571V11a1 1 0 112 0v4.571a1 1 0 00.725.962l5 1.428a1 1 0 001.17-1.408l-7-14z" />
-                    </svg>
+                <button type="submit" disabled={!msgInput.trim()} className="mb-2 px-6 py-2 rounded-[16px] bg-primary text-background text-xs uppercase tracking-widest font-bold hover:shadow-strong transition-all duration-300 disabled:opacity-50 disabled:shadow-none">
+                    Send
                 </button>
             </form>
         </div>

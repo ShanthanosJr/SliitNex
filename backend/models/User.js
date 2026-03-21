@@ -96,6 +96,31 @@ const UserSchema = new mongoose.Schema({
         type: String,
         default: '🕵️'
     },
+    vibeTags: {
+        type: [String],
+        default: []
+    },
+    savedProfiles: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
+    swipes: [
+        {
+            targetUserId: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+            action: { type: String, enum: ['like', 'pass', 'superlike'] },
+            createdAt: { type: Date, default: Date.now }
+        }
+    ],
+    connections: [
+        {
+            userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+            status: { type: String, enum: ['pending', 'accepted', 'blocked'] },
+            createdAt: { type: Date, default: Date.now }
+        }
+    ],
+    trustScore: {
+        type: Number,
+        default: 50,
+        min: 0,
+        max: 100
+    },
     blockedUsers: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
     themePrefs: {
         type: themePrefferenceSchema,

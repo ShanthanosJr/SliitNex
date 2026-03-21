@@ -1,20 +1,20 @@
 import React, { useEffect, useState } from 'react';
-import { useParams, useNavigate, Link } from 'react-router-dom';
+import { useParams, useNavigate, Link, useLocation } from 'react-router-dom';
 import { useSoulSync } from '../../hooks/useSoulSync';
 import ConversationList from '../../components/soulsync/ConversationList';
 import ChatWindow from '../../components/soulsync/ChatWindow';
 
 const ChatPage = () => {
     const { conversationId } = useParams();
+    const location = useLocation();
     const navigate = useNavigate();
     const { apiCall } = useSoulSync();
     const [conversations, setConversations] = useState([]);
 
-    useEffect(() => {
-        fetchConversations();
-    }, []);
+    const queryParams = new URLSearchParams(location.search);
+    const targetUserId = queryParams.get('userId');
 
-    const fetchConversations = async () => {
+    async function fetchConversations() {
         try {
             const data = await apiCall('/conversations');
             setConversations(data.conversations);
@@ -23,30 +23,43 @@ const ChatPage = () => {
         }
     };
 
+    useEffect(() => {
+        fetchConversations();
+    }, []);
+
     const handleSelectConversation = (id) => {
         navigate(`/soulsync/chat/${id}`);
     };
 
     return (
-        <div className="max-w-6xl mx-auto p-4 md:p-6 animate-fade-in h-[calc(100vh-100px)] flex flex-col">
-            <Link to="/soulsync" className="text-primary hover:underline font-bold mb-4 inline-block">&larr; Back to Hub</Link>
-
-            <div className="flex-1 flex overflow-hidden border border-border rounded-xl bg-surface shadow-xl">
-                {/* Conversations Sidebar */}
-                <div className={`${conversationId ? 'hidden md:block' : 'block'} w-full md:w-1/3 border-r border-border overflow-y-auto bg-background`}>
-                    <div className="p-4 border-b border-border sticky top-0 bg-background z-10">
-                        <h2 className="font-black text-xl">Active Chats</h2>
-                    </div>
-                    <ConversationList
-                        conversations={conversations}
-                        activeConversationId={conversationId}
-                        onSelectConversation={handleSelectConversation}
-                    />
+        <div className="theme-soulsync bg-background text-text font-sans h-[calc(100vh-64px)] p-4 sm:p-8 md:p-12 mb-0 pb-8 flex flex-col">
+            <div className="max-w-6xl mx-auto w-full flex-1 flex flex-col animate-fade-in mt-2 h-full">
+                <div className="flex justify-between items-center mb-6 pb-4 border-b border-divider shrink-0">
+                    <Link to="/soulsync" className="text-sm font-bold tracking-widest uppercase opacity-60 hover:opacity-100 hover:text-primary transition-all duration-300">
+                        &larr; Back to Hub
+                    </Link>
                 </div>
 
-                {/* Chat Window Area */}
-                <div className={`${!conversationId ? 'hidden md:flex' : 'flex'} flex-1`}>
-                    <ChatWindow conversationId={conversationId} />
+                <div className="flex-1 overflow-hidden border border-divider rounded-[24px] bg-surface shadow-soft flex">
+                    {/* Conversations Sidebar */}
+                    <div className={`${(conversationId || targetUserId) ? 'hidden md:flex' : 'flex'} w-full md:w-1/3 border-r border-divider flex-col bg-soft-surface`}>
+                        <div className="p-8 border-b border-divider shrink-0">
+                            <span className="text-xs font-bold uppercase tracking-widest text-text-muted mb-2 block">Messaging</span>
+                            <h2 className="font-serif text-3xl text-primary">Active Chats.</h2>
+                        </div>
+                        <div className="flex-1 overflow-y-auto">
+                            <ConversationList
+                                conversations={conversations}
+                                activeConversationId={conversationId}
+                                onSelectConversation={handleSelectConversation}
+                            />
+                        </div>
+                    </div>
+
+                    {/* Chat Window Area */}
+                    <div className={`${(!conversationId && !targetUserId) ? 'hidden md:flex' : 'flex'} flex-1 flex-col bg-surface`}>
+                        <ChatWindow conversationId={conversationId} targetUserId={targetUserId} />
+                    </div>
                 </div>
             </div>
         </div>

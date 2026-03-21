@@ -1,6 +1,7 @@
 const User = require('../models/User');
 const Conversation = require('../models/Conversation');
 const Message = require('../models/Message');
+const mongoose = require('mongoose');
 const { getSuggestedMatches } = require('../services/soulsyncMatching.service');
 
 // Sanitize user data recursively based on incognito context
@@ -28,9 +29,29 @@ exports.getProfile = async (req, res) => {
     }
 };
 
+exports.getProfileById = async (req, res) => {
+    try {
+        const user = await User.findById(req.params.id)
+            .select('-password -email -phone');
+        
+        if (!user) return res.status(404).json({ success: false, message: 'User not found' });
+
+        let displayUser = { ...user._doc };
+        if (displayUser.isIncognito) {
+            displayUser.firstName = displayUser.incognitoAlias || 'Anonymous Student';
+            displayUser.lastName = '';
+            displayUser.profilePicture = displayUser.incognitoAvatar || '🕵️‍♂️';
+        }
+
+        res.json({ success: true, profile: displayUser });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
 exports.updateProfile = async (req, res) => {
     try {
-        const allowedUpdates = ['interests', 'hobbies', 'funActivities', 'relationshipGoals', 'bio'];
+        const allowedUpdates = ['interests', 'hobbies', 'funActivities', 'relationshipGoals', 'bio', 'vibeTags', 'incognitoAlias', 'incognitoAvatar'];
         const updates = {};
         for (const key of allowedUpdates) {
             if (req.body[key] !== undefined) updates[key] = req.body[key];
@@ -125,9 +146,9 @@ exports.sendMessage = async (req, res) => {
 
         // If no conversationId, we are starting a chat, need to create Conversation
         if (!convId && receiverId) {
-            // Check if conversation already exists
+            // Check if conversation already exists (cast receiverId to ObjectId for $all query to match properly)
             let existing = await Conversation.findOne({
-                participants: { $all: [req.user._id, receiverId] }
+                participants: { $all: [req.user._id, new mongoose.Types.ObjectId(receiverId)] }
             });
             if (existing) {
                 convId = existing._id;
@@ -167,6 +188,120 @@ exports.sendMessage = async (req, res) => {
 
         // Return message unencrypted via API
         res.status(201).json({ success: true, message: msgDoc, conversationId: convId });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+exports.swipeProfile = async (req, res) => {
+    try {
+        const { targetUserId, action } = req.body;
+        if (!['like', 'pass', 'superlike'].includes(action)) {
+            return res.status(400).json({ success: false, message: 'Invalid action' });
+        }
+
+        const currentUser = await User.findById(req.user._id);
+        const targetUser = await User.findById(targetUserId);
+
+        if (!targetUser) return res.status(404).json({ success: false, message: 'User not found' });
+
+        // Record the swipe on current user
+        const existingSwipe = currentUser.swipes.find(s => s.targetUserId.toString() === targetUserId);
+        if (!existingSwipe) {
+            currentUser.swipes.push({ targetUserId, action });
+            await currentUser.save();
+        }
+
+        let isMatch = false;
+
+        // If 'like' or 'superlike', check if mutual
+        if (action === 'like' || action === 'superlike') {
+            const mutualSwipe = (targetUser.swipes || []).find(
+                s => s.targetUserId.toString() === currentUser._id.toString() && (s.action === 'like' || s.action === 'superlike')
+            );
+            
+            if (mutualSwipe) {
+                isMatch = true;
+                
+                // Add connections
+                currentUser.connections.push({ userId: targetUserId, status: 'accepted' });
+                targetUser.connections.push({ userId: currentUser._id, status: 'accepted' });
+                
+                // Bump trust scores slightly for mutual connection
+                currentUser.trustScore = Math.min(100, (currentUser.trustScore || 50) + 2);
+                targetUser.trustScore = Math.min(100, (targetUser.trustScore || 50) + 2);
+
+                await currentUser.save();
+                await targetUser.save();
+            }
+        }
+
+        res.json({ success: true, isMatch, targetUserId });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+exports.getConnections = async (req, res) => {
+    try {
+        const user = await User.findById(req.user._id).populate('connections.userId', 'firstName lastName age year semester profilePicture isIncognito incognitoAlias incognitoAvatar');
+        
+        let accepted = [];
+        let pending = [];
+        let saved = [];
+        
+        // Also populate saved profiles in a similar way if requested
+        if (user.savedProfiles && user.savedProfiles.length > 0) {
+            const populatedSaved = await User.find({ _id: { $in: user.savedProfiles } }).select('firstName lastName age year semester profilePicture isIncognito incognitoAlias incognitoAvatar');
+            
+            saved = populatedSaved.map(su => {
+                let displayUser = { ...su._doc };
+                if (displayUser.isIncognito) {
+                    displayUser.firstName = displayUser.incognitoAlias || 'Anonymous Student';
+                    displayUser.lastName = '';
+                    displayUser.profilePicture = displayUser.incognitoAvatar || '🕵️‍♂️';
+                }
+                return displayUser;
+            });
+        }
+
+        (user.connections || []).forEach(conn => {
+            if (!conn.userId) return; // if user deleted
+            let displayUser = { ...conn.userId._doc };
+            
+            // Apply incognito masking logic
+            if (displayUser.isIncognito) {
+                displayUser.firstName = displayUser.incognitoAlias || 'Anonymous Student';
+                displayUser.lastName = '';
+                displayUser.profilePicture = displayUser.incognitoAvatar || '🕵️‍♂️';
+            }
+            
+            if (conn.status === 'accepted') accepted.push(displayUser);
+            if (conn.status === 'pending') pending.push(displayUser);
+        });
+
+        res.json({ success: true, connections: { accepted, pending, saved } });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+exports.saveProfile = async (req, res) => {
+    try {
+        const { targetUserId } = req.body;
+        const currentUser = await User.findById(req.user._id);
+
+        const alreadySaved = currentUser.savedProfiles.includes(targetUserId);
+        
+        if (alreadySaved) {
+            currentUser.savedProfiles = currentUser.savedProfiles.filter(id => id.toString() !== targetUserId);
+        } else {
+            currentUser.savedProfiles.push(targetUserId);
+        }
+
+        await currentUser.save();
+        
+        res.json({ success: true, isSaved: !alreadySaved });
     } catch (error) {
         res.status(500).json({ success: false, message: error.message });
     }
