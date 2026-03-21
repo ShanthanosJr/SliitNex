@@ -30,6 +30,9 @@ const MatchesPage = () => {
 
     const handleOpenChat = async (targetUserId) => {
         try {
+            // Implicitly "like" the profile so they are removed from future feeds and added to pending/accepted connections
+            await apiCall('/swipe', 'POST', { targetUserId, action: 'like' });
+
             // Initiates a new conversation or retrieves existing
             const data = await apiCall('/conversations/message', 'POST', {
                 receiverId: targetUserId,

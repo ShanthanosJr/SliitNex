@@ -44,18 +44,12 @@ const registerUser = async (req, res) => {
         });
 
         if (user) {
+            const userObj = user.toObject();
+            delete userObj.password;
+
             res.status(201).json({
                 success: true,
-                user: {
-                    _id: user._id,
-                    sliitId: user.sliitId,
-                    firstName: user.firstName,
-                    lastName: user.lastName,
-                    email: user.email,
-                    interests: user.interests,
-                    themePrefs: user.themePrefs,
-                    reputationScore: user.reputationScore
-                },
+                user: userObj,
                 token: generateToken(user._id)
             });
         } else {
@@ -78,18 +72,12 @@ const loginUser = async (req, res) => {
         const user = await User.findOne(query).select('+password');
 
         if (user && (await user.matchPassword(password))) {
+            const userObj = user.toObject();
+            delete userObj.password;
+
             res.json({
                 success: true,
-                user: {
-                    _id: user._id,
-                    sliitId: user.sliitId,
-                    firstName: user.firstName,
-                    lastName: user.lastName,
-                    email: user.email,
-                    interests: user.interests,
-                    themePrefs: user.themePrefs,
-                    reputationScore: user.reputationScore
-                },
+                user: userObj,
                 token: generateToken(user._id)
             });
         } else {

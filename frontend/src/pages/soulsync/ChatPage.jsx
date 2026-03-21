@@ -14,6 +14,9 @@ const ChatPage = () => {
     const queryParams = new URLSearchParams(location.search);
     const targetUserId = queryParams.get('userId');
 
+    // Default suggested profiles for empty state
+    const [suggestedProfiles, setSuggestedProfiles] = useState([]);
+
     async function fetchConversations() {
         try {
             const data = await apiCall('/conversations');
@@ -23,12 +26,34 @@ const ChatPage = () => {
         }
     };
 
+    async function fetchSuggestedProfiles() {
+        try {
+            const data = await apiCall('/matches?limit=5');
+            if (data.matches && data.matches.length > 0) {
+                setSuggestedProfiles(data.matches.map(m => ({
+                    ...m.profile,
+                    compatibility: m.score
+                })));
+            }
+        } catch (err) {
+            console.error('Failed to load suggested profiles', err);
+        }
+    };
+
     useEffect(() => {
         fetchConversations();
+        if (conversations.length === 0) {
+            fetchSuggestedProfiles();
+        }
+        // eslint-disable-next-line
     }, []);
 
     const handleSelectConversation = (id) => {
         navigate(`/soulsync/chat/${id}`);
+    };
+
+    const handleStartChatFromSuggestion = (profileId) => {
+        navigate(`/soulsync/chat?userId=${profileId}`);
     };
 
     return (
@@ -52,6 +77,8 @@ const ChatPage = () => {
                                 conversations={conversations}
                                 activeConversationId={conversationId}
                                 onSelectConversation={handleSelectConversation}
+                                suggestedProfiles={suggestedProfiles}
+                                onStartChatFromSuggestion={handleStartChatFromSuggestion}
                             />
                         </div>
                     </div>

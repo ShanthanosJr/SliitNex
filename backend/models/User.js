@@ -11,7 +11,7 @@ const UserSchema = new mongoose.Schema({
         type: String,
         required: true,
         unique: true,
-        match: [/^IT\d{8}$/i, 'Please use a valid SLIIT ID (e.g., IT21000000)']
+        match: [/^(IT\d{8}|SLIIT\/202\d\/\d{3})$/i, 'Please use a valid SLIIT ID (e.g., IT21000000 or SLIIT/2026/001)']
     },
     firstName: {
         type: String,
@@ -132,10 +132,9 @@ const UserSchema = new mongoose.Schema({
     }
 }, { timestamps: true });
 
-UserSchema.pre('save', async function (next) {
-    if (!this.isModified('password')) {
-        return next();
-    }
+UserSchema.pre('save', async function() {
+    if (!this.isModified('password')) return;
+    
     const salt = await bcrypt.genSalt(10);
     this.password = await bcrypt.hash(this.password, salt);
 });
