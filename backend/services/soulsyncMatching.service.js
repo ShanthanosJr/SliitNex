@@ -37,18 +37,33 @@ const getSuggestedMatches = async (userId, filters = {}) => {
     if (!currentUser) throw new Error('User not found');
 
     const blockedUsers = currentUser.blockedUsers || [];
+    const swipedUsers = (currentUser.swipes || []).map(s => s.targetUserId);
+    const connectedUsers = (currentUser.connections || []).map(c => c.userId);
 
-    // Construct Query: Exclude self and blocked users
+    // Construct Query: Exclude self, blocked, swiped, and connected users
     let query = {
-        _id: { $ne: currentUser._id, $nin: blockedUsers }
+        _id: { $ne: currentUser._id, $nin: [...blockedUsers, ...swipedUsers, ...connectedUsers] }
     };
 
-    // Apply simple filters if provided
+    // Apply advanced filters
     if (filters.year) query.year = filters.year;
     if (filters.semester) query.semester = filters.semester;
     if (filters.relationshipGoals && filters.relationshipGoals !== 'any') {
         query.relationshipGoals = filters.relationshipGoals;
     }
+    
+    // Advanced searches
+    if (filters.name) {
+        query.$or = [
+            { firstName: { $regex: filters.name, $options: 'i' } },
+            { lastName: { $regex: filters.name, $options: 'i' } },
+            { incognitoAlias: { $regex: filters.name, $options: 'i' } } // Can query alias too
+        ];
+    }
+    if (filters.interest) query.interests = { $in: [new RegExp(filters.interest, 'i')] };
+    if (filters.hobby) query.hobbies = { $in: [new RegExp(filters.hobby, 'i')] };
+    if (filters.vibe) query.vibeTags = { $in: [new RegExp(filters.vibe, 'i')] };
+    if (filters.minTrustScore) query.trustScore = { $gte: parseInt(filters.minTrustScore) };
 
     // Fetch potential users
     const potentialUsers = await User.find(query)

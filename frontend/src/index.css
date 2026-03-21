@@ -1,6 +1,9 @@
 @import "tailwindcss";
 
 @theme {
+  --font-serif: 'Playfair Display', serif;
+  --font-sans: 'Inter', sans-serif;
+
   --color-primary: var(--color-primary);
   --color-background: var(--color-background);
   --color-surface: var(--color-surface);
@@ -8,6 +11,18 @@
   --color-border: var(--color-border);
   --color-hover: var(--color-hover);
   --color-accent: var(--color-accent);
+
+  --color-soft-surface: var(--color-soft-surface);
+  --color-divider: var(--color-divider);
+  --color-text-secondary: var(--color-text-secondary);
+  --color-text-muted: var(--color-text-muted);
+  --color-sand: var(--color-sand);
+  --color-taupe: var(--color-taupe);
+  --color-clay: var(--color-clay);
+  --color-gold: var(--color-gold);
+
+  --shadow-soft: 0 4px 20px rgba(49, 36, 29, 0.08);
+  --shadow-strong: 0 8px 30px rgba(49, 36, 29, 0.12);
 }
 
 :root {
@@ -21,6 +36,28 @@
 }
 
 /* Theme variants */
+.theme-soulsync {
+  --color-background: #F8F4EE;
+  --color-surface: #FFFFFF;
+  --color-soft-surface: #F3ECE4;
+  --color-border: #E5DDD3;
+  --color-divider: #D8CBBE;
+  
+  --color-text: #1F1A17;
+  --color-text-secondary: #6F675F;
+  --color-text-muted: #A79C91;
+  
+  --color-sand: #D6C4B2;
+  --color-taupe: #B89F8B;
+  --color-clay: #8D6E5A;
+  --color-primary: #4A342C; /* Cocoa main CTA */
+  
+  --color-accent: #8B9271; /* Olive */
+  --color-gold: #C7B08A; /* Soft gold */
+  
+  --color-hover: #F3ECE4;
+}
+
 .theme-dark {
   --color-background: #0f172a;
   --color-surface: #1e293b;
