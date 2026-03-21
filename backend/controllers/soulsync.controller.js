@@ -51,7 +51,7 @@ exports.getProfileById = async (req, res) => {
 
 exports.updateProfile = async (req, res) => {
     try {
-        const allowedUpdates = ['interests', 'hobbies', 'funActivities', 'relationshipGoals', 'bio', 'vibeTags', 'incognitoAlias', 'incognitoAvatar'];
+        const allowedUpdates = ['interests', 'hobbies', 'funActivities', 'relationshipGoals', 'bio', 'vibeTags', 'incognitoAlias', 'incognitoAvatar', 'profilePicture'];
         const updates = {};
         for (const key of allowedUpdates) {
             if (req.body[key] !== undefined) updates[key] = req.body[key];
@@ -196,6 +196,11 @@ exports.sendMessage = async (req, res) => {
 exports.swipeProfile = async (req, res) => {
     try {
         const { targetUserId, action } = req.body;
+        console.log('=== SWIPE REQUEST ===');
+        console.log('Current User ID:', req.user._id);
+        console.log('Target User ID:', targetUserId);
+        console.log('Action:', action);
+        
         if (!['like', 'pass', 'superlike'].includes(action)) {
             return res.status(400).json({ success: false, message: 'Invalid action' });
         }
@@ -205,54 +210,114 @@ exports.swipeProfile = async (req, res) => {
 
         if (!targetUser) return res.status(404).json({ success: false, message: 'User not found' });
 
-        // Record the swipe on current user
-        const existingSwipe = currentUser.swipes.find(s => s.targetUserId.toString() === targetUserId);
-        if (!existingSwipe) {
-            currentUser.swipes.push({ targetUserId, action });
-            await currentUser.save();
+        console.log('Current user swipes count:', currentUser.swipes.length);
+        
+        // Check if already swiped
+        const existingSwipe = currentUser.swipes.find(s => {
+            const match = s.targetUserId.toString() === targetUserId.toString();
+            console.log('Checking swipe:', s.targetUserId, 'vs', targetUserId, '- Match:', match);
+            return match;
+        });
+        
+        if (existingSwipe) {
+            console.log('Already swiped this user');
+            return res.json({ success: true, isMatch: false, targetUserId, message: 'Already swiped' });
         }
 
-        let isMatch = false;
+        // Record the swipe on current user
+        console.log('Adding new swipe:', { targetUserId, action });
+        currentUser.swipes.push({ targetUserId, action });
+        await currentUser.save();
+        console.log('Swipe saved successfully');
 
-        // If 'like' or 'superlike', check if mutual
+        let isMatch = false;
+        let connectionStatus = 'none';
+
+        // If 'like' or 'superlike', check if mutual and add connections
         if (action === 'like' || action === 'superlike') {
+            console.log('Checking for mutual swipe...');
             const mutualSwipe = (targetUser.swipes || []).find(
-                s => s.targetUserId.toString() === currentUser._id.toString() && (s.action === 'like' || s.action === 'superlike')
+                s => {
+                    const match = s.targetUserId.toString() === currentUser._id.toString() && (s.action === 'like' || s.action === 'superlike');
+                    console.log('Target swiped current user?', s.targetUserId, 'vs', currentUser._id, '- Action:', s.action, '- Match:', match);
+                    return match;
+                }
             );
             
+            // Always add accepted for current user (their like)
+            const cHasAcc = currentUser.connections.find(c => c.userId.toString() === targetUserId && c.status === 'accepted');
+            if (!cHasAcc) {
+                currentUser.connections.push({ userId: new mongoose.Types.ObjectId(targetUserId), status: 'accepted' });
+                console.log('Added accepted connection for current user');
+            }
+            
             if (mutualSwipe) {
+                console.log('IT\'S A MATCH!');
                 isMatch = true;
+                connectionStatus = 'accepted';
                 
-                // Add connections
-                currentUser.connections.push({ userId: targetUserId, status: 'accepted' });
-                targetUser.connections.push({ userId: currentUser._id, status: 'accepted' });
+                // Clear any pending statuses before accepting
+                targetUser.connections = targetUser.connections.filter(c => !(c.userId.toString() === currentUser._id.toString() && c.status === 'pending'));
+
+                // Add accepted connections for target user
+                const tHasAcc = targetUser.connections.find(c => c.userId.toString() === currentUser._id.toString() && c.status === 'accepted');
+                if (!tHasAcc) {
+                    targetUser.connections.push({ userId: new mongoose.Types.ObjectId(currentUser._id), status: 'accepted' });
+                    console.log('Added accepted connection for target user');
+                }
                 
                 // Bump trust scores slightly for mutual connection
                 currentUser.trustScore = Math.min(100, (currentUser.trustScore || 50) + 2);
                 targetUser.trustScore = Math.min(100, (targetUser.trustScore || 50) + 2);
-
-                await currentUser.save();
-                await targetUser.save();
+            } else {
+                console.log('Not a match yet - adding pending connection');
+                // Store a pending connection alert for the target user
+                const alreadyPending = targetUser.connections.find(c => c.userId.toString() === currentUser._id.toString());
+                if (!alreadyPending) {
+                    targetUser.connections.push({ userId: currentUser._id, status: 'pending' });
+                    console.log('Pending connection added to target user');
+                }
+                connectionStatus = 'pending';
             }
+
+            await currentUser.save();
+            await targetUser.save();
+            console.log('Users saved with connections');
+        } else {
+            console.log('Action was pass - no connection changes');
         }
 
-        res.json({ success: true, isMatch, targetUserId });
+        console.log('Response:', { success: true, isMatch, targetUserId, connectionStatus });
+        console.log('====================');
+        
+        res.json({ success: true, isMatch, targetUserId, connectionStatus });
     } catch (error) {
+        console.error('Swipe error:', error);
         res.status(500).json({ success: false, message: error.message });
     }
 };
 
 exports.getConnections = async (req, res) => {
     try {
-        const user = await User.findById(req.user._id).populate('connections.userId', 'firstName lastName age year semester profilePicture isIncognito incognitoAlias incognitoAvatar');
+        const user = await User.findById(req.user._id).populate({
+            path: 'connections.userId',
+            select: 'firstName lastName age year semester profilePicture isIncognito incognitoAlias incognitoAvatar trustScore'
+        });
+        
+        console.log('=== GET CONNECTIONS DEBUG ===');
+        console.log('User ID:', req.user._id);
+        console.log('User connections:', JSON.stringify(user.connections, null, 2));
         
         let accepted = [];
         let pending = [];
         let saved = [];
         
-        // Also populate saved profiles in a similar way if requested
+        // Populate saved profiles
         if (user.savedProfiles && user.savedProfiles.length > 0) {
-            const populatedSaved = await User.find({ _id: { $in: user.savedProfiles } }).select('firstName lastName age year semester profilePicture isIncognito incognitoAlias incognitoAvatar');
+            const populatedSaved = await User.find({ _id: { $in: user.savedProfiles } })
+                .select('firstName lastName age year semester profilePicture isIncognito incognitoAlias incognitoAvatar trustScore');
+            
+            console.log('Saved profiles count:', populatedSaved.length);
             
             saved = populatedSaved.map(su => {
                 let displayUser = { ...su._doc };
@@ -266,8 +331,13 @@ exports.getConnections = async (req, res) => {
         }
 
         (user.connections || []).forEach(conn => {
-            if (!conn.userId) return; // if user deleted
+            console.log('Processing connection:', conn);
+            if (!conn.userId) {
+                console.log('Skipping - no userId');
+                return;
+            }
             let displayUser = { ...conn.userId._doc };
+            console.log('Display user:', displayUser.firstName);
             
             // Apply incognito masking logic
             if (displayUser.isIncognito) {
@@ -276,12 +346,22 @@ exports.getConnections = async (req, res) => {
                 displayUser.profilePicture = displayUser.incognitoAvatar || '🕵️‍♂️';
             }
             
-            if (conn.status === 'accepted') accepted.push(displayUser);
-            if (conn.status === 'pending') pending.push(displayUser);
+            if (conn.status === 'accepted') {
+                console.log('Adding to accepted:', displayUser.firstName);
+                accepted.push(displayUser);
+            }
+            if (conn.status === 'pending') {
+                console.log('Adding to pending:', displayUser.firstName);
+                pending.push(displayUser);
+            }
         });
+
+        console.log('Final counts - Accepted:', accepted.length, 'Pending:', pending.length, 'Saved:', saved.length);
+        console.log('==========================');
 
         res.json({ success: true, connections: { accepted, pending, saved } });
     } catch (error) {
+        console.error('Get connections error:', error);
         res.status(500).json({ success: false, message: error.message });
     }
 };
@@ -289,20 +369,31 @@ exports.getConnections = async (req, res) => {
 exports.saveProfile = async (req, res) => {
     try {
         const { targetUserId } = req.body;
+        console.log('=== SAVE PROFILE REQUEST ===');
+        console.log('Current User ID:', req.user._id);
+        console.log('Target User ID to save:', targetUserId);
+        
         const currentUser = await User.findById(req.user._id);
-
+        console.log('Current saved profiles count:', currentUser.savedProfiles.length);
+        
         const alreadySaved = currentUser.savedProfiles.includes(targetUserId);
+        console.log('Already saved?', alreadySaved);
         
         if (alreadySaved) {
-            currentUser.savedProfiles = currentUser.savedProfiles.filter(id => id.toString() !== targetUserId);
+            console.log('Removing from saved');
+            currentUser.savedProfiles = currentUser.savedProfiles.filter(id => id.toString() !== targetUserId.toString());
         } else {
-            currentUser.savedProfiles.push(targetUserId);
+            console.log('Adding to saved');
+            currentUser.savedProfiles.push(new mongoose.Types.ObjectId(targetUserId));
         }
 
         await currentUser.save();
+        console.log('Saved profiles updated. New count:', currentUser.savedProfiles.length);
+        console.log('========================');
         
-        res.json({ success: true, isSaved: !alreadySaved });
+        res.json({ success: true, isSaved: !alreadySaved, targetUserId });
     } catch (error) {
+        console.error('Save profile error:', error);
         res.status(500).json({ success: false, message: error.message });
     }
 };

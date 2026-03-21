@@ -1,39 +1,41 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { useDispatch, useSelector } from 'react-redux';
 import { useSoulSync } from '../../hooks/useSoulSync';
+import { fetchConnections } from '../../redux/slices/soulSyncSlice';
 
 const ConnectionListPage = () => {
+    const dispatch = useDispatch();
     const { apiCall } = useSoulSync();
     const navigate = useNavigate();
-    const [connections, setConnections] = useState({ accepted: [], pending: [], saved: [] });
-    const [loading, setLoading] = useState(true);
+    
+    const { connections, loadingConnections: loading, needsRefresh } = useSelector(state => state.soulSync);
     const [activeTab, setActiveTab] = useState('accepted'); // accepted | pending | saved
 
     useEffect(() => {
-        fetchConnections();
+        // Always fetch connections on mount and when refresh is needed
+        dispatch(fetchConnections());
         // eslint-disable-next-line
-    }, []);
-
-    const fetchConnections = async () => {
-        try {
-            setLoading(true);
-            const data = await apiCall('/connections');
-            if (data.success) {
-                setConnections(data.connections);
-            }
-        } catch (err) {
-            console.error('Failed to load connections:', err);
-        } finally {
-            setLoading(false);
-        }
-    };
+    }, [needsRefresh]);
 
     const handleChat = (id) => navigate(`/soulsync/chat?userId=${id}`);
     
     const handleProfileClick = (id) => navigate(`/soulsync/profile/view/${id}`);
 
+    const handleAccept = async (id) => {
+        try {
+            const res = await apiCall('/swipe', 'POST', { targetUserId: id, action: 'like' });
+            if (res.success) {
+                // Instantly refresh Redux connections in the background
+                dispatch(fetchConnections());
+            }
+        } catch (err) {
+            console.error('Accept error:', err);
+        }
+    };
+
     const renderList = (list) => {
-        if (loading) return <div className="animate-pulse text-text-muted">Loading network...</div>;
+        if (loading && list.length === 0) return <div className="animate-pulse text-text-muted">Loading network...</div>;
         if (list.length === 0) return <div className="text-text-muted font-light">No profiles found in this category.</div>;
 
         return (
@@ -62,6 +64,14 @@ const ConnectionListPage = () => {
                                         className="flex-1 text-center py-2 bg-primary text-background text-[10px] font-bold tracking-widest uppercase hover:bg-text transition-colors"
                                     >
                                         Message
+                                    </button>
+                                )}
+                                {activeTab === 'pending' && (
+                                    <button 
+                                        onClick={(e) => { e.stopPropagation(); handleAccept(user._id); }} 
+                                        className="flex-1 text-center py-2 bg-primary text-background text-[10px] font-bold tracking-widest uppercase hover:shadow-strong transition-all"
+                                    >
+                                        Accept Match
                                     </button>
                                 )}
                                 <button className="flex-1 text-center py-2 border border-divider text-text-secondary text-[10px] font-bold tracking-widest uppercase hover:border-text transition-colors">
