@@ -1,25 +1,26 @@
 const express = require('express');
 const router = express.Router();
-const Match = require('../models/Match');
-const User = require('../models/User');
 const { protect } = require('../middleware/auth');
+const soulsyncController = require('../controllers/soulsync.controller');
 
-// @desc    Find matches based on interests stub
-// @route   GET /api/soulsync/explore
-// @access  Private
-router.get('/explore', protect, async (req, res) => {
-    try {
-        // Basic recommendation stub: Find users with matching interests
-        const currentUser = await User.findById(req.user._id);
-        const potentialMatches = await User.find({
-            _id: { $ne: currentUser._id },
-            interests: { $in: currentUser.interests }
-        }).select('name interests themePrefs');
+// Profile & Settings Routes
+router.get('/profile/me', protect, soulsyncController.getProfile);
+router.patch('/profile', protect, soulsyncController.updateProfile);
+router.patch('/incognito', protect, soulsyncController.toggleIncognito);
 
-        res.json({ success: true, potentialMatches });
-    } catch (error) {
-        res.status(500).json({ success: false, message: error.message });
-    }
-});
+// Match & Discovery Routes
+router.get('/matches', protect, soulsyncController.getMatches);
+
+// Conversations & Chat Routes
+router.get('/conversations', protect, soulsyncController.getConversations);
+router.get('/conversations/:id', protect, soulsyncController.getConversationById);
+// Start chat from scratch (discovery route payload)
+router.post('/conversations/message', protect, soulsyncController.sendMessage);
+
+router.post('/conversations/:id/message', protect, (req, res, next) => {
+    // Inject ID into body to adapt to the generic sendMessage controller signature
+    req.body.conversationId = req.params.id;
+    next();
+}, soulsyncController.sendMessage);
 
 module.exports = router;

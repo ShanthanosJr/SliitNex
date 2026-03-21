@@ -26,7 +26,7 @@ const Navbar = () => {
 
             <div className="flex items-center space-x-6">
                 <div className="flex flex-col text-right">
-                    <span className="font-semibold text-sm">{user?.name}</span>
+                    <span className="font-semibold text-sm">{user?.firstName} {user?.lastName}</span>
                     <span className="text-xs opacity-70">Trust Score: <span className="text-primary font-bold">{score}</span></span>
                 </div>
 

@@ -9,7 +9,10 @@ import Dashboard from './pages/Dashboard';
 import UniMart from './pages/modules/UniMart';
 import Marketplace from './pages/modules/Marketplace';
 import Synergy from './pages/modules/Synergy';
-import SoulSync from './pages/modules/SoulSync';
+import SoulSyncHomePage from './pages/soulsync/SoulSyncHomePage';
+import MatchesPage from './pages/soulsync/MatchesPage';
+import ChatPage from './pages/soulsync/ChatPage';
+import ProfileEditPage from './pages/soulsync/ProfileEditPage';
 
 const ProtectedRoute = ({ children }) => {
   const { isAuthenticated } = useSelector((state) => state.auth);
@@ -27,7 +30,12 @@ function App() {
           <Route path="/unimart" element={<ProtectedRoute><UniMart /></ProtectedRoute>} />
           <Route path="/marketplace" element={<ProtectedRoute><Marketplace /></ProtectedRoute>} />
           <Route path="/synergy" element={<ProtectedRoute><Synergy /></ProtectedRoute>} />
-          <Route path="/soulsync" element={<ProtectedRoute><SoulSync /></ProtectedRoute>} />
+
+          <Route path="/soulsync" element={<ProtectedRoute><SoulSyncHomePage /></ProtectedRoute>} />
+          <Route path="/soulsync/matches" element={<ProtectedRoute><MatchesPage /></ProtectedRoute>} />
+          <Route path="/soulsync/chat" element={<ProtectedRoute><ChatPage /></ProtectedRoute>} />
+          <Route path="/soulsync/chat/:conversationId" element={<ProtectedRoute><ChatPage /></ProtectedRoute>} />
+          <Route path="/soulsync/profile" element={<ProtectedRoute><ProfileEditPage /></ProtectedRoute>} />
         </Routes>
       </main>
     </ThemeProvider>

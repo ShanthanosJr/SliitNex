@@ -11,9 +11,13 @@ const UserSchema = new mongoose.Schema({
         type: String,
         required: true,
         unique: true,
-        match: [/^SLIIT\/202[0-9]\/[0-9]{3}$/, 'Please use a valid SLIIT ID (e.g., SLIIT/202X/XXX)']
+        match: [/^IT\d{8}$/i, 'Please use a valid SLIIT ID (e.g., IT21000000)']
     },
-    name: {
+    firstName: {
+        type: String,
+        required: true
+    },
+    lastName: {
         type: String,
         required: true
     },
@@ -21,7 +25,32 @@ const UserSchema = new mongoose.Schema({
         type: String,
         required: true,
         unique: true,
-        match: [/^[a-zA-Z0-9._%+-]+@sliit\.lk$/, 'Please use a valid SLIIT email']
+        match: [/^[a-zA-Z0-9._%+-]+@(my\.)?sliit\.lk$/, 'Please use a valid SLIIT email']
+    },
+    phone: {
+        type: String,
+        required: false
+    },
+    year: {
+        type: Number,
+        enum: [1, 2, 3, 4],
+        required: true
+    },
+    semester: {
+        type: Number,
+        enum: [1, 2],
+        required: true
+    },
+    gender: {
+        type: String,
+        enum: ['Male', 'Female', 'Other', 'Prefer not to say'],
+        required: true
+    },
+    age: {
+        type: Number,
+        required: true,
+        min: 16,
+        max: 100
     },
     password: {
         type: String,
@@ -33,6 +62,41 @@ const UserSchema = new mongoose.Schema({
         type: [String],
         default: []
     },
+    hobbies: {
+        type: [String],
+        default: []
+    },
+    funActivities: {
+        type: String,
+        default: ''
+    },
+    relationshipGoals: {
+        type: String,
+        enum: ['friends', 'study partner', 'relationship', 'networking', ''],
+        default: ''
+    },
+    bio: {
+        type: String,
+        maxlength: 500,
+        default: ''
+    },
+    profilePicture: {
+        type: String,
+        default: ''
+    },
+    isIncognito: {
+        type: Boolean,
+        default: false
+    },
+    incognitoAlias: {
+        type: String,
+        default: ''
+    },
+    incognitoAvatar: {
+        type: String,
+        default: '🕵️'
+    },
+    blockedUsers: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
     themePrefs: {
         type: themePrefferenceSchema,
         default: () => ({})
@@ -45,7 +109,7 @@ const UserSchema = new mongoose.Schema({
 
 UserSchema.pre('save', async function (next) {
     if (!this.isModified('password')) {
-        next();
+        return next();
     }
     const salt = await bcrypt.genSalt(10);
     this.password = await bcrypt.hash(this.password, salt);

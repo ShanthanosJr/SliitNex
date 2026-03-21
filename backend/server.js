@@ -4,6 +4,7 @@ const cors = require('cors');
 const dotenv = require('dotenv');
 const { createServer } = require('http');
 const { Server } = require('socket.io');
+const setupSoulSyncSockets = require('./sockets/soulsync.socket');
 
 // Load env vars
 dotenv.config();
@@ -19,7 +20,8 @@ const io = new Server(httpServer, {
 
 // Middleware
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: '50mb' }));
+app.use(express.urlencoded({ limit: '50mb', extended: true }));
 
 // Socket.io injection middleware
 app.use((req, res, next) => {
@@ -43,19 +45,8 @@ app.use('/api/marketplace', require('./routes/marketplace'));
 app.use('/api/synergy', require('./routes/synergy'));
 app.use('/api/soulsync', require('./routes/soulsync'));
 
-// Socket.io connection logic
-io.on('connection', (socket) => {
-  console.log(`User connected: ${socket.id}`);
-
-  socket.on('join', (userId) => {
-    socket.join(userId);
-    console.log(`User ${userId} joined room`);
-  });
-
-  socket.on('disconnect', () => {
-    console.log(`User disconnected: ${socket.id}`);
-  });
-});
+// Modular Socket Initialization
+setupSoulSyncSockets(io);
 
 // Database connection
 const PORT = process.env.PORT || 5000;

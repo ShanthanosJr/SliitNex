@@ -12,7 +12,11 @@ const generateToken = (id) => {
 // @access  Public
 const registerUser = async (req, res) => {
     try {
-        const { sliitId, name, email, password, interests, themePrefs } = req.body;
+        const {
+            sliitId, firstName, lastName, email, phone, year, semester,
+            gender, age, password, interests, hobbies, funActivities,
+            relationshipGoals, bio, profilePicture, themePrefs
+        } = req.body;
 
         const userExists = await User.findOne({ $or: [{ sliitId }, { email }] });
         if (userExists) {
@@ -21,10 +25,21 @@ const registerUser = async (req, res) => {
 
         const user = await User.create({
             sliitId,
-            name,
+            firstName,
+            lastName,
             email,
+            phone,
+            year,
+            semester,
+            gender,
+            age,
             password,
             interests,
+            hobbies,
+            funActivities,
+            relationshipGoals,
+            bio,
+            profilePicture,
             themePrefs // Overwritten by themeGenMiddleware if interests exist
         });
 
@@ -34,7 +49,8 @@ const registerUser = async (req, res) => {
                 user: {
                     _id: user._id,
                     sliitId: user.sliitId,
-                    name: user.name,
+                    firstName: user.firstName,
+                    lastName: user.lastName,
                     email: user.email,
                     interests: user.interests,
                     themePrefs: user.themePrefs,
@@ -55,10 +71,11 @@ const registerUser = async (req, res) => {
 // @access  Public
 const loginUser = async (req, res) => {
     try {
-        const { sliitId, password } = req.body;
+        const { sliitId, email, password } = req.body;
 
-        // Find user and explicitly select password to verify
-        const user = await User.findOne({ sliitId }).select('+password');
+        // Find user by sliitId OR email, and explicitly select password to verify
+        const query = sliitId ? { sliitId } : { email };
+        const user = await User.findOne(query).select('+password');
 
         if (user && (await user.matchPassword(password))) {
             res.json({
@@ -66,7 +83,8 @@ const loginUser = async (req, res) => {
                 user: {
                     _id: user._id,
                     sliitId: user.sliitId,
-                    name: user.name,
+                    firstName: user.firstName,
+                    lastName: user.lastName,
                     email: user.email,
                     interests: user.interests,
                     themePrefs: user.themePrefs,

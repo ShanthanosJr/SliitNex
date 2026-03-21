@@ -15,7 +15,7 @@ const Dashboard = () => {
     return (
         <div className="animate-fade-in">
             <header className="mb-10 text-center">
-                <h1 className="text-4xl font-black text-primary mb-2">Welcome, {user?.name}!</h1>
+                <h1 className="text-4xl font-black text-primary mb-2">Welcome, {user?.firstName}!</h1>
                 <p className="text-lg opacity-80">Explore the SLIITNEX Ecosystem</p>
             </header>
 
