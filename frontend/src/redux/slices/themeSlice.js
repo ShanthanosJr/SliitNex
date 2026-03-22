@@ -3,8 +3,8 @@ import { createSlice } from '@reduxjs/toolkit';
 const themeSlice = createSlice({
     name: 'theme',
     initialState: {
-        mode: 'dark',
-        primaryColor: '#3b82f6'
+        mode: 'soulsync',
+        primaryColor: '#4A342C'
     },
     reducers: {
         setTheme: (state, action) => {

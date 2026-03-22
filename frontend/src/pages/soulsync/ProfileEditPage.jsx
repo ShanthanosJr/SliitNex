@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useSoulSync } from '../../hooks/useSoulSync';
 import { setCredentials } from '../../redux/slices/authSlice';
 
@@ -17,9 +17,11 @@ import SuggestedMatchesPreview from '../../components/soulsync/profile/Suggested
 const ProfileEditPage = () => {
     const { user, token } = useSelector(state => state.auth);
     const dispatch = useDispatch();
+    const navigate = useNavigate();
     const { apiCall, loading } = useSoulSync();
 
     const [isEditing, setIsEditing] = useState(false);
+    const [saveSuccess, setSaveSuccess] = useState(false);
     
     // Form state
     const [formData, setFormData] = useState({
@@ -31,7 +33,7 @@ const ProfileEditPage = () => {
         vibeTags: user?.vibeTags ? user.vibeTags.join(', ') : '',
         incognitoAlias: user?.incognitoAlias || '',
         incognitoAvatar: user?.incognitoAvatar || '',
-        profilePicture: user?.profilePicture || ''
+        profilePictures: user?.profilePictures || []
     });
 
     const [msg, setMsg] = useState('');
@@ -46,17 +48,44 @@ const ProfileEditPage = () => {
     const handleSave = async (e) => {
         e.preventDefault();
         setMsg('');
+        setSaveSuccess(false);
         try {
-            const payload = { ...formData };
-            payload.interests = formData.interests.split(',').map(i => i.trim()).filter(i => i);
-            payload.hobbies = formData.hobbies.split(',').map(i => i.trim()).filter(i => i);
-            payload.vibeTags = formData.vibeTags.split(',').map(i => i.trim()).filter(i => i);
+            const formDataToSend = new FormData();
+            
+            // Add profile picture files
+            const newFiles = formData.profilePictures.filter(pic => pic instanceof File);
+            newFiles.forEach((file) => {
+                formDataToSend.append('profilePictures', file);
+            });
+            
+            // Add text fields - keep arrays as comma-separated strings for FormData
+            formDataToSend.append('interests', formData.interests);
+            formDataToSend.append('hobbies', formData.hobbies);
+            formDataToSend.append('vibeTags', formData.vibeTags);
+            formDataToSend.append('funActivities', formData.funActivities);
+            formDataToSend.append('relationshipGoals', formData.relationshipGoals);
+            formDataToSend.append('bio', formData.bio);
+            formDataToSend.append('incognitoAlias', formData.incognitoAlias);
+            formDataToSend.append('incognitoAvatar', formData.incognitoAvatar);
 
-            const data = await apiCall('/profile', 'PATCH', payload);
-            dispatch(setCredentials({ user: data.profile, token }));
-            setIsEditing(false);
+            const data = await apiCall('/profile', 'PATCH', formDataToSend, true); // true for FormData
+            
+            if (data.success && data.profile) {
+                dispatch(setCredentials({ user: data.profile, token }));
+                setMsg('Profile updated successfully!');
+                setSaveSuccess(true);
+                setIsEditing(false);
+                
+                // Redirect to profile view after 1 second
+                setTimeout(() => {
+                    navigate('/soulsync/profile');
+                }, 1000);
+            } else {
+                setMsg('Failed to update profile. Please try again.');
+            }
         } catch (err) {
-            setMsg(`Error: ${err}`);
+            console.error('Profile update error:', err);
+            setMsg(`Error: ${err.message || err}`);
         }
     };
 
@@ -91,7 +120,15 @@ const ProfileEditPage = () => {
                             <span className="text-[10px] font-bold tracking-[0.2em] uppercase text-[#B89F8B] mb-4 block">Refine Identity</span>
                             <h2 className="font-serif text-5xl text-primary mb-12">Edit Profile</h2>
 
-                            {msg && <div className="mb-8 text-sm tracking-widest uppercase font-bold text-accent">{msg}</div>}
+                            {msg && (
+                                <div className={`mb-8 p-4 rounded-lg text-sm tracking-widest uppercase font-bold ${
+                                    saveSuccess 
+                                        ? 'bg-green-100 text-green-800 border border-green-300' 
+                                        : 'bg-red-100 text-red-800 border border-red-300'
+                                }`}>
+                                    {msg}
+                                </div>
+                            )}
 
                             <form onSubmit={handleSave} className="space-y-12">
                                 <div className="space-y-8">
@@ -137,8 +174,58 @@ const ProfileEditPage = () => {
                                     <h3 className="font-serif text-2xl text-primary border-b border-divider pb-2">Biography & Identity</h3>
 
                                     <div>
-                                        <label className="block text-[10px] font-bold tracking-[0.15em] uppercase text-text-muted mb-3">Profile Picture (Image URL)</label>
-                                        <input type="text" value={formData.profilePicture} onChange={e => setFormData({ ...formData, profilePicture: e.target.value })} className="w-full bg-transparent border-b border-divider text-lg font-light pb-2 focus:outline-none focus:border-text transition-colors placeholder-text-muted" placeholder="https://example.com/avatar.jpg" />
+                                        <label className="block text-[10px] font-bold tracking-[0.15em] uppercase text-text-muted mb-3">Profile Photos</label>
+                                        <div className="space-y-4">
+                                            <div className="flex flex-wrap gap-4">
+                                                {formData.profilePictures.map((photo, index) => (
+                                                    <div key={index} className="relative w-20 h-20 rounded-lg border border-divider bg-soft-surface shadow-sm overflow-hidden">
+                                                        <img 
+                                                            src={photo instanceof File ? URL.createObjectURL(photo) : photo} 
+                                                            alt={`Photo ${index + 1}`} 
+                                                            className="w-full h-full object-cover" 
+                                                        />
+                                                        <button 
+                                                            type="button"
+                                                            onClick={() => {
+                                                                const newPictures = formData.profilePictures.filter((_, i) => i !== index);
+                                                                setFormData({ ...formData, profilePictures: newPictures });
+                                                            }}
+                                                            className="absolute top-1 right-1 w-5 h-5 bg-red-500 text-white rounded-full text-xs flex items-center justify-center hover:bg-red-600"
+                                                        >
+                                                            ×
+                                                        </button>
+                                                    </div>
+                                                ))}
+                                                {formData.profilePictures.length < 5 && (
+                                                    <label className="w-20 h-20 border-2 border-dashed border-divider rounded-lg flex flex-col items-center justify-center cursor-pointer hover:border-primary transition-colors">
+                                                        <span className="text-2xl text-text-muted">+</span>
+                                                        <span className="text-xs text-text-muted mt-1">Add</span>
+                                                        <input 
+                                                            type="file" 
+                                                            accept="image/*" 
+                                                            multiple 
+                                                            className="hidden" 
+                                                            onChange={(e) => {
+                                                                const newFiles = Array.from(e.target.files);
+                                                                const totalFiles = formData.profilePictures.length + newFiles.length;
+                                                                if (totalFiles > 5) {
+                                                                    setMsg('Maximum 5 photos allowed');
+                                                                    return;
+                                                                }
+                                                                setFormData({ 
+                                                                    ...formData, 
+                                                                    profilePictures: [...formData.profilePictures, ...newFiles] 
+                                                                });
+                                                                setMsg('');
+                                                            }} 
+                                                        />
+                                                    </label>
+                                                )}
+                                            </div>
+                                            <p className="text-xs text-text-muted font-light">
+                                                Upload up to 5 photos to showcase your personality. You can reorder by removing and re-adding photos.
+                                            </p>
+                                        </div>
                                     </div>
 
                                     <div>
@@ -163,11 +250,22 @@ const ProfileEditPage = () => {
                                 </div>
 
                                 <div className="pt-10 flex justify-end gap-6">
-                                    <button type="button" onClick={() => setIsEditing(false)} className="px-8 py-3 bg-transparent border border-divider text-text-secondary text-xs uppercase tracking-[0.15em] font-bold hover:border-text transition-colors">
+                                    <button type="button" onClick={() => setIsEditing(false)} className="px-8 py-3 bg-transparent border border-divider text-text-secondary text-xs uppercase tracking-[0.15em] font-bold hover:border-text transition-colors disabled:opacity-50" disabled={loading}>
                                         Cancel
                                     </button>
-                                    <button type="submit" disabled={loading} className="px-10 py-3 bg-primary text-background text-xs uppercase tracking-[0.15em] font-bold shadow-soft hover:-translate-y-1 transition-all duration-300 disabled:opacity-50">
-                                        {loading ? 'Saving...' : 'Save Profile'}
+                                    <button type="submit" disabled={loading || saveSuccess} className="px-10 py-3 bg-primary text-background text-xs uppercase tracking-[0.15em] font-bold shadow-soft hover:-translate-y-1 transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2">
+                                        {loading ? (
+                                            <>
+                                                <span className="inline-block h-4 w-4 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
+                                                Saving...
+                                            </>
+                                        ) : saveSuccess ? (
+                                            <>
+                                                <span>✓ Saved!</span>
+                                            </>
+                                        ) : (
+                                            'Save Profile'
+                                        )}
                                     </button>
                                 </div>
                             </form>

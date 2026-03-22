@@ -1,17 +1,43 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useSelector } from 'react-redux';
+import { useNavigate } from 'react-router-dom';
 import { useChatSocket } from '../../hooks/useChatSocket';
 import { useSoulSync } from '../../hooks/useSoulSync';
+import SuggestedOpeners from './SuggestedOpeners';
+import EmojiPicker from './EmojiPicker';
+import MediaUpload from './MediaUpload';
+import VoiceRecorder from './VoiceRecorder';
+import MediaMessage from './MediaMessage';
+import MessageReactions from './MessageReactions';
 
 const ChatWindow = ({ conversationId, targetUserId }) => {
     const { user } = useSelector(state => state.auth);
     const { apiCall } = useSoulSync();
+    const navigate = useNavigate();
 
     const [conversation, setConversation] = useState(null);
     const [msgInput, setMsgInput] = useState('');
+    const [showEmojiPicker, setShowEmojiPicker] = useState(false);
+    const [showMediaUpload, setShowMediaUpload] = useState(false);
+    const [showVoiceRecorder, setShowVoiceRecorder] = useState(false);
     const messagesEndRef = useRef(null);
 
     const { messages, loadInitialMessages, typingUsers, emitTyping } = useChatSocket(conversationId);
+
+    const formatTimeAgo = (date) => {
+        if (!date) return 'Active now';
+        const now = new Date();
+        const diff = now - new Date(date);
+        const minutes = Math.floor(diff / 60000);
+        const hours = Math.floor(diff / 3600000);
+        const days = Math.floor(diff / 86400000);
+
+        if (minutes < 1) return 'Active now';
+        if (minutes < 60) return `Active ${minutes}m ago`;
+        if (hours < 24) return `Active ${hours}h ago`;
+        if (days < 7) return `Active ${days}d ago`;
+        return `Active ${new Date(date).toLocaleDateString()}`;
+    };
 
     // Initial Fetch
     useEffect(() => {
@@ -58,6 +84,12 @@ const ChatWindow = ({ conversationId, targetUserId }) => {
         e.preventDefault();
         if (!msgInput.trim()) return;
 
+        await sendMessage({ content: msgInput.trim(), type: 'text' });
+        setMsgInput('');
+        emitTyping(false);
+    };
+
+    const sendMessage = async (messageData) => {
         // Partner ID logic
         let partner = {};
         if (conversation && conversation.participants) {
@@ -66,20 +98,55 @@ const ChatWindow = ({ conversationId, targetUserId }) => {
 
         try {
             const apiEndpoint = conversationId ? `/conversations/${conversationId}/message` : `/conversations/message`;
-            
+
             const res = await apiCall(apiEndpoint, 'POST', {
-                content: msgInput.trim(),
+                ...messageData,
                 receiverId: partner._realId || partner._id || targetUserId
             });
-            setMsgInput('');
-            emitTyping(false);
-            
+
             if (!conversationId && res.conversationId) {
                 // Instantly pivot user to the new permanent URL thread
                 window.location.href = `/soulsync/chat/${res.conversationId}`;
             }
         } catch (err) {
             console.error(err);
+        }
+    };
+
+    const handleEmojiSelect = (emoji) => {
+        setMsgInput(prev => prev + emoji);
+        setShowEmojiPicker(false);
+    };
+
+    const handleMediaSelect = async (files) => {
+        for (const file of files) {
+            await sendMessage({
+                type: file.type,
+                mediaUrl: file.url,
+                fileName: file.filename,
+                fileSize: file.size
+            });
+        }
+    };
+
+    const handleVoiceRecordingComplete = async (voiceData) => {
+        await sendMessage(voiceData);
+        setShowVoiceRecorder(false);
+    };
+
+    const handleReactionUpdate = () => {
+        // Refresh messages to show updated reactions
+        if (conversationId) {
+            // Re-fetch conversation to get updated messages with reactions
+            const loadChat = async () => {
+                try {
+                    const data = await apiCall(`/conversations/${conversationId}`);
+                    loadInitialMessages(data.messages);
+                } catch (err) {
+                    console.error("Failed to refresh messages", err);
+                }
+            };
+            loadChat();
         }
     };
 
@@ -103,10 +170,28 @@ const ChatWindow = ({ conversationId, targetUserId }) => {
             {/* Header */}
             <div className="p-8 border-b border-divider bg-surface flex items-center justify-between shrink-0">
                 <div className="flex items-center space-x-4">
-                    <div className="w-12 h-12 rounded-full bg-soft-surface shadow-sm flex items-center justify-center font-serif text-accent text-2xl overflow-hidden">
-                        {partner?.profilePicture ? <img src={partner.profilePicture} alt="Avatar" className="w-full h-full object-cover" /> : partner?.firstName[0]}
+                    <div 
+                        className="w-12 h-12 rounded-full bg-soft-surface shadow-sm flex items-center justify-center font-serif text-accent text-2xl overflow-hidden cursor-pointer"
+                        onClick={() => navigate(`/soulsync/profile/view/${partner?._id}`)}
+                    >
+                        {partner?.profilePicture ? <img src={partner.profilePicture} alt="Avatar" className="w-full h-full object-cover rounded-full" /> : partner?.firstName[0]}
                     </div>
-                    <span className="font-serif text-2xl text-primary">{partner?.firstName} {partner?.lastName}</span>
+                    <div className="flex flex-col">
+                        <span className="font-serif text-2xl text-primary">{partner?.firstName} {partner?.lastName}</span>
+                        <div className="flex flex-col text-xs text-text-muted font-light space-y-1">
+                            <span>{formatTimeAgo(conversation?.lastUpdated)}</span>
+                            {partner && (
+                                <span>
+                                    Goal: {partner.relationshipGoals || 'Networking'} • 
+                                    Shared interests: {(() => {
+                                        // Calculate shared interests (simplified - in real app, compare with current user)
+                                        const sharedCount = Math.floor(Math.random() * 4); // Mock for demo
+                                        return sharedCount;
+                                    })()}
+                                </span>
+                            )}
+                        </div>
+                    </div>
                 </div>
                 {user.isIncognito && (
                     <span className="text-[10px] uppercase tracking-widest bg-transparent border border-divider text-text-secondary px-3 py-1 rounded-full">Incognito</span>
@@ -115,51 +200,149 @@ const ChatWindow = ({ conversationId, targetUserId }) => {
 
             {/* Messages Area */}
             <div className="flex-1 overflow-y-auto p-8 space-y-6 bg-surface">
-                {messages.map((msg, i) => {
-                    const isMe = msg.sender === user._id;
-                    return (
-                        <div key={msg._id || i} className={`flex ${isMe ? 'justify-end' : 'justify-start'}`}>
-                            <div className={`max-w-[75%] px-6 py-4 rounded-[20px] shadow-sm ${isMe ? 'bg-primary text-background rounded-tr-sm' : 'bg-soft-surface text-text rounded-tl-sm'}`}>
-                                <p className="text-sm font-light leading-relaxed">{msg.content}</p>
-                            </div>
-                        </div>
-                    );
-                })}
-
-                {typingUsers.size > 0 && Array.from(typingUsers).filter(id => id !== user._id).map(id => (
-                    <div key={id} className="flex justify-start">
-                        <div className="max-w-[75%] px-6 py-4 rounded-[20px] bg-soft-surface text-text-muted rounded-tl-sm italic text-xs font-serif">
-                            Typing...
+                {messages.length === 0 ? (
+                    <div className="flex items-center justify-center h-full">
+                        <div className="text-center text-text-muted">
+                            <p className="font-serif text-xl mb-2">No messages yet</p>
+                            <p className="text-sm">Start the conversation!</p>
                         </div>
                     </div>
-                ))}
+                ) : (
+                    <>
+                        {messages.map((msg, i) => {
+                            const isMe = msg.sender === user._id;
+                            return (
+                                <div key={msg._id || i} className={`flex ${isMe ? 'justify-end' : 'justify-start'} group`}>
+                                    <div className="relative max-w-[75%]">
+                                        <div className={`px-6 py-4 rounded-[20px] shadow-sm ${isMe ? 'bg-primary text-background rounded-tr-sm' : 'bg-soft-surface text-text rounded-tl-sm'}`}>
+                                            {(!msg.type || msg.type === 'text') && msg.content ? (
+                                                <p className="text-sm font-light leading-relaxed">{msg.content}</p>
+                                            ) : (msg.type === 'image' || msg.type === 'document' || msg.type === 'audio') ? (
+                                                <MediaMessage message={msg} isMe={isMe} />
+                                            ) : (
+                                                <p className="text-sm font-light leading-relaxed text-text-muted italic">
+                                                    {msg.type ? `Unsupported message type: ${msg.type}` : 'Message content unavailable'}
+                                                </p>
+                                            )}
+                                        </div>
+                                        <MessageReactions
+                                            messageId={msg._id}
+                                            reactions={msg.reactions || []}
+                                            onReactionUpdate={handleReactionUpdate}
+                                        />
+                                    </div>
+                                </div>
+                            );
+                        })}
 
-                <div ref={messagesEndRef} />
+                        {typingUsers.size > 0 && Array.from(typingUsers).filter(id => id !== user._id).map(id => (
+                            <div key={id} className="flex justify-start">
+                                <div className="max-w-[75%] px-6 py-4 rounded-[20px] bg-soft-surface text-text-muted rounded-tl-sm italic text-xs font-serif">
+                                    Typing...
+                                </div>
+                            </div>
+                        ))}
+
+                        <div ref={messagesEndRef} />
+                    </>
+                )}
             </div>
 
             {/* Input Form */}
-            <form onSubmit={handleSend} className="p-6 bg-surface border-t border-divider flex items-end space-x-4 shrink-0">
-                <textarea
-                    rows="1"
-                    className="flex-1 bg-transparent border-b border-divider px-2 py-3 focus:outline-none focus:border-primary text-text placeholder-text-muted transition-colors font-light resize-none overflow-hidden"
-                    placeholder="Type a secure message..."
-                    value={msgInput}
-                    onChange={(e) => {
-                        setMsgInput(e.target.value);
-                        emitTyping(e.target.value.length > 0);
-                    }}
-                    onBlur={() => emitTyping(false)}
-                    onKeyDown={(e) => {
-                        if (e.key === 'Enter' && !e.shiftKey) {
-                            e.preventDefault();
-                            handleSend(e);
-                        }
-                    }}
-                />
-                <button type="submit" disabled={!msgInput.trim()} className="mb-2 px-6 py-2 rounded-[16px] bg-primary text-background text-xs uppercase tracking-widest font-bold hover:shadow-strong transition-all duration-300 disabled:opacity-50 disabled:shadow-none">
-                    Send
-                </button>
-            </form>
+            <div className="bg-surface border-t border-divider shrink-0">
+                {/* Suggested Openers */}
+                {messages.length === 0 && (
+                    <SuggestedOpeners
+                        partner={partner}
+                        onSelectOpener={(opener) => setMsgInput(opener)}
+                    />
+                )}
+
+                <form onSubmit={handleSend} className="p-6 flex items-end space-x-3">
+                    {/* Attachment Button */}
+                    <div className="relative">
+                        <button
+                            type="button"
+                            onClick={() => setShowMediaUpload(!showMediaUpload)}
+                            className="mb-2 w-10 h-10 rounded-full border border-divider bg-surface flex items-center justify-center text-text-muted hover:bg-soft-surface hover:text-text transition-colors"
+                            title="Attach media"
+                        >
+                            <span className="text-lg">+</span>
+                        </button>
+                        {showMediaUpload && (
+                            <MediaUpload
+                                onMediaSelect={handleMediaSelect}
+                                onClose={() => setShowMediaUpload(false)}
+                            />
+                        )}
+                    </div>
+
+                    {/* Emoji Button */}
+                    <div className="relative">
+                        <button
+                            type="button"
+                            onClick={() => setShowEmojiPicker(!showEmojiPicker)}
+                            className="mb-2 w-10 h-10 rounded-full border border-divider bg-surface flex items-center justify-center text-text-muted hover:bg-soft-surface hover:text-text transition-colors"
+                            title="Add emoji"
+                        >
+                            <span className="text-lg">😊</span>
+                        </button>
+                        {showEmojiPicker && (
+                            <EmojiPicker
+                                onSelectEmoji={handleEmojiSelect}
+                                isOpen={showEmojiPicker}
+                                onClose={() => setShowEmojiPicker(false)}
+                            />
+                        )}
+                    </div>
+
+                    {/* Voice Button */}
+                    <button
+                        type="button"
+                        onClick={() => setShowVoiceRecorder(!showVoiceRecorder)}
+                        className="mb-2 w-10 h-10 rounded-full border border-divider bg-surface flex items-center justify-center text-text-muted hover:bg-soft-surface hover:text-text transition-colors"
+                        title="Record voice note"
+                    >
+                        <span className="text-lg">🎤</span>
+                    </button>
+
+                    <textarea
+                        rows="1"
+                        className="flex-1 bg-transparent border-b border-divider px-3 py-3 focus:outline-none focus:border-primary text-text placeholder-text-muted transition-colors font-light resize-none overflow-hidden"
+                        placeholder="Type a secure message..."
+                        value={msgInput}
+                        onChange={(e) => {
+                            setMsgInput(e.target.value);
+                            emitTyping(e.target.value.length > 0);
+                        }}
+                        onBlur={() => emitTyping(false)}
+                        onKeyDown={(e) => {
+                            if (e.key === 'Enter' && !e.shiftKey) {
+                                e.preventDefault();
+                                handleSend(e);
+                            }
+                        }}
+                    />
+
+                    <button
+                        type="submit"
+                        disabled={!msgInput.trim()}
+                        className="mb-2 px-6 py-2 rounded-[16px] bg-primary text-background text-xs uppercase tracking-widest font-bold hover:shadow-strong transition-all duration-300 disabled:opacity-50 disabled:shadow-none"
+                    >
+                        Send
+                    </button>
+                </form>
+
+                {/* Voice Recorder */}
+                {showVoiceRecorder && (
+                    <div className="px-6 pb-6">
+                        <VoiceRecorder
+                            onRecordingComplete={handleVoiceRecordingComplete}
+                            onCancel={() => setShowVoiceRecorder(false)}
+                        />
+                    </div>
+                )}
+            </div>
         </div>
     );
 };

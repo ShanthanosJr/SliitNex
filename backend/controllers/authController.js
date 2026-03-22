@@ -18,9 +18,55 @@ const registerUser = async (req, res) => {
             relationshipGoals, bio, profilePicture, themePrefs
         } = req.body;
 
+        // Validation
+        if (!sliitId || !firstName || !lastName || !email || !password) {
+            return res.status(400).json({ success: false, message: 'Required fields: SLIIT ID, First Name, Last Name, Email, Password' });
+        }
+
+        if (!/^IT2[0-9]{7}$/.test(sliitId) && !/^SLIIT\/202[0-9]\/[0-9]{3}$/.test(sliitId)) {
+            return res.status(400).json({ success: false, message: 'Invalid SLIIT ID format' });
+        }
+
+        if (!/^[a-zA-Z0-9._%+-]+@(my\.)?sliit\.lk$/.test(email)) {
+            return res.status(400).json({ success: false, message: 'Invalid SLIIT email format' });
+        }
+
+        if (password.length < 6) {
+            return res.status(400).json({ success: false, message: 'Password must be at least 6 characters' });
+        }
+
+        if (age < 16 || age > 100) {
+            return res.status(400).json({ success: false, message: 'Age must be between 16 and 100' });
+        }
+
+        if (!['Male', 'Female', 'Other', 'Prefer not to say'].includes(gender)) {
+            return res.status(400).json({ success: false, message: 'Invalid gender selection' });
+        }
+
+        if (year < 1 || year > 4) {
+            return res.status(400).json({ success: false, message: 'Year must be between 1 and 4' });
+        }
+
+        if (semester < 1 || semester > 2) {
+            return res.status(400).json({ success: false, message: 'Semester must be 1 or 2' });
+        }
+
+        if (bio && bio.length > 500) {
+            return res.status(400).json({ success: false, message: 'Bio must be less than 500 characters' });
+        }
+
         const userExists = await User.findOne({ $or: [{ sliitId }, { email }] });
         if (userExists) {
             return res.status(400).json({ success: false, message: 'User already exists with this SLIIT ID or Email' });
+        }
+
+        // Handle profile pictures
+        let profilePictures = [];
+        if (req.files && req.files.length > 0) {
+            profilePictures = req.files.map(file => `/uploads/${file.filename}`);
+        } else if (profilePicture) {
+            // Handle base64 or URL
+            profilePictures = [profilePicture];
         }
 
         const user = await User.create({
@@ -29,17 +75,18 @@ const registerUser = async (req, res) => {
             lastName,
             email,
             phone,
-            year,
-            semester,
+            year: parseInt(year),
+            semester: parseInt(semester),
             gender,
-            age,
+            age: parseInt(age),
             password,
             interests,
             hobbies,
             funActivities,
             relationshipGoals,
             bio,
-            profilePicture,
+            profilePicture: profilePictures[0] || '', // Keep backward compatibility
+            profilePictures,
             themePrefs // Overwritten by themeGenMiddleware if interests exist
         });
 

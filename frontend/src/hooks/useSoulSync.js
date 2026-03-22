@@ -6,7 +6,7 @@ export const useSoulSync = () => {
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState(null);
 
-    const apiCall = useCallback(async (endpoint, method = 'GET', body = null) => {
+    const apiCall = useCallback(async (endpoint, method = 'GET', body = null, isFormData = false) => {
         setLoading(true);
         setError(null);
         try {
@@ -17,8 +17,12 @@ export const useSoulSync = () => {
                 }
             };
             if (body) {
-                options.headers['Content-Type'] = 'application/json';
-                options.body = JSON.stringify(body);
+                if (isFormData) {
+                    options.body = body; // FormData handles its own content-type
+                } else {
+                    options.headers['Content-Type'] = 'application/json';
+                    options.body = JSON.stringify(body);
+                }
             }
 
             const res = await fetch(`/api/soulsync${endpoint}`, options);

@@ -2,14 +2,15 @@ import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
 import { useSoulSync } from '../../hooks/useSoulSync';
-import { fetchConnections } from '../../redux/slices/soulSyncSlice';
+import { fetchConnections, updateFilters } from '../../redux/slices/soulSyncSlice';
+import SoulSyncSearchBar from '../../components/soulsync/SoulSyncSearchBar';
 
 const ConnectionListPage = () => {
     const dispatch = useDispatch();
     const { apiCall } = useSoulSync();
     const navigate = useNavigate();
     
-    const { connections, loadingConnections: loading, needsRefresh } = useSelector(state => state.soulSync);
+    const { connections, loadingConnections: loading, needsRefresh, filters } = useSelector(state => state.soulSync);
     const [activeTab, setActiveTab] = useState('accepted'); // accepted | pending | saved
 
     useEffect(() => {
@@ -32,6 +33,11 @@ const ConnectionListPage = () => {
         } catch (err) {
             console.error('Accept error:', err);
         }
+    };
+
+    const handleSearch = (query) => {
+        dispatch(updateFilters({ searchQuery: query }));
+        dispatch(fetchConnections());
     };
 
     const renderList = (list) => {
@@ -97,6 +103,11 @@ const ConnectionListPage = () => {
                         Ecosystem Hub
                     </Link>
                 </header>
+
+                {/* Search Bar */}
+                <div className="mb-8">
+                    <SoulSyncSearchBar onSearch={handleSearch} placeholder="Search your connections..." />
+                </div>
 
                 <div className="flex gap-8 mb-12 border-b border-divider/50 pb-4">
                     <button 

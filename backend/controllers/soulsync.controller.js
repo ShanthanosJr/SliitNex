@@ -3,6 +3,7 @@ const Conversation = require('../models/Conversation');
 const Message = require('../models/Message');
 const mongoose = require('mongoose');
 const { getSuggestedMatches } = require('../services/soulsyncMatching.service');
+const { decryptMessage } = require('../utils/crypto');
 
 // Sanitize user data recursively based on incognito context
 const sanitizeUser = (userData) => {
@@ -51,13 +52,46 @@ exports.getProfileById = async (req, res) => {
 
 exports.updateProfile = async (req, res) => {
     try {
-        const allowedUpdates = ['interests', 'hobbies', 'funActivities', 'relationshipGoals', 'bio', 'vibeTags', 'incognitoAlias', 'incognitoAvatar', 'profilePicture'];
-        const updates = {};
-        for (const key of allowedUpdates) {
-            if (req.body[key] !== undefined) updates[key] = req.body[key];
+        const {
+            interests, hobbies, funActivities, relationshipGoals, bio, vibeTags,
+            incognitoAlias, incognitoAvatar, profilePicture
+        } = req.body;
+
+        // Validation
+        if (bio && bio.length > 500) {
+            return res.status(400).json({ success: false, message: 'Bio must be less than 500 characters' });
         }
 
-        const user = await User.findByIdAndUpdate(req.user._id, updates, { returnDocument: 'after' });
+        if (incognitoAlias && incognitoAlias.length > 50) {
+            return res.status(400).json({ success: false, message: 'Incognito alias must be less than 50 characters' });
+        }
+
+        if (relationshipGoals && !['friends', 'study partner', 'networking', 'relationship', ''].includes(relationshipGoals)) {
+            return res.status(400).json({ success: false, message: 'Invalid relationship goals selection' });
+        }
+
+        const updates = {};
+
+        // Handle profile pictures
+        if (req.files && req.files.length > 0) {
+            updates.profilePictures = req.files.map(file => `/uploads/${file.filename}`);
+            updates.profilePicture = updates.profilePictures[0]; // Keep backward compatibility
+        } else if (profilePicture !== undefined) {
+            updates.profilePicture = profilePicture;
+            updates.profilePictures = profilePicture ? [profilePicture] : [];
+        }
+
+        // Handle other fields
+        if (interests !== undefined) updates.interests = Array.isArray(interests) ? interests : (interests ? interests.split(',').map(i => i.trim()).filter(i => i) : []);
+        if (hobbies !== undefined) updates.hobbies = Array.isArray(hobbies) ? hobbies : (hobbies ? hobbies.split(',').map(h => h.trim()).filter(h => h) : []);
+        if (funActivities !== undefined) updates.funActivities = funActivities;
+        if (relationshipGoals !== undefined) updates.relationshipGoals = relationshipGoals;
+        if (bio !== undefined) updates.bio = bio;
+        if (vibeTags !== undefined) updates.vibeTags = Array.isArray(vibeTags) ? vibeTags : (vibeTags ? vibeTags.split(',').map(v => v.trim()).filter(v => v) : []);
+        if (incognitoAlias !== undefined) updates.incognitoAlias = incognitoAlias;
+        if (incognitoAvatar !== undefined) updates.incognitoAvatar = incognitoAvatar;
+
+        const user = await User.findByIdAndUpdate(req.user._id, updates, { new: true });
         res.json({ success: true, profile: user });
     } catch (error) {
         res.status(500).json({ success: false, message: error.message });
@@ -71,7 +105,7 @@ exports.toggleIncognito = async (req, res) => {
         if (incognitoAlias) updates.incognitoAlias = incognitoAlias;
         if (incognitoAvatar) updates.incognitoAvatar = incognitoAvatar;
 
-        const user = await User.findByIdAndUpdate(req.user._id, updates, { returnDocument: 'after' });
+        const user = await User.findByIdAndUpdate(req.user._id, updates, { new: true });
         res.json({ success: true, profile: user });
     } catch (error) {
         res.status(500).json({ success: false, message: error.message });
@@ -84,7 +118,9 @@ exports.getMatches = async (req, res) => {
         const matches = await getSuggestedMatches(req.user._id, req.query);
         // Expose limit/pagination
         const page = parseInt(req.query.page) || 1;
-        const limit = parseInt(req.query.limit) || 20;
+        // Increase limit when searching to show more results
+        const isSearching = req.query.name || req.query.interests || req.query.hobbies || req.query.vibeTags;
+        const limit = parseInt(req.query.limit) || (isSearching ? 50 : 20);
         const paginated = matches.slice((page - 1) * limit, page * limit);
 
         res.json({ success: true, matches: paginated });
@@ -99,15 +135,29 @@ exports.getConversations = async (req, res) => {
             .populate('participants', 'firstName lastName profilePicture isIncognito incognitoAlias incognitoAvatar')
             .sort({ lastUpdated: -1 });
 
+        // Get user's last read times
+        const user = await User.findById(req.user._id).select('lastReadTimes');
+
         // Build clean conversations array applying incognito filter for other participant
-        const responseList = conversations.map(c => {
+        const responseList = await Promise.all(conversations.map(async c => {
             const doc = c._doc;
             doc.participants = doc.participants.map(p => {
                 if (p._id.toString() === req.user._id.toString()) return p; // Show my own reality
                 return sanitizeUser(p);
             });
+
+            // Calculate unread count
+            const lastReadEntry = user.lastReadTimes.find(lrt => lrt.conversationId.toString() === c._id.toString());
+            const lastRead = lastReadEntry ? lastReadEntry.timestamp : new Date(0);
+            const unreadCount = await Message.countDocuments({
+                conversationId: c._id,
+                sender: { $ne: req.user._id },
+                createdAt: { $gt: lastRead }
+            });
+
+            doc.unreadCount = unreadCount;
             return doc;
-        });
+        }));
 
         res.json({ success: true, conversations: responseList });
     } catch (error) {
@@ -122,7 +172,19 @@ exports.getConversationById = async (req, res) => {
 
         if (!conversation) return res.status(404).json({ success: false, message: 'Conversation not found' });
 
-        const messages = await Message.find({ conversationId: conversation._id }).sort({ createdAt: 1 });
+        const messages = await Message.find({ conversationId: conversation._id })
+            .populate('sender', 'firstName lastName _id')
+            .populate('reactions.userId', 'firstName lastName _id')
+            .sort({ createdAt: 1 });
+
+        // Manually decrypt text message content
+        const decryptedMessages = messages.map(msg => {
+            const msgObj = msg.toObject();
+            if (msgObj.type === 'text' && msgObj.content) {
+                msgObj.content = decryptMessage(msgObj.content);
+            }
+            return msgObj;
+        });
 
         // Ensure incognito sanitization
         const doc = conversation._doc;
@@ -131,7 +193,15 @@ exports.getConversationById = async (req, res) => {
             return sanitizeUser(p);
         });
 
-        res.json({ success: true, conversation: doc, messages });
+        // Update last read time
+        await User.findByIdAndUpdate(req.user._id, {
+            $pull: { lastReadTimes: { conversationId: conversation._id } }
+        });
+        await User.findByIdAndUpdate(req.user._id, {
+            $push: { lastReadTimes: { conversationId: conversation._id, timestamp: new Date() } }
+        });
+
+        res.json({ success: true, conversation: doc, messages: decryptedMessages });
     } catch (error) {
         res.status(500).json({ success: false, message: error.message });
     }
@@ -140,7 +210,7 @@ exports.getConversationById = async (req, res) => {
 // Start or Send Msg
 exports.sendMessage = async (req, res) => {
     try {
-        const { conversationId, receiverId, content } = req.body;
+        const { conversationId, receiverId, content, type = 'text', mediaUrl, fileName, fileSize, duration } = req.body;
 
         let convId = conversationId;
 
@@ -155,7 +225,7 @@ exports.sendMessage = async (req, res) => {
             } else {
                 const newConv = await Conversation.create({
                     participants: [req.user._id, receiverId],
-                    lastMessage: content
+                    lastMessage: type === 'text' ? content : `[${type}]`
                 });
                 convId = newConv._id;
             }
@@ -166,14 +236,23 @@ exports.sendMessage = async (req, res) => {
         const message = await Message.create({
             conversationId: convId,
             sender: req.user._id,
-            content
+            content: type === 'text' ? content : undefined,
+            type,
+            mediaUrl,
+            fileName,
+            fileSize,
+            duration
         });
 
         // Update conversation last updated
-        await Conversation.findByIdAndUpdate(convId, { lastMessage: content, lastUpdated: new Date() });
+        const lastMessageText = type === 'text' ? content : `[${type}]`;
+        await Conversation.findByIdAndUpdate(convId, { lastMessage: lastMessageText, lastUpdated: new Date() });
 
-        // Clone doc and restore plain-text content
-        const msgDoc = { ...message._doc, content: content };
+        // Clone doc and restore plain-text content for text messages
+        const msgDoc = { ...message._doc };
+        if (type === 'text' && content) {
+            msgDoc.content = content;
+        }
 
         // Emit via Socket.IO
         if (req.io) {
@@ -257,7 +336,7 @@ exports.swipeProfile = async (req, res) => {
                 connectionStatus = 'accepted';
                 
                 // Clear any pending statuses before accepting
-                targetUser.connections = targetUser.connections.filter(c => !(c.userId.toString() === currentUser._id.toString() && c.status === 'pending'));
+                currentUser.connections = currentUser.connections.filter(c => !(c.userId.toString() === targetUser._id.toString() && c.status === 'pending'));
 
                 // Add accepted connections for target user
                 const tHasAcc = targetUser.connections.find(c => c.userId.toString() === currentUser._id.toString() && c.status === 'accepted');
@@ -301,7 +380,7 @@ exports.getConnections = async (req, res) => {
     try {
         const user = await User.findById(req.user._id).populate({
             path: 'connections.userId',
-            select: 'firstName lastName age year semester profilePicture isIncognito incognitoAlias incognitoAvatar trustScore'
+            select: 'firstName lastName age year semester profilePicture isIncognito incognitoAlias incognitoAvatar trustScore interests hobbies vibeTags relationshipGoals'
         });
         
         console.log('=== GET CONNECTIONS DEBUG ===');
@@ -312,9 +391,28 @@ exports.getConnections = async (req, res) => {
         let pending = [];
         let saved = [];
         
+        // Get search filters from query params
+        const { name, interests, hobbies, vibeTags, relationshipGoals } = req.query;
+        
         // Populate saved profiles
         if (user.savedProfiles && user.savedProfiles.length > 0) {
-            const populatedSaved = await User.find({ _id: { $in: user.savedProfiles } })
+            let savedQuery = { _id: { $in: user.savedProfiles } };
+            
+            // Apply search filters to saved profiles
+            if (name) {
+                const nameRegex = new RegExp(name, 'i');
+                savedQuery.$or = [
+                    { firstName: nameRegex },
+                    { lastName: nameRegex },
+                    { incognitoAlias: nameRegex }
+                ];
+            }
+            if (interests) savedQuery.interests = { $in: [new RegExp(interests, 'i')] };
+            if (hobbies) savedQuery.hobbies = { $in: [new RegExp(hobbies, 'i')] };
+            if (vibeTags) savedQuery.vibeTags = { $in: [new RegExp(vibeTags, 'i')] };
+            if (relationshipGoals && relationshipGoals !== 'any') savedQuery.relationshipGoals = relationshipGoals;
+            
+            const populatedSaved = await User.find(savedQuery)
                 .select('firstName lastName age year semester profilePicture isIncognito incognitoAlias incognitoAvatar trustScore');
             
             console.log('Saved profiles count:', populatedSaved.length);
@@ -338,6 +436,19 @@ exports.getConnections = async (req, res) => {
             }
             let displayUser = { ...conn.userId._doc };
             console.log('Display user:', displayUser.firstName);
+            
+            // Apply search filters
+            if (name) {
+                const nameRegex = new RegExp(name, 'i');
+                const matchesName = nameRegex.test(displayUser.firstName) || 
+                                   nameRegex.test(displayUser.lastName) || 
+                                   (displayUser.incognitoAlias && nameRegex.test(displayUser.incognitoAlias));
+                if (!matchesName) return;
+            }
+            if (interests && !displayUser.interests?.some(i => new RegExp(interests, 'i').test(i))) return;
+            if (hobbies && !displayUser.hobbies?.some(h => new RegExp(hobbies, 'i').test(h))) return;
+            if (vibeTags && !displayUser.vibeTags?.some(v => new RegExp(vibeTags, 'i').test(v))) return;
+            if (relationshipGoals && relationshipGoals !== 'any' && displayUser.relationshipGoals !== relationshipGoals) return;
             
             // Apply incognito masking logic
             if (displayUser.isIncognito) {
@@ -394,6 +505,190 @@ exports.saveProfile = async (req, res) => {
         res.json({ success: true, isSaved: !alreadySaved, targetUserId });
     } catch (error) {
         console.error('Save profile error:', error);
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+// Check connection status between current user and target user
+exports.checkConnectionStatus = async (req, res) => {
+    try {
+        const { targetUserId } = req.params;
+        const currentUser = await User.findById(req.user._id);
+        
+        // Check if users are connected
+        const connection = currentUser.connections.find(c => c.userId.toString() === targetUserId);
+        const isConnected = connection && connection.status === 'accepted';
+        const isPending = connection && connection.status === 'pending';
+        
+        // Check if profile is saved/bookmarked
+        const isSaved = currentUser.savedProfiles.includes(targetUserId);
+        
+        res.json({ 
+            success: true, 
+            connectionStatus: {
+                isConnected,
+                isPending,
+                isSaved
+            }
+        });
+    } catch (error) {
+        console.error('Check connection status error:', error);
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+// Connect with another user (like action)
+exports.connectUser = async (req, res) => {
+    try {
+        const { targetUserId } = req.body;
+        const currentUser = await User.findById(req.user._id);
+        const targetUser = await User.findById(targetUserId);
+        
+        if (!targetUser) {
+            return res.status(404).json({ success: false, message: 'User not found' });
+        }
+        
+        // Check if already connected
+        const existingConnection = currentUser.connections.find(c => c.userId.toString() === targetUserId);
+        if (existingConnection && existingConnection.status === 'accepted') {
+            return res.json({ success: true, message: 'Already connected' });
+        }
+        
+        // Add accepted connection for current user
+        if (!existingConnection) {
+            currentUser.connections.push({ userId: new mongoose.Types.ObjectId(targetUserId), status: 'accepted' });
+        } else {
+            existingConnection.status = 'accepted';
+        }
+        
+        // Check if target user has liked current user (mutual connection)
+        const mutualConnection = targetUser.connections.find(c => c.userId.toString() === currentUser._id.toString());
+        let isMutual = false;
+        
+        if (mutualConnection && mutualConnection.status === 'accepted') {
+            isMutual = true;
+        } else {
+            // Add pending connection for target user
+            if (!mutualConnection) {
+                targetUser.connections.push({ userId: currentUser._id, status: 'pending' });
+            }
+        }
+        
+        await currentUser.save();
+        await targetUser.save();
+        
+        res.json({ 
+            success: true, 
+            isMutual,
+            message: isMutual ? 'Mutual connection established!' : 'Connection request sent!'
+        });
+    } catch (error) {
+        console.error('Connect user error:', error);
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+// Add reaction to message
+exports.addReaction = async (req, res) => {
+    try {
+        const { messageId } = req.params;
+        const { emoji } = req.body;
+
+        const message = await Message.findById(messageId);
+        if (!message) {
+            return res.status(404).json({ success: false, message: 'Message not found' });
+        }
+
+        // Check if user already reacted with this emoji
+        const existingReaction = message.reactions.find(
+            r => r.userId.toString() === req.user._id.toString() && r.emoji === emoji
+        );
+
+        if (existingReaction) {
+            return res.status(400).json({ success: false, message: 'Already reacted with this emoji' });
+        }
+
+        // Add reaction
+        message.reactions.push({
+            userId: req.user._id,
+            emoji
+        });
+
+        await message.save();
+
+        // Emit via Socket.IO
+        if (req.io) {
+            req.io.to(message.conversationId.toString()).emit('message_reaction', {
+                messageId,
+                reaction: { userId: req.user._id, emoji }
+            });
+        }
+
+        res.json({ success: true, message: 'Reaction added' });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+// Remove reaction from message
+exports.removeReaction = async (req, res) => {
+    try {
+        const { messageId, emoji } = req.params;
+
+        const message = await Message.findById(messageId);
+        if (!message) {
+            return res.status(404).json({ success: false, message: 'Message not found' });
+        }
+
+        // Remove reaction
+        message.reactions = message.reactions.filter(
+            r => !(r.userId.toString() === req.user._id.toString() && r.emoji === emoji)
+        );
+
+        await message.save();
+
+        // Emit via Socket.IO
+        if (req.io) {
+            req.io.to(message.conversationId.toString()).emit('message_reaction_removed', {
+                messageId,
+                userId: req.user._id,
+                emoji
+            });
+        }
+
+        res.json({ success: true, message: 'Reaction removed' });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+// Upload media files
+exports.uploadMedia = async (req, res) => {
+    try {
+        if (!req.files || req.files.length === 0) {
+            return res.status(400).json({ success: false, message: 'No files uploaded' });
+        }
+
+        const uploadedFiles = [];
+
+        for (const file of req.files) {
+            // In a real app, you'd upload to cloud storage (AWS S3, Cloudinary, etc.)
+            // For now, we'll use local storage with a simple URL
+            const fileUrl = `/uploads/${file.filename}`;
+            const fileType = file.mimetype.startsWith('image/') ? 'image' :
+                           file.mimetype.startsWith('audio/') ? 'audio' : 'document';
+
+            uploadedFiles.push({
+                url: fileUrl,
+                type: fileType,
+                filename: file.originalname,
+                size: file.size,
+                mimetype: file.mimetype
+            });
+        }
+
+        res.json({ success: true, files: uploadedFiles });
+    } catch (error) {
         res.status(500).json({ success: false, message: error.message });
     }
 };

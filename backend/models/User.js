@@ -84,6 +84,10 @@ const UserSchema = new mongoose.Schema({
         type: String,
         default: ''
     },
+    profilePictures: [{
+        type: String,
+        default: ''
+    }],
     isIncognito: {
         type: Boolean,
         default: false
@@ -129,7 +133,13 @@ const UserSchema = new mongoose.Schema({
     reputationScore: {
         type: Number,
         default: 100
-    }
+    },
+    lastReadTimes: [
+        {
+            conversationId: { type: mongoose.Schema.Types.ObjectId, ref: 'Conversation' },
+            timestamp: { type: Date, default: Date.now }
+        }
+    ]
 }, { timestamps: true });
 
 UserSchema.pre('save', async function() {

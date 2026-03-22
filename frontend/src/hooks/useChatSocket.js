@@ -26,6 +26,27 @@ export const useChatSocket = (conversationId) => {
             setMessages((prev) => [...prev, message]);
         });
 
+        socketRef.current.on('message_reaction', ({ messageId, reaction }) => {
+            setMessages((prev) => prev.map(msg =>
+                msg._id === messageId
+                    ? { ...msg, reactions: [...(msg.reactions || []), reaction] }
+                    : msg
+            ));
+        });
+
+        socketRef.current.on('message_reaction_removed', ({ messageId, userId, emoji }) => {
+            setMessages((prev) => prev.map(msg =>
+                msg._id === messageId
+                    ? {
+                        ...msg,
+                        reactions: (msg.reactions || []).filter(r =>
+                            !(r.userId === userId && r.emoji === emoji)
+                        )
+                    }
+                    : msg
+            ));
+        });
+
         socketRef.current.on('participant_typing', ({ userId, isTyping }) => {
             setTypingUsers(prev => {
                 const next = new Set(prev);
@@ -38,7 +59,14 @@ export const useChatSocket = (conversationId) => {
         return () => {
             socketRef.current.disconnect();
         };
-    }, [token, conversationId]);
+    }, [token]);
+
+    // Handle joining conversations when conversationId changes
+    useEffect(() => {
+        if (socketRef.current && conversationId) {
+            socketRef.current.emit('join_conversation', conversationId);
+        }
+    }, [conversationId]);
 
     const loadInitialMessages = useCallback((initialMessages) => {
         setMessages(initialMessages);
