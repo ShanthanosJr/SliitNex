@@ -147,7 +147,7 @@ const SoulSync = () => {
                 >
                     <div className="flex items-center space-x-3">
                         <div className="w-10 h-10 bg-primary/20 rounded-full flex items-center justify-center font-bold text-primary">
-                            {partner.profilePicture ? <img src={partner.profilePicture} className="w-full h-full rounded-full object-cover" /> : partner.firstName[0]}
+                            {partner.profilePictures && partner.profilePictures.length > 0 ? <img src={partner.profilePictures[0]} className="w-full h-full rounded-full object-cover" /> : partner.firstName[0]}
                         </div>
                         <div>
                             <p className="font-bold">{partner.firstName} {partner.lastName}</p>
@@ -201,7 +201,7 @@ const SoulSync = () => {
                             <div key={profile._id} className="bg-background rounded-xl p-6 border border-border shadow-lg flex flex-col hover:shadow-primary/20 transition-all hover:-translate-y-1">
                                 <div className="flex items-center mb-4 space-x-4">
                                     <div className="w-16 h-16 bg-primary/20 rounded-full flex items-center justify-center font-black text-2xl text-primary shrink-0 overflow-hidden">
-                                        {profile.profilePicture ? <img src={profile.profilePicture} className="w-full h-full object-cover" /> : profile.firstName[0]}
+                                        {profile.profilePictures && profile.profilePictures.length > 0 ? <img src={profile.profilePictures[0]} className="w-full h-full object-cover" /> : profile.firstName[0]}
                                     </div>
                                     <div>
                                         <h3 className="font-bold text-lg">{incognito ? 'Anonymous' : `${profile.firstName} ${profile.lastName}`} <span className="text-sm opacity-60">({profile.age})</span></h3>

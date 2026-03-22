@@ -6,7 +6,20 @@ export const fetchMatches = createAsyncThunk(
     async (limit, { getState, rejectWithValue }) => {
         try {
             const { token } = getState().auth;
-            const response = await fetch(`/api/soulsync/matches?limit=${limit || 10}`, {
+            const { filters } = getState().soulSync;
+            
+            // Build query string from filters
+            const params = new URLSearchParams();
+            if (limit) params.append('limit', limit);
+            if (filters.searchQuery) params.append('name', filters.searchQuery);
+            if (filters.year.length > 0) params.append('year', filters.year.join(','));
+            if (filters.semester) params.append('semester', filters.semester);
+            if (filters.relationshipGoals && filters.relationshipGoals !== 'any') params.append('relationshipGoals', filters.relationshipGoals);
+            if (filters.minTrustScore > 0) params.append('minTrustScore', filters.minTrustScore);
+            if (filters.interests.length > 0) params.append('interests', filters.interests.join(','));
+            if (filters.vibeTags.length > 0) params.append('vibeTags', filters.vibeTags.join(','));
+            
+            const response = await fetch(`/api/soulsync/matches?${params.toString()}`, {
                 headers: { Authorization: `Bearer ${token}` }
             });
             const data = await response.json();
@@ -24,7 +37,17 @@ export const fetchConnections = createAsyncThunk(
     async (_, { getState, rejectWithValue }) => {
         try {
             const { token } = getState().auth;
-            const response = await fetch('/api/soulsync/connections', {
+            const { filters } = getState().soulSync;
+            
+            // Build query string from filters
+            const params = new URLSearchParams();
+            if (filters.searchQuery) params.append('name', filters.searchQuery);
+            if (filters.interests.length > 0) params.append('interests', filters.interests.join(','));
+            if (filters.hobbies && filters.hobbies.length > 0) params.append('hobbies', filters.hobbies.join(','));
+            if (filters.vibeTags.length > 0) params.append('vibeTags', filters.vibeTags.join(','));
+            if (filters.relationshipGoals && filters.relationshipGoals !== 'any') params.append('relationshipGoals', filters.relationshipGoals);
+            
+            const response = await fetch(`/api/soulsync/connections?${params.toString()}`, {
                 headers: { Authorization: `Bearer ${token}` }
             });
             const data = await response.json();
@@ -42,7 +65,18 @@ const initialState = {
     loadingFeed: false,
     loadingConnections: false,
     error: null,
-    needsRefresh: true // Start with true to fetch on first load
+    needsRefresh: true, // Start with true to fetch on first load
+    filters: {
+        year: [],
+        semester: '',
+        relationshipGoals: 'any',
+        minTrustScore: 0,
+        verifiedOnly: false,
+        interests: [],
+        vibeTags: [],
+        onlineRecently: false,
+        searchQuery: ''
+    }
 };
 
 const soulSyncSlice = createSlice({
@@ -64,6 +98,14 @@ const soulSyncSlice = createSlice({
         },
         clearRefreshFlag: (state) => {
             state.needsRefresh = false;
+        },
+        updateFilters: (state, action) => {
+            state.filters = { ...state.filters, ...action.payload };
+            state.needsRefresh = true; // Trigger refresh when filters change
+        },
+        clearFilters: (state) => {
+            state.filters = initialState.filters;
+            state.needsRefresh = true;
         },
         resetSoulSyncState: () => initialState
     },
@@ -101,7 +143,9 @@ export const {
     addProfileToFeed,
     triggerRefresh,
     clearRefreshFlag,
-    resetSoulSyncState 
+    updateFilters,
+    clearFilters,
+    resetSoulSyncState
 } = soulSyncSlice.actions;
 
 export default soulSyncSlice.reducer;

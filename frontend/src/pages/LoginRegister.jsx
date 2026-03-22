@@ -14,7 +14,7 @@ const LoginRegister = () => {
         sliitId: '', password: '', firstName: '', lastName: '', email: '',
         phone: '', year: 1, semester: 1, gender: 'Prefer not to say', age: 20,
         interests: '', hobbies: '', funActivities: '', relationshipGoals: '',
-        bio: '', vibeTags: '', profilePicture: ''
+        bio: '', vibeTags: '', profilePictures: []
     });
     
     const [error, setError] = useState('');
@@ -26,14 +26,26 @@ const LoginRegister = () => {
     const handleChange = (e) => setFormData({ ...formData, [e.target.name]: e.target.value });
 
     const handleFileChange = (e) => {
-        const file = e.target.files[0];
-        if (file) {
-            const reader = new FileReader();
-            reader.onloadend = () => {
-                setFormData({ ...formData, profilePicture: reader.result });
-            };
-            reader.readAsDataURL(file);
+        const files = Array.from(e.target.files);
+        if (files.length > 5) {
+            setError('Maximum 5 photos allowed');
+            return;
         }
+        
+        // Validate file types and sizes
+        for (const file of files) {
+            if (!file.type.startsWith('image/')) {
+                setError('Only image files are allowed');
+                return;
+            }
+            if (file.size > 5 * 1024 * 1024) { // 5MB
+                setError('Each image must be less than 5MB');
+                return;
+            }
+        }
+        
+        setFormData({ ...formData, profilePictures: files });
+        setError('');
     };
 
     const validateSLIITId = (id) => {
@@ -60,26 +72,42 @@ const LoginRegister = () => {
         try {
             const endpoint = isLogin ? '/api/auth/login' : '/api/auth/register';
 
-            const payload = { ...formData };
-            if (!isLogin) {
-                payload.interests = formData.interests.split(',').map(i => i.trim()).filter(i => i);
-                payload.hobbies = formData.hobbies.split(',').map(i => i.trim()).filter(i => i);
-                payload.vibeTags = formData.vibeTags.split(',').map(i => i.trim()).filter(i => i);
-                payload.year = parseInt(formData.year);
-                payload.semester = parseInt(formData.semester);
-                payload.age = parseInt(formData.age);
-            }
+            if (isLogin) {
+                const payload = { ...formData };
+                const res = await fetch(endpoint, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                const data = await res.json();
+                if (!res.ok || !data.success) {
+                    throw new Error(data.message || 'Authentication failed');
+                }
+            } else {
+                // Registration with file upload
+                const formDataToSend = new FormData();
+                
+                // Add all form fields
+                Object.keys(formData).forEach(key => {
+                    if (key === 'profilePictures') {
+                        formData[key].forEach((file, index) => {
+                            formDataToSend.append('profilePictures', file);
+                        });
+                    } else if (key === 'interests' || key === 'hobbies' || key === 'vibeTags') {
+                        formDataToSend.append(key, formData[key].split(',').map(item => item.trim()).filter(item => item));
+                    } else {
+                        formDataToSend.append(key, formData[key]);
+                    }
+                });
 
-            const res = await fetch(endpoint, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload)
-            });
-
-            const data = await res.json();
-
-            if (!res.ok || !data.success) {
-                throw new Error(data.message || 'Authentication failed');
+                const res = await fetch(endpoint, {
+                    method: 'POST',
+                    body: formDataToSend
+                });
+                const data = await res.json();
+                if (!res.ok || !data.success) {
+                    throw new Error(data.message || 'Registration failed');
+                }
             }
 
             localStorage.setItem('token', data.token);
@@ -335,17 +363,54 @@ const LoginRegister = () => {
                                     </div>
 
                                     <div>
-                                        <label className="block text-xs font-bold tracking-widest uppercase text-text-secondary mb-3">Profile Identity (Photo)</label>
-                                        <div className="flex items-center gap-6">
-                                            <div className="w-24 h-24 shrink-0 rounded-full border border-divider bg-soft-surface shadow-sm overflow-hidden flex items-center justify-center text-text-muted">
-                                                {formData.profilePicture ? <img src={formData.profilePicture} alt="Preview" className="w-full h-full object-cover" /> : 'No Image'}
+                                        <label className="block text-xs font-bold tracking-widest uppercase text-text-secondary mb-3">Profile Photos (Up to 5)</label>
+                                        <div className="space-y-4">
+                                            <div className="flex flex-wrap gap-4">
+                                                {formData.profilePictures.map((file, index) => (
+                                                    <div key={index} className="relative w-20 h-20 rounded-lg border border-divider bg-soft-surface shadow-sm overflow-hidden">
+                                                        <img src={URL.createObjectURL(file)} alt={`Preview ${index + 1}`} className="w-full h-full object-cover" />
+                                                        <button 
+                                                            type="button"
+                                                            onClick={() => {
+                                                                const newPictures = formData.profilePictures.filter((_, i) => i !== index);
+                                                                setFormData({ ...formData, profilePictures: newPictures });
+                                                            }}
+                                                            className="absolute top-1 right-1 w-5 h-5 bg-red-500 text-white rounded-full text-xs flex items-center justify-center hover:bg-red-600"
+                                                        >
+                                                            ×
+                                                        </button>
+                                                    </div>
+                                                ))}
+                                                {formData.profilePictures.length < 5 && (
+                                                    <label className="w-20 h-20 border-2 border-dashed border-divider rounded-lg flex flex-col items-center justify-center cursor-pointer hover:border-primary transition-colors">
+                                                        <span className="text-2xl text-text-muted">+</span>
+                                                        <span className="text-xs text-text-muted mt-1">Add</span>
+                                                        <input 
+                                                            type="file" 
+                                                            accept="image/*" 
+                                                            multiple 
+                                                            className="hidden" 
+                                                            onChange={(e) => {
+                                                                const newFiles = Array.from(e.target.files);
+                                                                const totalFiles = formData.profilePictures.length + newFiles.length;
+                                                                if (totalFiles > 5) {
+                                                                    setError('Maximum 5 photos allowed');
+                                                                    return;
+                                                                }
+                                                                setFormData({ 
+                                                                    ...formData, 
+                                                                    profilePictures: [...formData.profilePictures, ...newFiles] 
+                                                                });
+                                                                setError('');
+                                                            }} 
+                                                        />
+                                                    </label>
+                                                )}
                                             </div>
-                                            <label className="px-6 py-2 border border-divider cursor-pointer hover:border-text text-xs uppercase tracking-widest font-bold transition-colors">
-                                                Upload Photo
-                                                <input type="file" accept="image/*" className="hidden" onChange={handleFileChange} />
-                                            </label>
+                                            <p className="text-xs text-text-muted font-light">
+                                                Upload up to 5 photos to showcase your personality. Your pictures and real identity can be hidden by activating Incognito Mode after registration.
+                                            </p>
                                         </div>
-                                        <p className="text-xs text-text-muted mt-4 font-light">Your picture and real identity can be hidden natively by activating Incognito Mode within the Soul-Sync application after registration.</p>
                                     </div>
 
                                     <div className="bg-soft-surface p-6 border border-divider border-l-4 border-l-primary mt-8">

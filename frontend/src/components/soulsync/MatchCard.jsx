@@ -4,8 +4,8 @@ const MatchCard = ({ profile, score, commonInterests, onOpenChat }) => {
     return (
         <div className="bg-surface rounded-[24px] p-8 border border-divider flex flex-col hover:shadow-strong transition-all duration-[400ms] hover:-translate-y-2">
             <div className="w-full aspect-[4/5] bg-soft-surface rounded-[16px] mb-6 overflow-hidden flex items-center justify-center">
-                {profile.profilePicture ? (
-                    <img src={profile.profilePicture} alt="Avatar" className="w-full h-full object-cover" />
+                {profile.profilePictures && profile.profilePictures.length > 0 ? (
+                    <img src={profile.profilePictures[0]} alt="Avatar" className="w-full h-full object-cover" />
                 ) : (
                     <span className="font-serif text-6xl text-primary opacity-50">{profile.firstName[0]}</span>
                 )}

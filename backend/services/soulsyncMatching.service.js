@@ -40,38 +40,103 @@ const getSuggestedMatches = async (userId, filters = {}) => {
     const swipedUsers = (currentUser.swipes || []).map(s => s.targetUserId);
     const connectedUsers = (currentUser.connections || []).map(c => c.userId);
 
-    // Construct Query: Exclude self, blocked, swiped, and connected users
-    let query = {
-        _id: { $ne: currentUser._id, $nin: [...blockedUsers, ...swipedUsers, ...connectedUsers] }
-    };
+    // If there's a search query, search across all users (except blocked and self)
+    // Otherwise, use the normal matching logic that excludes swiped/connected users
+    let query;
+    if (filters.name || filters.interests || filters.hobbies || filters.vibeTags) {
+        // Search mode: exclude only self and blocked users
+        query = {
+            _id: { $ne: currentUser._id, $nin: blockedUsers }
+        };
+    } else {
+        // Normal matching mode: exclude swiped and connected users too
+        query = {
+            _id: { $ne: currentUser._id, $nin: [...blockedUsers, ...swipedUsers, ...connectedUsers] }
+        };
+    }
 
     // Apply advanced filters
-    if (filters.year) query.year = filters.year;
-    if (filters.semester) query.semester = filters.semester;
+    if (filters.year && filters.year.length > 0) query.year = { $in: filters.year.map(y => parseInt(y)) };
+    if (filters.semester) query.semester = parseInt(filters.semester);
     if (filters.relationshipGoals && filters.relationshipGoals !== 'any') {
         query.relationshipGoals = filters.relationshipGoals;
     }
     
     // Advanced searches
     if (filters.name) {
+        const nameRegex = new RegExp(filters.name, 'i');
         query.$or = [
-            { firstName: { $regex: filters.name, $options: 'i' } },
-            { lastName: { $regex: filters.name, $options: 'i' } },
-            { incognitoAlias: { $regex: filters.name, $options: 'i' } } // Can query alias too
+            { firstName: nameRegex },
+            { lastName: nameRegex },
+            { incognitoAlias: nameRegex }
         ];
     }
-    if (filters.interest) query.interests = { $in: [new RegExp(filters.interest, 'i')] };
-    if (filters.hobby) query.hobbies = { $in: [new RegExp(filters.hobby, 'i')] };
-    if (filters.vibe) query.vibeTags = { $in: [new RegExp(filters.vibe, 'i')] };
+    if (filters.interests && filters.interests.length > 0) {
+        query.interests = { $in: filters.interests.map(i => new RegExp(i, 'i')) };
+    }
+    if (filters.hobbies && filters.hobbies.length > 0) {
+        query.hobbies = { $in: filters.hobbies.map(h => new RegExp(h, 'i')) };
+    }
+    if (filters.vibeTags && filters.vibeTags.length > 0) {
+        query.vibeTags = { $in: filters.vibeTags.map(v => new RegExp(v, 'i')) };
+    }
+    if (filters.relationshipGoals && filters.relationshipGoals !== 'any') {
+        query.relationshipGoals = filters.relationshipGoals;
+    }
     if (filters.minTrustScore) query.trustScore = { $gte: parseInt(filters.minTrustScore) };
+    if (filters.verifiedOnly) query.isVerified = true;
+    if (filters.onlineRecently) {
+        // Mock online status - in real app, you'd check last activity
+        query.lastLogin = { $gte: new Date(Date.now() - 2 * 60 * 60 * 1000) }; // Last 2 hours
+    }
 
     // Fetch potential users
     const potentialUsers = await User.find(query)
-        .select('firstName lastName age gender interests hobbies bio profilePicture relationshipGoals year semester isIncognito incognitoAlias incognitoAvatar');
+        .select('firstName lastName age gender interests hobbies bio profilePicture relationshipGoals year semester isIncognito incognitoAlias incognitoAvatar trustScore');
 
     // Score and Sort
     const scoredMatches = potentialUsers.map(targetUser => {
         const { score, commonInterests, commonHobbies } = calculateMatchScore(currentUser, targetUser);
+        
+        // If searching, boost score for search matches and include all results
+        let finalScore = score;
+        if (filters.name || filters.interests || filters.hobbies || filters.vibeTags) {
+            // In search mode, give a base score and boost for matches
+            finalScore = 50; // Base score for search results
+            
+            // Boost score for name matches
+            if (filters.name) {
+                const nameRegex = new RegExp(filters.name, 'i');
+                if (nameRegex.test(targetUser.firstName) || nameRegex.test(targetUser.lastName) || 
+                    (targetUser.incognitoAlias && nameRegex.test(targetUser.incognitoAlias))) {
+                    finalScore += 30;
+                }
+            }
+            
+            // Boost score for interest matches
+            if (filters.interests && filters.interests.length > 0) {
+                const interestMatches = filters.interests.filter(interest => 
+                    targetUser.interests?.some(i => new RegExp(interest, 'i').test(i))
+                ).length;
+                finalScore += interestMatches * 10;
+            }
+            
+            // Boost score for hobby matches
+            if (filters.hobbies && filters.hobbies.length > 0) {
+                const hobbyMatches = filters.hobbies.filter(hobby => 
+                    targetUser.hobbies?.some(h => new RegExp(hobby, 'i').test(h))
+                ).length;
+                finalScore += hobbyMatches * 8;
+            }
+            
+            // Boost score for vibe tag matches
+            if (filters.vibeTags && filters.vibeTags.length > 0) {
+                const vibeMatches = filters.vibeTags.filter(vibe => 
+                    targetUser.vibeTags?.some(v => new RegExp(vibe, 'i').test(v))
+                ).length;
+                finalScore += vibeMatches * 12;
+            }
+        }
 
         let displayData = { ...targetUser._doc };
 
@@ -84,7 +149,7 @@ const getSuggestedMatches = async (userId, filters = {}) => {
 
         return {
             profile: displayData,
-            score,
+            score: Math.min(100, finalScore), // Cap at 100
             commonInterests,
             commonHobbies
         };
