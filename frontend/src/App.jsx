@@ -16,6 +16,14 @@ import SoulSyncProfilePage from './pages/soulsync/SoulSyncProfilePage';
 import ChatPage from './pages/soulsync/ChatPage';
 import ProfileEditPage from './pages/soulsync/ProfileEditPage';
 
+import ProjectDetails from './pages/modules/ProjectDetails';
+import BountyDetails from './pages/modules/synergy/BountyDetails';
+import FindCollaborators from './pages/modules/synergy/FindCollaborators';
+import PostBounty from './pages/modules/synergy/PostBounty';
+import MyProjects from './pages/modules/synergy/MyProjects';
+import ContractsHistory from './pages/modules/synergy/ContractsHistory';
+
+
 const ProtectedRoute = ({ children }) => {
   const { isAuthenticated } = useSelector((state) => state.auth);
   return isAuthenticated ? children : <Navigate to="/login" replace />;
@@ -35,6 +43,12 @@ function App() {
           <Route path="/unimart" element={<ProtectedRoute><UniMart /></ProtectedRoute>} />
           <Route path="/marketplace" element={<ProtectedRoute><Marketplace /></ProtectedRoute>} />
           <Route path="/synergy" element={<ProtectedRoute><Synergy /></ProtectedRoute>} />
+          <Route path="/synergy/project/:id" element={<ProtectedRoute><ProjectDetails /></ProtectedRoute>} />
+          <Route path="/synergy/bounty/:id" element={<ProtectedRoute><BountyDetails /></ProtectedRoute>} />
+          <Route path="/synergy/collaborators" element={<ProtectedRoute><FindCollaborators /></ProtectedRoute>} />
+          <Route path="/synergy/bounties" element={<ProtectedRoute><PostBounty /></ProtectedRoute>} />
+          <Route path="/synergy/my-projects" element={<ProtectedRoute><MyProjects /></ProtectedRoute>} />
+          <Route path="/synergy/history" element={<ProtectedRoute><ContractsHistory /></ProtectedRoute>} />
 
           <Route path="/soulsync" element={<ProtectedRoute><SoulSyncHomePage /></ProtectedRoute>} />
           <Route path="/soulsync/discover" element={<ProtectedRoute><SwipeFeedPage /></ProtectedRoute>} />
