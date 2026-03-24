@@ -1,7 +1,8 @@
-import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
+import { getListingById, updateListingStatus } from "../../utils/marketplaceApi";
 
-const item = {
+const fallbackItem = {
   id: 1,
   title: "Data Structures & Algorithms — Cormen",
   category: "Books",
@@ -37,14 +38,55 @@ const reviews = [
 
 export default function ItemDetailPage() {
   const navigate = useNavigate();
-  const [status, setStatus] = useState(item.status);
+  const { id } = useParams();
+  const [item, setItem] = useState(fallbackItem);
+  const [status, setStatus] = useState(fallbackItem.status);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [updatingStatus, setUpdatingStatus] = useState(false);
   const [saved, setSaved] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const [dropdownOpen, setDropdownOpen] = useState(false);
 
-  const handleReserve = () => {
-    setStatus("Reserved");
-    setShowConfirm(false);
+  useEffect(() => {
+    let active = true;
+    const fetchListing = async () => {
+      try {
+        setLoading(true);
+        setError("");
+        const data = await getListingById(id);
+        if (active) {
+          setItem(data);
+          setStatus(data.status);
+          localStorage.setItem("marketplaceLastId", data.id);
+        }
+      } catch (err) {
+        if (active) {
+          setError(err.response?.data?.message || "Could not load listing details.");
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+
+    fetchListing();
+    return () => {
+      active = false;
+    };
+  }, [id]);
+
+  const handleReserve = async () => {
+    try {
+      setUpdatingStatus(true);
+      const updated = await updateListingStatus(id, "Reserved");
+      setStatus(updated.status);
+      setItem(updated);
+      setShowConfirm(false);
+    } catch (err) {
+      setError(err.response?.data?.message || "Could not reserve item.");
+    } finally {
+      setUpdatingStatus(false);
+    }
   };
 
   return (
@@ -95,11 +137,23 @@ export default function ItemDetailPage() {
             <button type="button" onClick={() => navigate('/dev/marketplace')} className="px-3 py-2 rounded-lg text-xs font-semibold bg-indigo-50 text-indigo-600 hover:bg-indigo-100 transition-all">Marketplace</button>
             <button type="button" onClick={() => navigate('/dev/marketplace/create')} className="px-3 py-2 rounded-lg text-xs font-semibold bg-violet-50 text-violet-600 hover:bg-violet-100 transition-all">Create Listing</button>
             <button type="button" onClick={() => navigate('/dev/marketplace/my-listings')} className="px-3 py-2 rounded-lg text-xs font-semibold bg-sky-50 text-sky-600 hover:bg-sky-100 transition-all">My Listings</button>
-            <button type="button" onClick={() => navigate('/dev/marketplace/item/1')} className="px-3 py-2 rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-600 hover:bg-emerald-100 transition-all">Item Detail</button>
-            <button type="button" onClick={() => navigate('/dev/marketplace/edit/1')} className="px-3 py-2 rounded-lg text-xs font-semibold bg-amber-50 text-amber-700 hover:bg-amber-100 transition-all">Edit Listing</button>
+            <button type="button" onClick={() => navigate(`/dev/marketplace/item/${item.id || localStorage.getItem("marketplaceLastId")}`)} className="px-3 py-2 rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-600 hover:bg-emerald-100 transition-all">Item Detail</button>
+            <button type="button" onClick={() => navigate(`/dev/marketplace/edit/${item.id || localStorage.getItem("marketplaceLastId")}`)} className="px-3 py-2 rounded-lg text-xs font-semibold bg-amber-50 text-amber-700 hover:bg-amber-100 transition-all">Edit Listing</button>
           </div>
         </div>
 
+        {error && (
+          <div className="mb-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-700">
+            {error}
+          </div>
+        )}
+
+        {loading && (
+          <div className="text-center py-14 text-slate-500 font-semibold">Loading item details...</div>
+        )}
+
+        {!loading && (
+        <>
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
 
           {/* LEFT — Image */}
@@ -232,9 +286,10 @@ export default function ItemDetailPage() {
                 </button>
                 <button
                   onClick={handleReserve}
+                  disabled={updatingStatus}
                   className="flex-1 py-2.5 bg-gradient-to-r from-indigo-500 to-violet-500 text-white rounded-xl font-semibold text-sm hover:opacity-90 transition-all"
                 >
-                  Yes, Reserve
+                  {updatingStatus ? "Reserving..." : "Yes, Reserve"}
                 </button>
               </div>
             </div>
@@ -266,6 +321,8 @@ export default function ItemDetailPage() {
             ))}
           </div>
         </div>
+        </>
+        )}
 
       </main>
     </div>

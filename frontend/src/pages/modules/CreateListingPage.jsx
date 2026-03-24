@@ -1,17 +1,22 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { createListing, toBase64 } from "../../utils/marketplaceApi";
 
 const categories = ["Books", "Electronics", "Stationery", "Clothing", "Bags", "Gaming", "Other"];
 const conditions = ["Brand New", "Good", "Fair"];
 
 export default function CreateListingPage() {
   const navigate = useNavigate();
+  const quickId = localStorage.getItem("marketplaceLastId");
   const [form, setForm] = useState({
     title: "", category: "", condition: "", price: "", negotiable: false, description: "", image: null,
   });
   const [errors, setErrors] = useState({});
   const [preview, setPreview] = useState(null);
   const [submitted, setSubmitted] = useState(false);
+  const [createdListingId, setCreatedListingId] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState("");
   const [dropdownOpen, setDropdownOpen] = useState(false);
 
   const handleChange = (e) => {
@@ -54,7 +59,32 @@ export default function CreateListingPage() {
       setErrors(newErrors);
       return;
     }
-    setSubmitted(true);
+
+    (async () => {
+      try {
+        setSubmitting(true);
+        setSubmitError("");
+        const imageBase64 = form.image ? await toBase64(form.image) : "";
+        const created = await createListing({
+          title: form.title,
+          category: form.category,
+          condition: form.condition,
+          price: Number(form.price),
+          negotiable: form.negotiable,
+          description: form.description,
+          imageBase64,
+          ownerKey: "demo-rk",
+          sellerName: "Ravishan K.",
+        });
+        localStorage.setItem("marketplaceLastId", created.id);
+        setCreatedListingId(created.id);
+        setSubmitted(true);
+      } catch (err) {
+        setSubmitError(err.response?.data?.message || "Failed to post listing. Please try again.");
+      } finally {
+        setSubmitting(false);
+      }
+    })();
   };
 
   const handleReset = () => {
@@ -62,6 +92,8 @@ export default function CreateListingPage() {
     setErrors({});
     setPreview(null);
     setSubmitted(false);
+    setCreatedListingId("");
+    setSubmitError("");
   };
 
   if (submitted) {
@@ -82,7 +114,7 @@ export default function CreateListingPage() {
             <button onClick={handleReset} className="flex-1 py-3 border border-slate-200 text-slate-500 rounded-xl font-semibold text-sm hover:bg-slate-50 transition-all">
               Post Another
             </button>
-            <button onClick={() => navigate('/dev/marketplace')} className="flex-1 py-3 bg-gradient-to-r from-indigo-500 to-violet-500 text-white rounded-xl font-semibold text-sm hover:opacity-90 transition-all">
+            <button onClick={() => navigate(createdListingId ? `/dev/marketplace/item/${createdListingId}` : '/dev/marketplace')} className="flex-1 py-3 bg-gradient-to-r from-indigo-500 to-violet-500 text-white rounded-xl font-semibold text-sm hover:opacity-90 transition-all">
               View Marketplace
             </button>
           </div>
@@ -131,12 +163,18 @@ export default function CreateListingPage() {
             <button type="button" onClick={() => navigate('/dev/marketplace')} className="px-3 py-2 rounded-lg text-xs font-semibold bg-indigo-50 text-indigo-600 hover:bg-indigo-100 transition-all">Marketplace</button>
             <button type="button" onClick={() => navigate('/dev/marketplace/create')} className="px-3 py-2 rounded-lg text-xs font-semibold bg-violet-50 text-violet-600 hover:bg-violet-100 transition-all">Create Listing</button>
             <button type="button" onClick={() => navigate('/dev/marketplace/my-listings')} className="px-3 py-2 rounded-lg text-xs font-semibold bg-sky-50 text-sky-600 hover:bg-sky-100 transition-all">My Listings</button>
-            <button type="button" onClick={() => navigate('/dev/marketplace/item/1')} className="px-3 py-2 rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-600 hover:bg-emerald-100 transition-all">Item Detail</button>
-            <button type="button" onClick={() => navigate('/dev/marketplace/edit/1')} className="px-3 py-2 rounded-lg text-xs font-semibold bg-amber-50 text-amber-700 hover:bg-amber-100 transition-all">Edit Listing</button>
+            <button type="button" onClick={() => quickId && navigate(`/dev/marketplace/item/${quickId}`)} className="px-3 py-2 rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-600 hover:bg-emerald-100 transition-all">Item Detail</button>
+            <button type="button" onClick={() => quickId && navigate(`/dev/marketplace/edit/${quickId}`)} className="px-3 py-2 rounded-lg text-xs font-semibold bg-amber-50 text-amber-700 hover:bg-amber-100 transition-all">Edit Listing</button>
           </div>
         </div>
 
         <form onSubmit={handleSubmit} className="flex flex-col gap-5" noValidate>
+
+          {submitError && (
+            <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-600">
+              {submitError}
+            </div>
+          )}
 
           {/* IMAGE UPLOAD */}
           <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
@@ -240,8 +278,9 @@ export default function CreateListingPage() {
               Clear Form
             </button>
             <button type="submit"
-              className="flex-1 py-3.5 bg-gradient-to-r from-indigo-500 to-violet-500 text-white font-semibold rounded-xl shadow-lg shadow-indigo-200 hover:shadow-indigo-300 hover:-translate-y-0.5 transition-all text-sm">
-              ＋ Post Listing
+              disabled={submitting}
+              className="flex-1 py-3.5 bg-gradient-to-r from-indigo-500 to-violet-500 text-white font-semibold rounded-xl shadow-lg shadow-indigo-200 hover:shadow-indigo-300 hover:-translate-y-0.5 transition-all text-sm disabled:opacity-60 disabled:cursor-not-allowed">
+              {submitting ? "Posting..." : "＋ Post Listing"}
             </button>
           </div>
 

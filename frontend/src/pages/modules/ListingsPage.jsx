@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { getListings } from "../../utils/marketplaceApi";
 
-const listings = [
+const fallbackListings = [
   { id: 1, title: "Data Structures & Algorithms — Cormen", category: "Books", condition: "Good", price: 1500, negotiable: true, status: "Available", emoji: "📚", bg: "from-blue-100 to-indigo-100", seller: "Ashan K.", initials: "AK", avatarColor: "from-teal-400 to-violet-400", trustScore: 4.9, trustTier: "Gold", timeAgo: "2 hrs ago" },
   { id: 2, title: "HP Pavilion 15 Laptop — i5 11th Gen", category: "Electronics", condition: "Good", price: 85000, negotiable: false, status: "Reserved", emoji: "💻", bg: "from-pink-100 to-purple-100", seller: "Dilsara G.", initials: "DG", avatarColor: "from-amber-400 to-red-400", trustScore: 4.3, trustTier: "Silver", timeAgo: "1 day ago" },
   { id: 3, title: "Casio FX-991EX Scientific Calculator", category: "Stationery", condition: "Brand New", price: 4200, negotiable: false, status: "Available", emoji: "✏️", bg: "from-emerald-100 to-green-100", seller: "Lahiru P.", initials: "LP", avatarColor: "from-emerald-400 to-blue-400", trustScore: 5.0, trustTier: "Gold", timeAgo: "3 hrs ago" },
@@ -25,6 +26,9 @@ const trustStyles = {
 
 export default function ListingsPage() {
   const navigate = useNavigate();
+  const [listings, setListings] = useState(fallbackListings);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
   const [activeCategory, setActiveCategory] = useState("All");
   const [search, setSearch] = useState("");
   const [sortBy, setSortBy] = useState("Newest");
@@ -36,12 +40,59 @@ export default function ListingsPage() {
     setSaved((prev) => prev.includes(id) ? prev.filter((s) => s !== id) : [...prev, id]);
   };
 
-  const filtered = listings.filter((l) => {
-    const matchCat = activeCategory === "All" || l.category === activeCategory;
-    const matchSearch = l.title.toLowerCase().includes(search.toLowerCase());
-    const matchCond = condition === "Condition" || l.condition === condition;
-    return matchCat && matchSearch && matchCond;
-  });
+  useEffect(() => {
+    let active = true;
+    const fetchListings = async () => {
+      try {
+        setLoading(true);
+        const data = await getListings();
+        if (active && data.length > 0) {
+          setListings(data);
+          localStorage.setItem("marketplaceLastId", data[0].id);
+        }
+      } catch (err) {
+        if (active) {
+          setError(err.response?.data?.message || "Could not load marketplace data. Showing demo data.");
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+
+    fetchListings();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const filtered = useMemo(() => {
+    const filteredItems = listings.filter((l) => {
+      const matchCat = activeCategory === "All" || l.category === activeCategory;
+      const matchSearch = l.title.toLowerCase().includes(search.toLowerCase());
+      const matchCond = condition === "Condition" || l.condition === condition;
+      return matchCat && matchSearch && matchCond;
+    });
+
+    if (sortBy === "Price: Low to High") {
+      return [...filteredItems].sort((a, b) => a.price - b.price);
+    }
+    if (sortBy === "Price: High to Low") {
+      return [...filteredItems].sort((a, b) => b.price - a.price);
+    }
+    if (sortBy === "Trust Score") {
+      return [...filteredItems].sort((a, b) => b.trustScore - a.trustScore);
+    }
+    return [...filteredItems].sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+  }, [listings, activeCategory, search, condition, sortBy]);
+
+  const stats = {
+    available: listings.filter((l) => l.status === "Available").length,
+    reserved: listings.filter((l) => l.status === "Reserved").length,
+    total: listings.length,
+    avgTrust: listings.length ? (listings.reduce((sum, l) => sum + l.trustScore, 0) / listings.length).toFixed(1) : "0.0",
+  };
+
+  const quickId = listings[0]?.id;
 
   return (
     <div className="min-h-screen bg-slate-50" onClick={() => setDropdownOpen(false)}>
@@ -149,18 +200,24 @@ export default function ListingsPage() {
             <button type="button" onClick={() => navigate('/dev/marketplace')} className="px-3 py-2 rounded-lg text-xs font-semibold bg-indigo-50 text-indigo-600 hover:bg-indigo-100 transition-all">Marketplace</button>
             <button type="button" onClick={() => navigate('/dev/marketplace/create')} className="px-3 py-2 rounded-lg text-xs font-semibold bg-violet-50 text-violet-600 hover:bg-violet-100 transition-all">Create Listing</button>
             <button type="button" onClick={() => navigate('/dev/marketplace/my-listings')} className="px-3 py-2 rounded-lg text-xs font-semibold bg-sky-50 text-sky-600 hover:bg-sky-100 transition-all">My Listings</button>
-            <button type="button" onClick={() => navigate('/dev/marketplace/item/1')} className="px-3 py-2 rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-600 hover:bg-emerald-100 transition-all">Item Detail</button>
-            <button type="button" onClick={() => navigate('/dev/marketplace/edit/1')} className="px-3 py-2 rounded-lg text-xs font-semibold bg-amber-50 text-amber-700 hover:bg-amber-100 transition-all">Edit Listing</button>
+            <button type="button" onClick={() => quickId && navigate(`/dev/marketplace/item/${quickId}`)} className="px-3 py-2 rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-600 hover:bg-emerald-100 transition-all">Item Detail</button>
+            <button type="button" onClick={() => quickId && navigate(`/dev/marketplace/edit/${quickId}`)} className="px-3 py-2 rounded-lg text-xs font-semibold bg-amber-50 text-amber-700 hover:bg-amber-100 transition-all">Edit Listing</button>
           </div>
         </div>
+
+        {error && (
+          <div className="mb-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-700">
+            {error}
+          </div>
+        )}
 
         {/* STATS */}
         <div className="flex gap-3 mb-7 flex-wrap">
           {[
-            { dot: "bg-green-400", count: 124, label: "Available" },
-            { dot: "bg-amber-400", count: 18, label: "Reserved" },
-            { dot: "bg-indigo-400", count: 340, label: "Total Listings" },
-            { label: "⭐ 4.7 Avg Trust Score" },
+            { dot: "bg-green-400", count: stats.available, label: "Available" },
+            { dot: "bg-amber-400", count: stats.reserved, label: "Reserved" },
+            { dot: "bg-indigo-400", count: stats.total, label: "Total Listings" },
+            { label: `⭐ ${stats.avgTrust} Avg Trust Score` },
           ].map((s, i) => (
             <div key={i} className="flex items-center gap-2 bg-white border border-slate-200 rounded-xl px-4 py-2.5 text-sm text-slate-400 shadow-sm">
               {s.dot && <span className={`w-2 h-2 rounded-full ${s.dot}`}></span>}
@@ -211,6 +268,12 @@ export default function ListingsPage() {
         </div>
 
         {/* LISTINGS GRID */}
+        {loading && (
+          <div className="text-center py-16 text-slate-400">
+            <p className="font-semibold text-slate-500">Loading listings...</p>
+          </div>
+        )}
+
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
           {filtered.map((item) => (
             <div key={item.id} onClick={() => navigate(`/dev/marketplace/item/${item.id}`)} className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm hover:shadow-xl hover:shadow-indigo-100 hover:-translate-y-1.5 transition-all duration-300 cursor-pointer relative group">

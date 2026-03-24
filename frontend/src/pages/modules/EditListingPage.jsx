@@ -1,11 +1,13 @@
-import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
+import { getListingById, toBase64, updateListing } from "../../utils/marketplaceApi";
 
 const categories = ["Books", "Electronics", "Stationery", "Clothing", "Bags", "Gaming", "Other"];
 const conditions = ["Brand New", "Good", "Fair"];
 const statusOptions = ["Available", "Reserved", "Sold"];
 
-const existingListing = {
+const fallbackListing = {
+  id: "",
   title: "Data Structures & Algorithms — Cormen",
   category: "Books",
   condition: "Good",
@@ -17,10 +19,51 @@ const existingListing = {
 
 export default function EditListingPage() {
   const navigate = useNavigate();
-  const [form, setForm] = useState(existingListing);
+  const { id } = useParams();
+  const quickId = id || localStorage.getItem("marketplaceLastId");
+  const [form, setForm] = useState(fallbackListing);
   const [errors, setErrors] = useState({});
   const [preview, setPreview] = useState(null);
+  const [selectedFile, setSelectedFile] = useState(null);
   const [saved, setSaved] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [submitError, setSubmitError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    const fetchListing = async () => {
+      try {
+        setLoading(true);
+        setSubmitError("");
+        const listing = await getListingById(id);
+        if (active) {
+          setForm({
+            id: listing.id,
+            title: listing.title,
+            category: listing.category,
+            condition: listing.condition,
+            price: String(listing.price),
+            negotiable: listing.negotiable,
+            description: listing.description,
+            status: listing.status,
+            images: listing.images || [],
+          });
+        }
+      } catch (err) {
+        if (active) {
+          setSubmitError(err.response?.data?.message || "Could not load listing for editing.");
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+
+    fetchListing();
+    return () => {
+      active = false;
+    };
+  }, [id]);
 
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target;
@@ -33,6 +76,7 @@ export default function EditListingPage() {
     const file = e.target.files[0];
     if (!file) return;
     if (file.size > 5 * 1024 * 1024) { setErrors((p) => ({ ...p, image: "Image must be under 5MB" })); return; }
+    setSelectedFile(file);
     setPreview(URL.createObjectURL(file));
     setErrors((p) => ({ ...p, image: "" }));
     setSaved(false);
@@ -56,7 +100,32 @@ export default function EditListingPage() {
     e.preventDefault();
     const newErrors = validate();
     if (Object.keys(newErrors).length > 0) { setErrors(newErrors); return; }
-    setSaved(true);
+
+    (async () => {
+      try {
+        setSaving(true);
+        setSubmitError("");
+        const imageBase64 = selectedFile ? await toBase64(selectedFile) : undefined;
+        await updateListing(id, {
+          title: form.title,
+          category: form.category,
+          condition: form.condition,
+          price: Number(form.price),
+          negotiable: form.negotiable,
+          description: form.description,
+          status: form.status,
+          images: form.images,
+          imageBase64,
+          ownerKey: "demo-rk",
+          sellerName: "Ravishan K.",
+        });
+        setSaved(true);
+      } catch (err) {
+        setSubmitError(err.response?.data?.message || "Could not save changes.");
+      } finally {
+        setSaving(false);
+      }
+    })();
   };
 
   return (
@@ -110,11 +179,22 @@ export default function EditListingPage() {
             <button type="button" onClick={() => navigate('/dev/marketplace')} className="px-3 py-2 rounded-lg text-xs font-semibold bg-indigo-50 text-indigo-600 hover:bg-indigo-100 transition-all">Marketplace</button>
             <button type="button" onClick={() => navigate('/dev/marketplace/create')} className="px-3 py-2 rounded-lg text-xs font-semibold bg-violet-50 text-violet-600 hover:bg-violet-100 transition-all">Create Listing</button>
             <button type="button" onClick={() => navigate('/dev/marketplace/my-listings')} className="px-3 py-2 rounded-lg text-xs font-semibold bg-sky-50 text-sky-600 hover:bg-sky-100 transition-all">My Listings</button>
-            <button type="button" onClick={() => navigate('/dev/marketplace/item/1')} className="px-3 py-2 rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-600 hover:bg-emerald-100 transition-all">Item Detail</button>
-            <button type="button" onClick={() => navigate('/dev/marketplace/edit/1')} className="px-3 py-2 rounded-lg text-xs font-semibold bg-amber-50 text-amber-700 hover:bg-amber-100 transition-all">Edit Listing</button>
+            <button type="button" onClick={() => quickId && navigate(`/dev/marketplace/item/${quickId}`)} className="px-3 py-2 rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-600 hover:bg-emerald-100 transition-all">Item Detail</button>
+            <button type="button" onClick={() => quickId && navigate(`/dev/marketplace/edit/${quickId}`)} className="px-3 py-2 rounded-lg text-xs font-semibold bg-amber-50 text-amber-700 hover:bg-amber-100 transition-all">Edit Listing</button>
           </div>
         </div>
 
+        {submitError && (
+          <div className="mb-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-700">
+            {submitError}
+          </div>
+        )}
+
+        {loading && (
+          <div className="text-center py-10 text-slate-500 font-semibold">Loading listing...</div>
+        )}
+
+        {!loading && (
         <form onSubmit={handleSubmit} className="flex flex-col gap-5" noValidate>
 
           {/* IMAGE */}
@@ -239,12 +319,14 @@ export default function EditListingPage() {
               Cancel
             </a>
             <button type="submit"
-              className="flex-1 py-3.5 bg-gradient-to-r from-indigo-500 to-violet-500 text-white font-semibold rounded-xl shadow-lg shadow-indigo-200 hover:shadow-indigo-300 hover:-translate-y-0.5 transition-all text-sm">
-              💾 Save Changes
+              disabled={saving}
+              className="flex-1 py-3.5 bg-gradient-to-r from-indigo-500 to-violet-500 text-white font-semibold rounded-xl shadow-lg shadow-indigo-200 hover:shadow-indigo-300 hover:-translate-y-0.5 transition-all text-sm disabled:opacity-60 disabled:cursor-not-allowed">
+              {saving ? "Saving..." : "💾 Save Changes"}
             </button>
           </div>
 
         </form>
+        )}
       </main>
     </div>
   );

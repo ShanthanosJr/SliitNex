@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { deleteListing, getListings, updateListingStatus } from "../../utils/marketplaceApi";
 
-const initialListings = [
+const fallbackListings = [
   { id: 1, title: "Data Structures & Algorithms — Cormen", category: "Books", condition: "Good", price: 1500, status: "Available", emoji: "📚", bg: "from-blue-100 to-indigo-100", timeAgo: "2 hrs ago", views: 38 },
   { id: 2, title: "Casio FX-991EX Scientific Calculator", category: "Stationery", condition: "Brand New", price: 4200, status: "Reserved", emoji: "✏️", bg: "from-emerald-100 to-green-100", timeAgo: "1 day ago", views: 21 },
   { id: 3, title: "Samsonite Laptop Backpack 20L", category: "Bags", condition: "Good", price: 3800, status: "Sold", emoji: "🎒", bg: "from-yellow-100 to-amber-100", timeAgo: "3 days ago", views: 56 },
@@ -18,20 +19,59 @@ const statusOptions = ["Available", "Reserved", "Sold"];
 
 export default function MyListingsPage() {
   const navigate = useNavigate();
-  const [listings, setListings] = useState(initialListings);
+  const [listings, setListings] = useState(fallbackListings);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
   const [filterStatus, setFilterStatus] = useState("All");
   const [deleteId, setDeleteId] = useState(null);
   const [dropdownOpen, setDropdownOpen] = useState(false);
 
+  useEffect(() => {
+    let active = true;
+    const fetchMyListings = async () => {
+      try {
+        setLoading(true);
+        setError("");
+        const data = await getListings({ mine: true, ownerKey: "demo-rk" });
+        if (active) {
+          setListings(data);
+          if (data[0]?.id) localStorage.setItem("marketplaceLastId", data[0].id);
+        }
+      } catch (err) {
+        if (active) {
+          setError(err.response?.data?.message || "Could not load your listings.");
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+
+    fetchMyListings();
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const filtered = filterStatus === "All" ? listings : listings.filter((l) => l.status === filterStatus);
 
-  const handleStatusChange = (id, newStatus) => {
-    setListings((prev) => prev.map((l) => l.id === id ? { ...l, status: newStatus } : l));
+  const handleStatusChange = async (id, newStatus) => {
+    try {
+      const updated = await updateListingStatus(id, newStatus);
+      setListings((prev) => prev.map((l) => l.id === id ? { ...l, status: updated.status } : l));
+    } catch (err) {
+      setError(err.response?.data?.message || "Could not update listing status.");
+    }
   };
 
-  const handleDelete = (id) => {
-    setListings((prev) => prev.filter((l) => l.id !== id));
-    setDeleteId(null);
+  const handleDelete = async (id) => {
+    try {
+      await deleteListing(id);
+      setListings((prev) => prev.filter((l) => l.id !== id));
+      setDeleteId(null);
+    } catch (err) {
+      setError(err.response?.data?.message || "Could not delete listing.");
+      setDeleteId(null);
+    }
   };
 
   const stats = {
@@ -40,6 +80,8 @@ export default function MyListingsPage() {
     reserved: listings.filter((l) => l.status === "Reserved").length,
     sold: listings.filter((l) => l.status === "Sold").length,
   };
+
+  const quickId = listings[0]?.id || localStorage.getItem("marketplaceLastId");
 
   return (
     <div className="min-h-screen bg-slate-50" onClick={() => setDropdownOpen(false)}>
@@ -86,10 +128,16 @@ export default function MyListingsPage() {
             <button type="button" onClick={() => navigate('/dev/marketplace')} className="px-3 py-2 rounded-lg text-xs font-semibold bg-indigo-50 text-indigo-600 hover:bg-indigo-100 transition-all">Marketplace</button>
             <button type="button" onClick={() => navigate('/dev/marketplace/create')} className="px-3 py-2 rounded-lg text-xs font-semibold bg-violet-50 text-violet-600 hover:bg-violet-100 transition-all">Create Listing</button>
             <button type="button" onClick={() => navigate('/dev/marketplace/my-listings')} className="px-3 py-2 rounded-lg text-xs font-semibold bg-sky-50 text-sky-600 hover:bg-sky-100 transition-all">My Listings</button>
-            <button type="button" onClick={() => navigate('/dev/marketplace/item/1')} className="px-3 py-2 rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-600 hover:bg-emerald-100 transition-all">Item Detail</button>
-            <button type="button" onClick={() => navigate('/dev/marketplace/edit/1')} className="px-3 py-2 rounded-lg text-xs font-semibold bg-amber-50 text-amber-700 hover:bg-amber-100 transition-all">Edit Listing</button>
+            <button type="button" onClick={() => quickId && navigate(`/dev/marketplace/item/${quickId}`)} className="px-3 py-2 rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-600 hover:bg-emerald-100 transition-all">Item Detail</button>
+            <button type="button" onClick={() => quickId && navigate(`/dev/marketplace/edit/${quickId}`)} className="px-3 py-2 rounded-lg text-xs font-semibold bg-amber-50 text-amber-700 hover:bg-amber-100 transition-all">Edit Listing</button>
           </div>
         </div>
+
+        {error && (
+          <div className="mb-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-700">
+            {error}
+          </div>
+        )}
 
         {/* SELLER PROFILE CARD */}
         <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm mb-6 flex items-center justify-between flex-wrap gap-4">
@@ -138,6 +186,10 @@ export default function MyListingsPage() {
 
         {/* LISTINGS */}
         <div className="flex flex-col gap-4">
+          {loading && (
+            <div className="text-center py-10 text-slate-500 font-semibold">Loading your listings...</div>
+          )}
+
           {filtered.length === 0 && (
             <div className="text-center py-16 text-slate-400">
               <div className="text-4xl mb-3">📭</div>
