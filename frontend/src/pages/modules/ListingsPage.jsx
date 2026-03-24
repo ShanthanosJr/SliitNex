@@ -102,11 +102,21 @@ export default function ListingsPage() {
         </span>
 
         <ul className="flex gap-1 list-none">
-          {["Home", "Marketplace", "Uni-Mart", "Dev-Finder", "Soul-Sync"].map((link) => (
-            <li key={link}>
-              <a href="#" className={`text-sm font-medium px-3 py-1.5 rounded-lg transition-all no-underline ${link === "Marketplace" ? "bg-indigo-50 text-indigo-600" : "text-slate-500 hover:text-indigo-600 hover:bg-indigo-50"}`}>
-                {link}
-              </a>
+          {[
+            { label: "Home", path: "/" },
+            { label: "Marketplace", path: "/dev/marketplace" },
+            { label: "Uni-Mart", path: "/unimart" },
+            { label: "Dev-Finder", path: "/synergy" },
+            { label: "Soul-Sync", path: "/soulsync" },
+          ].map((link) => (
+            <li key={link.label}>
+              <button
+                type="button"
+                onClick={() => navigate(link.path)}
+                className={`text-sm font-medium px-3 py-1.5 rounded-lg transition-all border-none ${link.label === "Marketplace" ? "bg-indigo-50 text-indigo-600" : "text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 bg-transparent"}`}
+              >
+                {link.label}
+              </button>
             </li>
           ))}
         </ul>
@@ -153,7 +163,7 @@ export default function ListingsPage() {
                     { icon: "⭐", label: "Trust Score", desc: "4.9 · Gold Badge", path: null },
                     { icon: "⚙️", label: "Settings", desc: "Privacy & preferences", path: null },
                   ].map((item) => (
-                    <a key={item.label} onClick={() => item.path && navigate(item.path)} href="#" className={`flex items-center gap-3 px-3 py-2.5 rounded-xl no-underline transition-all group ${item.active ? "bg-indigo-50" : "hover:bg-indigo-50"}`}>
+                    <button key={item.label} type="button" onClick={() => item.path && navigate(item.path)} className={`w-full text-left flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all border-none bg-transparent group ${item.active ? "bg-indigo-50" : "hover:bg-indigo-50"}`}>
                       <div className={`w-8 h-8 rounded-lg flex items-center justify-center text-sm transition-all ${item.active ? "bg-indigo-100" : "bg-slate-100 group-hover:bg-indigo-100"}`}>
                         {item.icon}
                       </div>
@@ -161,15 +171,15 @@ export default function ListingsPage() {
                         <p className={`text-sm font-medium ${item.active ? "text-indigo-600" : "text-slate-700"}`}>{item.label}</p>
                         {item.desc && <p className="text-[11px] text-slate-400">{item.desc}</p>}
                       </div>
-                    </a>
+                    </button>
                   ))}
 
                   <div className="h-px bg-slate-100 my-1 mx-1"></div>
 
-                  <a href="#" className="flex items-center gap-3 px-3 py-2.5 rounded-xl no-underline hover:bg-red-50 group transition-all">
+                  <button type="button" className="w-full text-left flex items-center gap-3 px-3 py-2.5 rounded-xl border-none bg-transparent hover:bg-red-50 group transition-all">
                     <div className="w-8 h-8 rounded-lg bg-red-50 flex items-center justify-center text-sm group-hover:bg-red-100 transition-all">🚪</div>
                     <p className="text-sm font-medium text-red-500">Logout</p>
-                  </a>
+                  </button>
                 </div>
               </div>
             )}

@@ -134,9 +134,21 @@ export default function EditListingPage() {
       <nav className="sticky top-0 z-50 bg-white/80 backdrop-blur-md border-b border-slate-200 px-8 h-16 flex items-center justify-between">
         <span className="font-bold text-xl bg-gradient-to-r from-indigo-500 to-violet-500 bg-clip-text text-transparent tracking-tight">SLIITNEX</span>
         <ul className="flex gap-1 list-none">
-          {["Home", "Marketplace", "Uni-Mart", "Dev-Finder", "Soul-Sync"].map((link) => (
-            <li key={link}>
-              <a href="#" className={`text-sm font-medium px-3 py-1.5 rounded-lg transition-all no-underline ${link === "Marketplace" ? "bg-indigo-50 text-indigo-600" : "text-slate-500 hover:text-indigo-600 hover:bg-indigo-50"}`}>{link}</a>
+          {[
+            { label: "Home", path: "/" },
+            { label: "Marketplace", path: "/dev/marketplace" },
+            { label: "Uni-Mart", path: "/unimart" },
+            { label: "Dev-Finder", path: "/synergy" },
+            { label: "Soul-Sync", path: "/soulsync" },
+          ].map((link) => (
+            <li key={link.label}>
+              <button
+                type="button"
+                onClick={() => navigate(link.path)}
+                className={`text-sm font-medium px-3 py-1.5 rounded-lg transition-all border-none ${link.label === "Marketplace" ? "bg-indigo-50 text-indigo-600" : "text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 bg-transparent"}`}
+              >
+                {link.label}
+              </button>
             </li>
           ))}
         </ul>
@@ -153,9 +165,9 @@ export default function EditListingPage() {
         {/* HEADER */}
         <div className="mb-8">
           <div className="flex items-center gap-2 text-sm text-slate-400 mb-3">
-            <a href="#" onClick={() => navigate('/dev/marketplace')} className="hover:text-indigo-500 no-underline text-slate-400 transition-colors">Marketplace</a>
+            <button type="button" onClick={() => navigate('/dev/marketplace')} className="hover:text-indigo-500 text-slate-400 transition-colors border-none bg-transparent p-0">Marketplace</button>
             <span>›</span>
-            <a href="#" onClick={() => navigate('/dev/marketplace/my-listings')} className="hover:text-indigo-500 no-underline text-slate-400 transition-colors">My Listings</a>
+            <button type="button" onClick={() => navigate('/dev/marketplace/my-listings')} className="hover:text-indigo-500 text-slate-400 transition-colors border-none bg-transparent p-0">My Listings</button>
             <span>›</span>
             <span className="text-slate-600 font-medium">Edit Listing</span>
           </div>
@@ -310,9 +322,9 @@ export default function EditListingPage() {
 
           {/* BUTTONS */}
           <div className="flex gap-3 pb-6">
-            <a href="#" onClick={() => navigate('/dev/marketplace/my-listings')} className="flex-1 py-3.5 border border-slate-200 text-slate-500 rounded-xl font-semibold text-sm hover:bg-slate-50 transition-all text-center no-underline">
+            <button type="button" onClick={() => navigate('/dev/marketplace/my-listings')} className="flex-1 py-3.5 border border-slate-200 text-slate-500 rounded-xl font-semibold text-sm hover:bg-slate-50 transition-all text-center bg-transparent">
               Cancel
-            </a>
+            </button>
             <button type="submit"
               disabled={saving}
               className="flex-1 py-3.5 bg-gradient-to-r from-indigo-500 to-violet-500 text-white font-semibold rounded-xl shadow-lg shadow-indigo-200 hover:shadow-indigo-300 hover:-translate-y-0.5 transition-all text-sm disabled:opacity-60 disabled:cursor-not-allowed">

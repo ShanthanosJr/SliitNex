@@ -88,9 +88,21 @@ export default function MyListingsPage() {
       <nav className="sticky top-0 z-50 bg-white/80 backdrop-blur-md border-b border-slate-200 px-8 h-16 flex items-center justify-between">
         <span className="font-bold text-xl bg-gradient-to-r from-indigo-500 to-violet-500 bg-clip-text text-transparent tracking-tight">SLIITNEX</span>
         <ul className="flex gap-1 list-none">
-          {["Home", "Marketplace", "Uni-Mart", "Dev-Finder", "Soul-Sync"].map((link) => (
-            <li key={link}>
-              <a href="#" className={`text-sm font-medium px-3 py-1.5 rounded-lg transition-all no-underline ${link === "Marketplace" ? "bg-indigo-50 text-indigo-600" : "text-slate-500 hover:text-indigo-600 hover:bg-indigo-50"}`}>{link}</a>
+          {[
+            { label: "Home", path: "/" },
+            { label: "Marketplace", path: "/dev/marketplace" },
+            { label: "Uni-Mart", path: "/unimart" },
+            { label: "Dev-Finder", path: "/synergy" },
+            { label: "Soul-Sync", path: "/soulsync" },
+          ].map((link) => (
+            <li key={link.label}>
+              <button
+                type="button"
+                onClick={() => navigate(link.path)}
+                className={`text-sm font-medium px-3 py-1.5 rounded-lg transition-all border-none ${link.label === "Marketplace" ? "bg-indigo-50 text-indigo-600" : "text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 bg-transparent"}`}
+              >
+                {link.label}
+              </button>
             </li>
           ))}
         </ul>
@@ -108,7 +120,7 @@ export default function MyListingsPage() {
         <div className="flex items-start justify-between mb-8">
           <div>
             <div className="flex items-center gap-2 text-sm text-slate-400 mb-2">
-              <a href="#" onClick={() => navigate('/dev/marketplace')} className="hover:text-indigo-500 no-underline text-slate-400 transition-colors">Marketplace</a>
+              <button type="button" onClick={() => navigate('/dev/marketplace')} className="hover:text-indigo-500 text-slate-400 transition-colors border-none bg-transparent p-0">Marketplace</button>
               <span>›</span>
               <span className="text-slate-600 font-medium">My Listings</span>
             </div>
@@ -186,8 +198,8 @@ export default function MyListingsPage() {
           {filtered.length === 0 && (
             <div className="text-center py-16 text-slate-400">
               <div className="text-4xl mb-3">📭</div>
-              <p className="font-semibold text-slate-500">No listings here</p>
-              <p className="text-sm mt-1">Post a new item to get started</p>
+              <p className="font-semibold text-slate-500">No listings match this filter</p>
+              <p className="text-sm mt-1">Try another status, or create your first listing.</p>
             </div>
           )}
 
@@ -222,12 +234,12 @@ export default function MyListingsPage() {
                     </select>
 
                     <div className="flex gap-2 ml-auto">
-                      <a onClick={() => navigate(`/dev/marketplace/item/${item.id}`)} href="#" className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-50 text-indigo-600 rounded-lg text-xs font-semibold hover:bg-indigo-100 transition-all no-underline">
+                      <button type="button" onClick={() => navigate(`/dev/marketplace/item/${item.id}`)} className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-50 text-indigo-600 rounded-lg text-xs font-semibold hover:bg-indigo-100 transition-all border-none">
                         👁 View
-                      </a>
-                      <a onClick={() => navigate(`/dev/marketplace/edit/${item.id}`)} href="#" className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-50 text-slate-600 rounded-lg text-xs font-semibold hover:bg-slate-100 transition-all no-underline">
+                      </button>
+                      <button type="button" onClick={() => navigate(`/dev/marketplace/edit/${item.id}`)} className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-50 text-slate-600 rounded-lg text-xs font-semibold hover:bg-slate-100 transition-all border-none">
                         ✏️ Edit
-                      </a>
+                      </button>
                       <button
                         onClick={() => setDeleteId(item.id)}
                         className="flex items-center gap-1.5 px-3 py-1.5 bg-red-50 text-red-400 rounded-lg text-xs font-semibold hover:bg-red-100 transition-all border-none cursor-pointer"
