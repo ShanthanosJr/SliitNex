@@ -1,0 +1,262 @@
+import { useState } from "react";
+import { useNavigate } from "react-router-dom";
+
+const item = {
+  id: 1,
+  title: "Data Structures & Algorithms — Cormen",
+  category: "Books",
+  condition: "Good",
+  price: 1500,
+  negotiable: true,
+  status: "Available",
+  emoji: "📚",
+  bg: "from-blue-100 to-indigo-100",
+  description: "4th edition of the classic CLRS textbook. Used for one semester only. All pages intact, minimal highlighting on chapters 1–5 only. Perfect for anyone studying algorithms or preparing for technical interviews.",
+  seller: "Ashan K.",
+  initials: "AK",
+  avatarColor: "from-teal-400 to-violet-400",
+  trustScore: 4.9,
+  trustTier: "Gold",
+  totalSales: 12,
+  memberSince: "Jan 2023",
+  timeAgo: "2 hrs ago",
+  views: 38,
+};
+
+const statusStyles = {
+  Available: "bg-green-100 text-green-700",
+  Reserved: "bg-amber-100 text-amber-700",
+  Sold: "bg-red-100 text-red-600",
+};
+
+const reviews = [
+  { name: "Nimasha P.", initials: "NP", color: "from-pink-400 to-rose-400", rating: 5, comment: "Very honest seller, item exactly as described!", time: "2 weeks ago" },
+  { name: "Kasun M.", initials: "KM", color: "from-indigo-400 to-blue-400", rating: 5, comment: "Fast response, smooth transaction. Highly recommended!", time: "1 month ago" },
+  { name: "Thilini S.", initials: "TS", color: "from-amber-400 to-orange-400", rating: 4, comment: "Good condition as said. Price was fair too.", time: "2 months ago" },
+];
+
+export default function ItemDetailPage() {
+  const navigate = useNavigate();
+  const [status, setStatus] = useState(item.status);
+  const [saved, setSaved] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
+  const [dropdownOpen, setDropdownOpen] = useState(false);
+
+  const handleReserve = () => {
+    setStatus("Reserved");
+    setShowConfirm(false);
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-50" onClick={() => setDropdownOpen(false)}>
+
+      {/* NAV */}
+      <nav className="sticky top-0 z-50 bg-white/80 backdrop-blur-md border-b border-slate-200 px-8 h-16 flex items-center justify-between">
+        <span className="font-bold text-xl bg-gradient-to-r from-indigo-500 to-violet-500 bg-clip-text text-transparent tracking-tight">
+          SLIITNEX
+        </span>
+        <ul className="flex gap-1 list-none">
+          {["Home", "Marketplace", "Uni-Mart", "Dev-Finder", "Soul-Sync"].map((link) => (
+            <li key={link}>
+              <a href="#" className={`text-sm font-medium px-3 py-1.5 rounded-lg transition-all no-underline ${link === "Marketplace" ? "bg-indigo-50 text-indigo-600" : "text-slate-500 hover:text-indigo-600 hover:bg-indigo-50"}`}>
+                {link}
+              </a>
+            </li>
+          ))}
+        </ul>
+        <div className="flex items-center gap-3 relative" onClick={(e) => e.stopPropagation()}>
+          <div className="relative w-9 h-9 rounded-xl border border-slate-200 bg-white flex items-center justify-center cursor-pointer text-base">
+            🔔
+            <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-violet-400 rounded-full border-2 border-white"></span>
+          </div>
+          <div
+            onClick={() => setDropdownOpen(!dropdownOpen)}
+            className="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-500 flex items-center justify-center text-white font-bold text-sm cursor-pointer border-2 border-transparent hover:border-indigo-300 transition-all"
+          >
+            RK
+          </div>
+        </div>
+      </nav>
+
+      <main className="max-w-5xl mx-auto px-6 py-9">
+
+        {/* BREADCRUMB */}
+        <div className="flex items-center gap-2 text-sm text-slate-400 mb-6">
+          <a href="#" onClick={() => navigate('/dev/marketplace')} className="hover:text-indigo-500 transition-colors no-underline text-slate-400">Marketplace</a>
+          <span>›</span>
+          <a href="#" onClick={() => navigate('/dev/marketplace')} className="hover:text-indigo-500 transition-colors no-underline text-slate-400">{item.category}</a>
+          <span>›</span>
+          <span className="text-slate-600 font-medium truncate max-w-xs">{item.title}</span>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+
+          {/* LEFT — Image */}
+          <div>
+            <div className={`w-full h-80 bg-gradient-to-br ${item.bg} rounded-2xl flex items-center justify-center text-8xl shadow-sm border border-slate-100 relative`}>
+              {item.emoji}
+              <span className={`absolute top-4 left-4 text-[11px] font-bold px-3 py-1 rounded-full uppercase tracking-wide ${statusStyles[status]}`}>
+                {status}
+              </span>
+              <button
+                onClick={() => setSaved(!saved)}
+                className="absolute top-4 right-4 w-9 h-9 rounded-xl bg-white/90 backdrop-blur-sm border-none flex items-center justify-center text-lg shadow hover:scale-110 transition-all"
+              >
+                {saved ? "❤️" : "🤍"}
+              </button>
+            </div>
+
+            {/* Stats row */}
+            <div className="flex gap-3 mt-4">
+              <div className="flex-1 bg-white rounded-xl border border-slate-100 p-3 text-center shadow-sm">
+                <p className="text-lg font-bold text-slate-700">👁 {item.views}</p>
+                <p className="text-xs text-slate-400 mt-0.5">Views</p>
+              </div>
+              <div className="flex-1 bg-white rounded-xl border border-slate-100 p-3 text-center shadow-sm">
+                <p className="text-lg font-bold text-slate-700">🕐 {item.timeAgo}</p>
+                <p className="text-xs text-slate-400 mt-0.5">Posted</p>
+              </div>
+              <div className="flex-1 bg-white rounded-xl border border-slate-100 p-3 text-center shadow-sm">
+                <p className="text-lg font-bold text-slate-700">📦 {item.condition}</p>
+                <p className="text-xs text-slate-400 mt-0.5">Condition</p>
+              </div>
+            </div>
+          </div>
+
+          {/* RIGHT — Details */}
+          <div className="flex flex-col gap-5">
+
+            {/* Title & price */}
+            <div>
+              <p className="text-[11px] font-bold text-indigo-500 uppercase tracking-widest mb-1">{item.category}</p>
+              <h1 className="text-2xl font-bold text-slate-800 leading-tight mb-3">{item.title}</h1>
+              <div className="flex items-baseline gap-2">
+                <span className="text-3xl font-bold text-indigo-500">Rs. {item.price.toLocaleString()}</span>
+                {item.negotiable && (
+                  <span className="text-sm bg-indigo-50 text-indigo-400 px-2 py-0.5 rounded-lg font-medium">Negotiable</span>
+                )}
+              </div>
+            </div>
+
+            {/* Description */}
+            <div className="bg-slate-50 rounded-xl p-4 border border-slate-100">
+              <p className="text-sm font-semibold text-slate-600 mb-2">📝 Description</p>
+              <p className="text-sm text-slate-500 leading-relaxed">{item.description}</p>
+            </div>
+
+            {/* Seller card */}
+            <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+              <p className="text-xs font-semibold text-slate-400 uppercase tracking-wide mb-3">Seller</p>
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <div className={`w-11 h-11 rounded-xl bg-gradient-to-br ${item.avatarColor} flex items-center justify-center text-white font-bold text-sm`}>
+                    {item.initials}
+                  </div>
+                  <div>
+                    <p className="font-semibold text-slate-700 text-sm">{item.seller}</p>
+                    <p className="text-xs text-slate-400">Member since {item.memberSince}</p>
+                    <span className="inline-flex items-center gap-1 bg-green-100 text-green-700 text-[10px] font-bold px-2 py-0.5 rounded-full mt-1">
+                      ✓ SLIIT Verified
+                    </span>
+                  </div>
+                </div>
+                <div className="text-right">
+                  <div className="flex items-center gap-1 justify-end">
+                    <span className="text-yellow-400 text-sm">⭐</span>
+                    <span className="font-bold text-slate-700 text-sm">{item.trustScore}</span>
+                  </div>
+                  <span className="text-[11px] font-semibold bg-yellow-100 text-yellow-700 px-2 py-0.5 rounded-md">
+                    Gold Badge
+                  </span>
+                  <p className="text-xs text-slate-400 mt-1">{item.totalSales} completed sales</p>
+                </div>
+              </div>
+            </div>
+
+            {/* Action buttons */}
+            <div className="flex flex-col gap-3">
+              {status === "Available" && (
+                <>
+                  <button
+                    onClick={() => setShowConfirm(true)}
+                    className="w-full py-3.5 bg-gradient-to-r from-indigo-500 to-violet-500 text-white font-semibold rounded-xl shadow-lg shadow-indigo-200 hover:shadow-indigo-300 hover:-translate-y-0.5 transition-all text-sm"
+                  >
+                    🔒 Reserve This Item
+                  </button>
+                  <button className="w-full py-3.5 border-2 border-indigo-300 bg-indigo-50 text-indigo-600 font-semibold rounded-xl hover:bg-indigo-100 transition-all text-sm">
+                    💬 Message Seller
+                  </button>
+                </>
+              )}
+              {status === "Reserved" && (
+                <div className="w-full py-3.5 bg-amber-50 border-2 border-amber-200 text-amber-600 font-semibold rounded-xl text-center text-sm">
+                  ⏳ This item is currently reserved
+                </div>
+              )}
+              {status === "Sold" && (
+                <div className="w-full py-3.5 bg-red-50 border-2 border-red-200 text-red-400 font-semibold rounded-xl text-center text-sm">
+                  ❌ This item has been sold
+                </div>
+              )}
+            </div>
+
+          </div>
+        </div>
+
+        {/* RESERVE CONFIRM MODAL */}
+        {showConfirm && (
+          <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center px-4">
+            <div className="bg-white rounded-2xl shadow-2xl p-6 w-full max-w-sm">
+              <div className="text-4xl text-center mb-3">🔒</div>
+              <h3 className="text-lg font-bold text-slate-800 text-center mb-1">Reserve this item?</h3>
+              <p className="text-sm text-slate-400 text-center mb-5">
+                This will mark the item as <strong>Reserved</strong> for you. The seller will be notified.
+              </p>
+              <div className="flex gap-3">
+                <button
+                  onClick={() => setShowConfirm(false)}
+                  className="flex-1 py-2.5 border border-slate-200 text-slate-500 rounded-xl font-semibold text-sm hover:bg-slate-50 transition-all"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleReserve}
+                  className="flex-1 py-2.5 bg-gradient-to-r from-indigo-500 to-violet-500 text-white rounded-xl font-semibold text-sm hover:opacity-90 transition-all"
+                >
+                  Yes, Reserve
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* REVIEWS SECTION */}
+        <div className="mt-10">
+          <h2 className="text-lg font-bold text-slate-700 mb-5">⭐ Seller Reviews ({reviews.length})</h2>
+          <div className="flex flex-col gap-4">
+            {reviews.map((r, i) => (
+              <div key={i} className="bg-white rounded-xl border border-slate-100 p-4 shadow-sm flex gap-4">
+                <div className={`w-10 h-10 rounded-xl bg-gradient-to-br ${r.color} flex items-center justify-center text-white font-bold text-xs flex-shrink-0`}>
+                  {r.initials}
+                </div>
+                <div className="flex-1">
+                  <div className="flex items-center justify-between mb-1">
+                    <p className="font-semibold text-slate-700 text-sm">{r.name}</p>
+                    <p className="text-xs text-slate-400">{r.time}</p>
+                  </div>
+                  <div className="flex gap-0.5 mb-1.5">
+                    {Array.from({ length: 5 }).map((_, j) => (
+                      <span key={j} className={`text-sm ${j < r.rating ? "text-yellow-400" : "text-slate-200"}`}>★</span>
+                    ))}
+                  </div>
+                  <p className="text-sm text-slate-500">{r.comment}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+      </main>
+    </div>
+  );
+}
