@@ -24,7 +24,7 @@ const SwipeFeedPage = () => {
     }, [needsRefresh]);
 
     const handleStartChat = (profileId) => {
-        navigate(`/soulsync/chat?userId=${profileId}`);
+        navigate(`/soulsync/profile/view/${profileId}`);
     };
 
     const handleSearch = (query) => {
@@ -36,7 +36,8 @@ const SwipeFeedPage = () => {
     };
 
     const handleApplyFilters = () => {
-        dispatch(fetchMatches(10));
+        // triggerRefresh via updateFilters is enough
+        setIsFilterDrawerOpen(false);
     };
 
     const handleClearFilters = () => {
@@ -51,7 +52,6 @@ const SwipeFeedPage = () => {
             onlineRecently: false,
             searchQuery: ''
         }));
-        dispatch(fetchMatches(10));
     };
 
     const handleSwipeAction = async (direction, profileId) => {
@@ -62,11 +62,11 @@ const SwipeFeedPage = () => {
 
         try {
             const res = await apiCall('/swipe', 'POST', { targetUserId: profileId, action });
-            
+
             // Set refresh flag and fetch connections to update UI
             dispatch(triggerRefresh());
             dispatch(fetchConnections());
-            
+
             if (res.isMatch) {
                 alert("It's a Mutual Connection!");
             }
@@ -243,8 +243,8 @@ const SwipeFeedPage = () => {
                             <p className="text-text-secondary font-light mb-10 max-w-md mx-auto leading-relaxed">
                                 You've seen all potential connections matching your current parameters. Expand your search or check back later.
                             </p>
-                            <button 
-                                onClick={() => dispatch(fetchMatches(10))} 
+                            <button
+                                onClick={() => dispatch(fetchMatches(10))}
                                 className="px-8 py-4 border border-divider text-text-secondary text-sm uppercase tracking-widest font-bold hover:bg-soft-surface hover:border-text transition-all duration-300"
                             >
                                 Refresh Feed

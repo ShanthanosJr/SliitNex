@@ -18,7 +18,7 @@ export const useSoulSync = () => {
             };
             if (body) {
                 if (isFormData) {
-                    options.body = body; // FormData handles its own content-type
+                    options.body = body;
                 } else {
                     options.headers['Content-Type'] = 'application/json';
                     options.body = JSON.stringify(body);
@@ -33,7 +33,9 @@ export const useSoulSync = () => {
             }
             return data;
         } catch (err) {
-            setError(err.message);
+            if (err.name !== 'AbortError') {
+                setError(err.message);
+            }
             throw err;
         } finally {
             setLoading(false);

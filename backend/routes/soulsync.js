@@ -26,6 +26,8 @@ router.get('/connections', protect, soulsyncController.getConnections);
 
 // Conversations & Chat Routes
 router.get('/conversations', protect, soulsyncController.getConversations);
+// Must be before /:id to avoid param conflict
+router.get('/conversations/with/:userId', protect, soulsyncController.getConversationByParticipant);
 router.get('/conversations/:id', protect, soulsyncController.getConversationById);
 // Start chat from scratch (discovery route payload)
 router.post('/conversations/message', protect, soulsyncController.sendMessage);

@@ -10,7 +10,15 @@ import VoiceRecorder from './VoiceRecorder';
 import MediaMessage from './MediaMessage';
 import MessageReactions from './MessageReactions';
 
-const ChatWindow = ({ conversationId, targetUserId }) => {
+// Normalise sender field: can be a string ID or a populated { _id, ... } object
+const getSenderId = (sender) => {
+    if (!sender) return '';
+    if (typeof sender === 'string') return sender;
+    if (typeof sender === 'object' && sender._id) return String(sender._id);
+    return String(sender);
+};
+
+const ChatWindow = ({ conversationId, targetUserId, onConversationCreated }) => {
     const { user } = useSelector(state => state.auth);
     const { apiCall } = useSoulSync();
     const navigate = useNavigate();
@@ -42,9 +50,9 @@ const ChatWindow = ({ conversationId, targetUserId }) => {
     // Initial Fetch
     useEffect(() => {
         if (!conversationId && !targetUserId) return;
-        
+
         if (!conversationId && targetUserId) {
-            // Fetch partner profile to mock local conversation data
+            // Fetch partner profile to build a local conversation preview
             const loadPartner = async () => {
                 try {
                     const data = await apiCall(`/profile/${targetUserId}`);
@@ -70,7 +78,8 @@ const ChatWindow = ({ conversationId, targetUserId }) => {
             }
         };
         loadChat();
-    }, [conversationId, targetUserId, apiCall, loadInitialMessages, user]);
+    // eslint-disable-next-line
+    }, [conversationId, targetUserId]);
 
     useEffect(() => {
         scrollToBottom();
@@ -90,23 +99,28 @@ const ChatWindow = ({ conversationId, targetUserId }) => {
     };
 
     const sendMessage = async (messageData) => {
-        // Partner ID logic
-        let partner = {};
-        if (conversation && conversation.participants) {
-            partner = conversation.participants.find(p => String(p._id) !== String(user?._id)) || conversation.participants[0] || {};
+        // Determine partner ID
+        let partnerId = targetUserId;
+        if (!partnerId && conversation?.participants) {
+            const partner = conversation.participants.find(p => String(p._id) !== String(user?._id));
+            partnerId = partner?._realId || partner?._id;
         }
 
         try {
-            const apiEndpoint = conversationId ? `/conversations/${conversationId}/message` : `/conversations/message`;
+            const apiEndpoint = conversationId
+                ? `/conversations/${conversationId}/message`
+                : `/conversations/message`;
 
             const res = await apiCall(apiEndpoint, 'POST', {
                 ...messageData,
-                receiverId: partner._realId || partner._id || targetUserId
+                receiverId: partnerId
             });
 
             if (!conversationId && res.conversationId) {
-                // Instantly pivot user to the new permanent URL thread
-                window.location.href = `/soulsync/chat/${res.conversationId}`;
+                // First message in a new chat — navigate without hard reload
+                // Notify parent to refresh conversations list
+                if (onConversationCreated) onConversationCreated(res.conversationId);
+                navigate(`/soulsync/chat/${res.conversationId}`, { replace: true });
             }
         } catch (err) {
             console.error(err);
@@ -135,9 +149,7 @@ const ChatWindow = ({ conversationId, targetUserId }) => {
     };
 
     const handleReactionUpdate = () => {
-        // Refresh messages to show updated reactions
         if (conversationId) {
-            // Re-fetch conversation to get updated messages with reactions
             const loadChat = async () => {
                 try {
                     const data = await apiCall(`/conversations/${conversationId}`);
@@ -163,14 +175,14 @@ const ChatWindow = ({ conversationId, targetUserId }) => {
         return <div className="flex-1 flex items-center justify-center font-serif text-xl italic text-text-muted">Loading...</div>;
     }
 
-    const partner = conversation.participants.find(p => p._id !== user._id) || conversation.participants[0];
+    const partner = conversation.participants.find(p => String(p._id) !== String(user._id)) || conversation.participants[0];
 
     return (
         <div className="flex-1 flex flex-col h-full relative">
             {/* Header */}
             <div className="p-8 border-b border-divider bg-surface flex items-center justify-between shrink-0">
                 <div className="flex items-center space-x-4">
-                    <div 
+                    <div
                         className="w-12 h-12 rounded-full bg-soft-surface shadow-sm flex items-center justify-center font-serif text-accent text-2xl overflow-hidden cursor-pointer"
                         onClick={() => navigate(`/soulsync/profile/view/${partner?._id}`)}
                     >
@@ -182,12 +194,7 @@ const ChatWindow = ({ conversationId, targetUserId }) => {
                             <span>{formatTimeAgo(conversation?.lastUpdated)}</span>
                             {partner && (
                                 <span>
-                                    Goal: {partner.relationshipGoals || 'Networking'} • 
-                                    Shared interests: {(() => {
-                                        // Calculate shared interests (simplified - in real app, compare with current user)
-                                        const sharedCount = Math.floor(Math.random() * 4); // Mock for demo
-                                        return sharedCount;
-                                    })()}
+                                    Goal: {partner.relationshipGoals || 'Networking'}
                                 </span>
                             )}
                         </div>
@@ -210,7 +217,8 @@ const ChatWindow = ({ conversationId, targetUserId }) => {
                 ) : (
                     <>
                         {messages.map((msg, i) => {
-                            const isMe = msg.sender === user._id;
+                            // ✅ Fix: sender can be a string id OR a populated object — normalise both
+                            const isMe = getSenderId(msg.sender) === String(user._id);
                             return (
                                 <div key={msg._id || i} className={`flex ${isMe ? 'justify-end' : 'justify-start'} group`}>
                                     <div className="relative max-w-[75%]">

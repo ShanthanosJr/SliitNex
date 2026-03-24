@@ -2,33 +2,34 @@ import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
 import { useSoulSync } from '../../hooks/useSoulSync';
-import { fetchConnections, updateFilters } from '../../redux/slices/soulSyncSlice';
+import { fetchConnections, updateFilters, triggerRefresh } from '../../redux/slices/soulSyncSlice';
 import SoulSyncSearchBar from '../../components/soulsync/SoulSyncSearchBar';
 
 const ConnectionListPage = () => {
     const dispatch = useDispatch();
     const { apiCall } = useSoulSync();
     const navigate = useNavigate();
-    
+
     const { connections, loadingConnections: loading, needsRefresh, filters } = useSelector(state => state.soulSync);
     const [activeTab, setActiveTab] = useState('accepted'); // accepted | pending | saved
 
     useEffect(() => {
-        // Always fetch connections on mount and when refresh is needed
-        dispatch(fetchConnections());
+        if (needsRefresh || (connections.accepted.length === 0 && connections.pending.length === 0 && connections.saved.length === 0)) {
+            dispatch(fetchConnections());
+        }
         // eslint-disable-next-line
     }, [needsRefresh]);
 
     const handleChat = (id) => navigate(`/soulsync/chat?userId=${id}`);
-    
+
     const handleProfileClick = (id) => navigate(`/soulsync/profile/view/${id}`);
 
     const handleAccept = async (id) => {
         try {
             const res = await apiCall('/swipe', 'POST', { targetUserId: id, action: 'like' });
             if (res.success) {
-                // Instantly refresh Redux connections in the background
-                dispatch(fetchConnections());
+                // Trigger refresh to update connections
+                dispatch(triggerRefresh());
             }
         } catch (err) {
             console.error('Accept error:', err);
@@ -37,7 +38,6 @@ const ConnectionListPage = () => {
 
     const handleSearch = (query) => {
         dispatch(updateFilters({ searchQuery: query }));
-        dispatch(fetchConnections());
     };
 
     const renderList = (list) => {
@@ -62,25 +62,28 @@ const ConnectionListPage = () => {
                         <div className="p-6 flex flex-col flex-1">
                             <h3 className="font-serif text-2xl text-primary mb-1">{user.firstName} {user.lastName}</h3>
                             <span className="text-xs uppercase tracking-widest text-text-muted mb-4">{user.year ? `Year ${user.year}` : 'Student'}</span>
-                            
+
                             <div className="mt-auto pt-4 flex gap-4">
                                 {activeTab === 'accepted' && (
-                                    <button 
-                                        onClick={(e) => { e.stopPropagation(); handleChat(user._id); }} 
+                                    <button
+                                        onClick={(e) => { e.stopPropagation(); handleChat(user._id); }}
                                         className="flex-1 text-center py-2 bg-primary text-background text-[10px] font-bold tracking-widest uppercase hover:bg-text transition-colors"
                                     >
                                         Message
                                     </button>
                                 )}
                                 {activeTab === 'pending' && (
-                                    <button 
-                                        onClick={(e) => { e.stopPropagation(); handleAccept(user._id); }} 
+                                    <button
+                                        onClick={(e) => { e.stopPropagation(); handleAccept(user._id); }}
                                         className="flex-1 text-center py-2 bg-primary text-background text-[10px] font-bold tracking-widest uppercase hover:shadow-strong transition-all"
                                     >
                                         Accept Match
                                     </button>
                                 )}
-                                <button className="flex-1 text-center py-2 border border-divider text-text-secondary text-[10px] font-bold tracking-widest uppercase hover:border-text transition-colors">
+                                <button 
+                                    onClick={(e) => { e.stopPropagation(); handleProfileClick(user._id); }}
+                                    className="flex-1 text-center py-2 border border-divider text-text-secondary text-[10px] font-bold tracking-widest uppercase hover:border-text transition-colors"
+                                >
                                     View
                                 </button>
                             </div>
@@ -110,20 +113,20 @@ const ConnectionListPage = () => {
                 </div>
 
                 <div className="flex gap-8 mb-12 border-b border-divider/50 pb-4">
-                    <button 
-                        onClick={() => setActiveTab('accepted')} 
+                    <button
+                        onClick={() => setActiveTab('accepted')}
                         className={`text-xs font-bold tracking-widest uppercase transition-colors ${activeTab === 'accepted' ? 'text-primary' : 'text-text-muted hover:text-text'}`}
                     >
                         Mutual ({connections.accepted.length})
                     </button>
-                    <button 
-                        onClick={() => setActiveTab('pending')} 
+                    <button
+                        onClick={() => setActiveTab('pending')}
                         className={`text-xs font-bold tracking-widest uppercase transition-colors ${activeTab === 'pending' ? 'text-primary' : 'text-text-muted hover:text-text'}`}
                     >
                         Pending ({connections.pending.length})
                     </button>
-                    <button 
-                        onClick={() => setActiveTab('saved')} 
+                    <button
+                        onClick={() => setActiveTab('saved')}
                         className={`text-xs font-bold tracking-widest uppercase transition-colors ${activeTab === 'saved' ? 'text-primary' : 'text-text-muted hover:text-text'}`}
                     >
                         Bookmarks ({connections.saved.length})
