@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { useParams, useNavigate, Link, useLocation } from 'react-router-dom';
 import { useSoulSync } from '../../hooks/useSoulSync';
+import { useChatSocket } from '../../hooks/useChatSocket';
 import ConversationList from '../../components/soulsync/ConversationList';
 import ChatWindow from '../../components/soulsync/ChatWindow';
 
@@ -16,15 +17,24 @@ const ChatPage = () => {
 
     // Default suggested profiles for empty state
     const [suggestedProfiles, setSuggestedProfiles] = useState([]);
+    const [resolving, setResolving] = useState(false);
 
-    async function fetchConversations() {
+    const fetchConversations = useCallback(async () => {
         try {
             const data = await apiCall('/conversations');
-            setConversations(data.conversations);
+            setConversations(data.conversations || []);
         } catch (err) {
             console.error('Failed to load conversations', err);
         }
-    };
+    }, [apiCall]);
+
+    // Called by socket hook when a new_conversation_refresh event fires
+    const handleNewConversation = useCallback(() => {
+        fetchConversations();
+    }, [fetchConversations]);
+
+    // Attach the socket at the page level so sidebar always reflects live updates
+    useChatSocket(conversationId, { onNewConversation: handleNewConversation });
 
     async function fetchSuggestedProfiles() {
         try {
@@ -38,15 +48,42 @@ const ChatPage = () => {
         } catch (err) {
             console.error('Failed to load suggested profiles', err);
         }
-    };
+    }
 
     useEffect(() => {
         fetchConversations();
+        // eslint-disable-next-line
+    }, []);
+
+    useEffect(() => {
+        if (!targetUserId || resolving) return;
+
+        // Before showing the draft chat, check if a convo already exists → redirect to it
+        const resolveExistingConversation = async () => {
+            setResolving(true);
+            try {
+                const data = await apiCall(`/conversations/with/${targetUserId}`);
+                if (data.conversationId) {
+                    // Existing conversation found – navigate straight there
+                    navigate(`/soulsync/chat/${data.conversationId}`, { replace: true });
+                }
+            } catch (err) {
+                console.error('Failed to resolve existing conversation', err);
+            } finally {
+                setResolving(false);
+            }
+        };
+
+        resolveExistingConversation();
+        // eslint-disable-next-line
+    }, [targetUserId]);
+
+    useEffect(() => {
         if (conversations.length === 0) {
             fetchSuggestedProfiles();
         }
         // eslint-disable-next-line
-    }, []);
+    }, [conversations.length]);
 
     const handleSelectConversation = (id) => {
         navigate(`/soulsync/chat/${id}`);
@@ -55,6 +92,11 @@ const ChatPage = () => {
     const handleStartChatFromSuggestion = (profileId) => {
         navigate(`/soulsync/chat?userId=${profileId}`);
     };
+
+    // Called by ChatWindow when a new conversation was created (first message sent)
+    const handleConversationCreated = useCallback(() => {
+        fetchConversations();
+    }, [fetchConversations]);
 
     return (
         <div className="theme-soulsync bg-background text-text font-sans h-[calc(100vh-64px)] p-4 sm:p-8 md:p-12 mb-0 pb-8 flex flex-col">
@@ -85,7 +127,17 @@ const ChatPage = () => {
 
                     {/* Chat Window Area */}
                     <div className={`${(!conversationId && !targetUserId) ? 'hidden md:flex' : 'flex'} flex-1 flex-col bg-surface`}>
-                        <ChatWindow conversationId={conversationId} targetUserId={targetUserId} />
+                        {resolving ? (
+                            <div className="flex-1 flex items-center justify-center font-serif text-xl italic text-text-muted">
+                                Opening chat...
+                            </div>
+                        ) : (
+                            <ChatWindow
+                                conversationId={conversationId}
+                                targetUserId={targetUserId}
+                                onConversationCreated={handleConversationCreated}
+                            />
+                        )}
                     </div>
                 </div>
             </div>

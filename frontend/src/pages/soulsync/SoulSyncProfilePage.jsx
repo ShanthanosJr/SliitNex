@@ -6,7 +6,7 @@ const SoulSyncProfilePage = () => {
     const { id } = useParams();
     const { apiCall } = useSoulSync();
     const navigate = useNavigate();
-    
+
     const [profile, setProfile] = useState(null);
     const [loading, setLoading] = useState(true);
     const [connectionStatus, setConnectionStatus] = useState(null);
@@ -188,7 +188,7 @@ const SoulSyncProfilePage = () => {
                                     <span className="text-3xl font-serif text-primary">{tScore}</span>
                                 </div>
                                 <div className="w-full bg-soft-surface rounded-full h-2 overflow-hidden">
-                                    <div 
+                                    <div
                                         className="h-full bg-gradient-to-r from-primary to-primary/80 transition-all duration-300"
                                         style={{ width: `${tScore}%` }}
                                     />
@@ -224,11 +224,10 @@ const SoulSyncProfilePage = () => {
                                             <button
                                                 onClick={handleConnect}
                                                 disabled={actionLoading}
-                                                className={`w-14 h-14 rounded-full flex items-center justify-center text-xl text-background shadow-lg transition-all duration-300 disabled:opacity-50 ${
-                                                    connectionStatus.isPending
+                                                className={`w-14 h-14 rounded-full flex items-center justify-center text-xl text-background shadow-lg transition-all duration-300 disabled:opacity-50 ${connectionStatus.isPending
                                                         ? 'bg-gray-400 hover:bg-gray-500'
                                                         : 'bg-gradient-to-br from-primary to-primary/80 hover:scale-[1.05]'
-                                                }`}
+                                                    }`}
                                                 title={connectionStatus.isPending ? 'Pending' : 'Like'}
                                             >
                                                 {connectionStatus.isPending ? '⏳' : '❤'}
@@ -237,11 +236,10 @@ const SoulSyncProfilePage = () => {
                                             <button
                                                 onClick={handleBookmark}
                                                 disabled={actionLoading}
-                                                className={`w-14 h-14 rounded-full flex items-center justify-center text-xl transition-all duration-300 disabled:opacity-50 ${
-                                                    connectionStatus.isSaved
+                                                className={`w-14 h-14 rounded-full flex items-center justify-center text-xl transition-all duration-300 disabled:opacity-50 ${connectionStatus.isSaved
                                                         ? 'bg-yellow-500 text-white shadow-lg hover:bg-yellow-600'
                                                         : 'bg-surface border border-divider text-text hover:bg-soft-surface'
-                                                }`}
+                                                    }`}
                                                 title={connectionStatus.isSaved ? 'Saved' : 'Bookmark'}
                                             >
                                                 🔖
@@ -317,8 +315,8 @@ const SoulSyncProfilePage = () => {
                                 <span className="text-[10px] font-bold tracking-[0.2em] uppercase text-text-muted mb-6 block">Vibe Personality</span>
                                 <div className="flex flex-wrap gap-2">
                                     {profile.vibeTags.map((tag, idx) => (
-                                        <span 
-                                            key={idx} 
+                                        <span
+                                            key={idx}
                                             className="text-xs uppercase tracking-widest border border-primary px-3 py-2 rounded-full text-primary bg-primary/5 hover:bg-primary/10 transition-colors"
                                         >
                                             {tag}

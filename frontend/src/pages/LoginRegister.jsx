@@ -71,6 +71,8 @@ const LoginRegister = () => {
 
         try {
             const endpoint = isLogin ? '/api/auth/login' : '/api/auth/register';
+            // Declare data in outer scope so it's accessible after the if/else
+            let data;
 
             if (isLogin) {
                 const payload = { ...formData };
@@ -79,22 +81,26 @@ const LoginRegister = () => {
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(payload)
                 });
-                const data = await res.json();
+                data = await res.json();
                 if (!res.ok || !data.success) {
                     throw new Error(data.message || 'Authentication failed');
                 }
             } else {
                 // Registration with file upload
                 const formDataToSend = new FormData();
-                
-                // Add all form fields
+
                 Object.keys(formData).forEach(key => {
                     if (key === 'profilePictures') {
-                        formData[key].forEach((file, index) => {
+                        formData[key].forEach((file) => {
                             formDataToSend.append('profilePictures', file);
                         });
                     } else if (key === 'interests' || key === 'hobbies' || key === 'vibeTags') {
-                        formDataToSend.append(key, formData[key].split(',').map(item => item.trim()).filter(item => item));
+                        // Send comma-separated tags as an array-compatible string
+                        const parsed = formData[key]
+                            .split(',')
+                            .map(item => item.trim())
+                            .filter(item => item);
+                        parsed.forEach(item => formDataToSend.append(key, item));
                     } else {
                         formDataToSend.append(key, formData[key]);
                     }
@@ -104,24 +110,25 @@ const LoginRegister = () => {
                     method: 'POST',
                     body: formDataToSend
                 });
-                const data = await res.json();
+                data = await res.json();
                 if (!res.ok || !data.success) {
                     throw new Error(data.message || 'Registration failed');
                 }
             }
 
+            // data is now in scope for both login and register paths
             localStorage.setItem('token', data.token);
             localStorage.setItem('userToken', data.token);
             localStorage.setItem('userInfo', JSON.stringify(data.user));
 
             dispatch(setCredentials({ user: data.user, token: data.token }));
-            if (data.user.themePrefs) dispatch(setTheme(data.user.themePrefs));
+            if (data.user?.themePrefs) dispatch(setTheme(data.user.themePrefs));
 
             navigate('/');
         } catch (err) {
             setError(err.message);
-            // If registering and error occurs, maybe throw them to step 1
-            if (!isLogin) setStep(1);
+            // Only reset to step 1 for server-side validation errors (not network errors)
+            // Keep user on the last step if it was a generic failure
         } finally {
             setLoading(false);
         }
@@ -191,7 +198,7 @@ const LoginRegister = () => {
                         </motion.div>
                     )}
 
-                    <form onSubmit={isLogin ? handleSubmit : (e) => e.preventDefault()} className="relative">
+                    <form onSubmit={handleSubmit} className="relative">
                         <AnimatePresence mode="wait" custom={step}>
                             {/* ================= LOGIN ================= */}
                             {isLogin && (

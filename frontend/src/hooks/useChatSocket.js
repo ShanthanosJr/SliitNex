@@ -2,11 +2,15 @@ import { useEffect, useRef, useState, useCallback } from 'react';
 import { useSelector } from 'react-redux';
 import { io } from 'socket.io-client';
 
-export const useChatSocket = (conversationId) => {
+export const useChatSocket = (conversationId, { onNewConversation } = {}) => {
     const { token } = useSelector((state) => state.auth);
     const socketRef = useRef();
     const [messages, setMessages] = useState([]);
     const [typingUsers, setTypingUsers] = useState(new Set());
+
+    // Stable callback ref so we don't re-run the socket effect on callback changes
+    const onNewConversationRef = useRef(onNewConversation);
+    useEffect(() => { onNewConversationRef.current = onNewConversation; }, [onNewConversation]);
 
     useEffect(() => {
         if (!token) return;
@@ -24,6 +28,13 @@ export const useChatSocket = (conversationId) => {
 
         socketRef.current.on('receive_message', (message) => {
             setMessages((prev) => [...prev, message]);
+        });
+
+        // When a new conversation is created for the current user (as recipient)
+        socketRef.current.on('new_conversation_refresh', () => {
+            if (onNewConversationRef.current) {
+                onNewConversationRef.current();
+            }
         });
 
         socketRef.current.on('message_reaction', ({ messageId, reaction }) => {
@@ -59,6 +70,8 @@ export const useChatSocket = (conversationId) => {
         return () => {
             socketRef.current.disconnect();
         };
+        // Only re-connect when token changes
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [token]);
 
     // Handle joining conversations when conversationId changes
@@ -69,13 +82,7 @@ export const useChatSocket = (conversationId) => {
     }, [conversationId]);
 
     const loadInitialMessages = useCallback((initialMessages) => {
-        setMessages(initialMessages);
-    }, []);
-
-    const sendMessageSocket = useCallback((message) => {
-        // Fallback or optimistic UI can be placed here
-        // The actual emission is driven by the backend when POST /api/.../message is hit
-        // but can optionally emit here directly.
+        setMessages(initialMessages || []);
     }, []);
 
     const emitTyping = useCallback((isTyping) => {
@@ -84,5 +91,5 @@ export const useChatSocket = (conversationId) => {
         }
     }, [conversationId]);
 
-    return { messages, typingUsers, loadInitialMessages, emitTyping };
+    return { messages, typingUsers, loadInitialMessages, emitTyping, socketRef };
 };

@@ -37,8 +37,11 @@ const getSuggestedMatches = async (userId, filters = {}) => {
     if (!currentUser) throw new Error('User not found');
 
     const blockedUsers = currentUser.blockedUsers || [];
-    const swipedUsers = (currentUser.swipes || []).map(s => s.targetUserId);
+    const swipedUsers = (currentUser.swipes || [])
+        .filter(s => s.action === 'like' || s.action === 'superlike')
+        .map(s => s.targetUserId);
     const connectedUsers = (currentUser.connections || []).map(c => c.userId);
+    const savedUsers = currentUser.savedProfiles || [];
 
     // If there's a search query, search across all users (except blocked and self)
     // Otherwise, use the normal matching logic that excludes swiped/connected users
@@ -51,7 +54,7 @@ const getSuggestedMatches = async (userId, filters = {}) => {
     } else {
         // Normal matching mode: exclude swiped and connected users too
         query = {
-            _id: { $ne: currentUser._id, $nin: [...blockedUsers, ...swipedUsers, ...connectedUsers] }
+            _id: { $ne: currentUser._id, $nin: [...blockedUsers, ...swipedUsers, ...connectedUsers, ...savedUsers] }
         };
     }
 
@@ -90,9 +93,11 @@ const getSuggestedMatches = async (userId, filters = {}) => {
         query.lastLogin = { $gte: new Date(Date.now() - 2 * 60 * 60 * 1000) }; // Last 2 hours
     }
 
-    // Fetch potential users
+    // Fetch potential users - Limit to 100 candidates to avoid huge memory/CPU usage
+    const limit = parseInt(filters.limit) || 100;
     const potentialUsers = await User.find(query)
-        .select('firstName lastName age gender interests hobbies bio profilePicture relationshipGoals year semester isIncognito incognitoAlias incognitoAvatar trustScore');
+        .select('firstName lastName age gender interests hobbies bio profilePicture relationshipGoals year semester isIncognito incognitoAlias incognitoAvatar trustScore vibeTags')
+        .limit(Math.min(limit * 5, 200)); // Fetch a buffer for scoring/sorting
 
     // Score and Sort
     const scoredMatches = potentialUsers.map(targetUser => {
@@ -138,7 +143,7 @@ const getSuggestedMatches = async (userId, filters = {}) => {
             }
         }
 
-        let displayData = { ...targetUser._doc };
+        let displayData = targetUser.toObject();
 
         // Apply Incognito Sanitize logic for the discovery feed
         if (targetUser.isIncognito) {

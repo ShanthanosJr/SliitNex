@@ -8,22 +8,36 @@ const { decryptMessage } = require('../utils/crypto');
 // Sanitize user data recursively based on incognito context
 const sanitizeUser = (userData) => {
     if (!userData) return null;
-    let u = userData._doc || userData;
+    let u = (typeof userData.toObject === 'function') ? userData.toObject() : (userData._doc || userData);
+    
+    // Log profile picture size if it's large (over 100KB)
+    if (u.profilePicture && u.profilePicture.length > 102400) {
+        console.warn(`[SoulSync] Large profile picture detected for user ${u._id}: ${Math.round(u.profilePicture.length / 1024)} KB`);
+    }
+
     if (u.isIncognito) {
         return {
             ...u,
+            _id: u._id.toString(),
             firstName: u.incognitoAlias || 'Anonymous Student',
             lastName: '',
             profilePicture: u.incognitoAvatar || '🕵️‍♂️',
-            _realId: u._id // Private usage
+            _realId: u._id.toString() // Private usage
         };
     }
-    return u;
+    
+    // Ensure ID is a string for all users
+    return {
+        ...u,
+        _id: u._id.toString()
+    };
 };
 
 exports.getProfile = async (req, res) => {
+    const start = Date.now();
     try {
         const user = await User.findById(req.user._id);
+        console.log('[SoulSync] getProfile took', Date.now() - start, 'ms');
         res.json({ success: true, profile: user });
     } catch (error) {
         res.status(500).json({ success: false, message: error.message });
@@ -31,19 +45,30 @@ exports.getProfile = async (req, res) => {
 };
 
 exports.getProfileById = async (req, res) => {
+    const start = Date.now();
     try {
         const user = await User.findById(req.params.id)
             .select('-password -email -phone');
         
         if (!user) return res.status(404).json({ success: false, message: 'User not found' });
 
-        let displayUser = { ...user._doc };
+        let displayUser = user.toObject();
+        
+        // Log profile picture size
+        if (displayUser.profilePicture && displayUser.profilePicture.length > 102400) {
+            console.warn(`[SoulSync] Large profile picture in getProfileById for ${user._id}: ${Math.round(displayUser.profilePicture.length / 1024)} KB`);
+        }
+
         if (displayUser.isIncognito) {
             displayUser.firstName = displayUser.incognitoAlias || 'Anonymous Student';
             displayUser.lastName = '';
             displayUser.profilePicture = displayUser.incognitoAvatar || '🕵️‍♂️';
         }
+        
+        // Always ensure _id is a string
+        displayUser._id = user._id.toString();
 
+        console.log('[SoulSync] getProfileById took', Date.now() - start, 'ms');
         res.json({ success: true, profile: displayUser });
     } catch (error) {
         res.status(500).json({ success: false, message: error.message });
@@ -51,6 +76,7 @@ exports.getProfileById = async (req, res) => {
 };
 
 exports.updateProfile = async (req, res) => {
+    const start = Date.now();
     try {
         const {
             interests, hobbies, funActivities, relationshipGoals, bio, vibeTags,
@@ -92,6 +118,7 @@ exports.updateProfile = async (req, res) => {
         if (incognitoAvatar !== undefined) updates.incognitoAvatar = incognitoAvatar;
 
         const user = await User.findByIdAndUpdate(req.user._id, updates, { new: true });
+        console.log('[SoulSync] updateProfile took', Date.now() - start, 'ms');
         res.json({ success: true, profile: user });
     } catch (error) {
         res.status(500).json({ success: false, message: error.message });
@@ -113,6 +140,7 @@ exports.toggleIncognito = async (req, res) => {
 };
 
 exports.getMatches = async (req, res) => {
+    const start = Date.now();
     try {
         // req.query for pagination & filtering
         const matches = await getSuggestedMatches(req.user._id, req.query);
@@ -123,17 +151,39 @@ exports.getMatches = async (req, res) => {
         const limit = parseInt(req.query.limit) || (isSearching ? 50 : 20);
         const paginated = matches.slice((page - 1) * limit, page * limit);
 
+        console.log('[SoulSync] getMatches took', Date.now() - start, 'ms');
         res.json({ success: true, matches: paginated });
     } catch (error) {
         res.status(500).json({ success: false, message: error.message });
     }
 };
 
+exports.getConversationByParticipant = async (req, res) => {
+    try {
+        const { userId } = req.params;
+        const existing = await Conversation.findOne({
+            participants: { $all: [req.user._id, new mongoose.Types.ObjectId(userId)] }
+        });
+        if (!existing) {
+            return res.json({ success: true, conversationId: null });
+        }
+        res.json({ success: true, conversationId: existing._id.toString() });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
 exports.getConversations = async (req, res) => {
+    const start = Date.now();
     try {
         const conversations = await Conversation.find({ participants: req.user._id })
             .populate('participants', 'firstName lastName profilePicture isIncognito incognitoAlias incognitoAvatar')
             .sort({ lastUpdated: -1 });
+
+        if (conversations.length === 0) {
+            console.log('[SoulSync] getConversations early exit (0 conversations)');
+            return res.json({ success: true, conversations: [] });
+        }
 
         // Get user's last read times
         const user = await User.findById(req.user._id).select('lastReadTimes');
@@ -159,6 +209,7 @@ exports.getConversations = async (req, res) => {
             return doc;
         }));
 
+        console.log('[SoulSync] getConversations took', Date.now() - start, 'ms');
         res.json({ success: true, conversations: responseList });
     } catch (error) {
         res.status(500).json({ success: false, message: error.message });
@@ -166,6 +217,7 @@ exports.getConversations = async (req, res) => {
 };
 
 exports.getConversationById = async (req, res) => {
+    const start = Date.now();
     try {
         const conversation = await Conversation.findOne({ _id: req.params.id, participants: req.user._id })
             .populate('participants', 'firstName lastName profilePicture isIncognito incognitoAlias incognitoAvatar');
@@ -193,14 +245,17 @@ exports.getConversationById = async (req, res) => {
             return sanitizeUser(p);
         });
 
-        // Update last read time
-        await User.findByIdAndUpdate(req.user._id, {
-            $pull: { lastReadTimes: { conversationId: conversation._id } }
-        });
-        await User.findByIdAndUpdate(req.user._id, {
-            $push: { lastReadTimes: { conversationId: conversation._id, timestamp: new Date() } }
-        });
+        // Update last read time efficiently
+        await User.updateOne(
+            { _id: req.user._id },
+            { $pull: { lastReadTimes: { conversationId: conversation._id } } }
+        );
+        await User.updateOne(
+            { _id: req.user._id },
+            { $push: { lastReadTimes: { conversationId: conversation._id, timestamp: new Date() } } }
+        );
 
+        console.log('[SoulSync] getConversationById took', Date.now() - start, 'ms');
         res.json({ success: true, conversation: doc, messages: decryptedMessages });
     } catch (error) {
         res.status(500).json({ success: false, message: error.message });
@@ -209,6 +264,7 @@ exports.getConversationById = async (req, res) => {
 
 // Start or Send Msg
 exports.sendMessage = async (req, res) => {
+    const start = Date.now();
     try {
         const { conversationId, receiverId, content, type = 'text', mediaUrl, fileName, fileSize, duration } = req.body;
 
@@ -266,6 +322,7 @@ exports.sendMessage = async (req, res) => {
         }
 
         // Return message unencrypted via API
+        console.log('[SoulSync] sendMessage took', Date.now() - start, 'ms');
         res.status(201).json({ success: true, message: msgDoc, conversationId: convId });
     } catch (error) {
         res.status(500).json({ success: false, message: error.message });
@@ -273,6 +330,7 @@ exports.sendMessage = async (req, res) => {
 };
 
 exports.swipeProfile = async (req, res) => {
+    const start = Date.now();
     try {
         const { targetUserId, action } = req.body;
         console.log('=== SWIPE REQUEST ===');
@@ -369,6 +427,7 @@ exports.swipeProfile = async (req, res) => {
         console.log('Response:', { success: true, isMatch, targetUserId, connectionStatus });
         console.log('====================');
         
+        console.log('[SoulSync] swipeProfile took', Date.now() - start, 'ms');
         res.json({ success: true, isMatch, targetUserId, connectionStatus });
     } catch (error) {
         console.error('Swipe error:', error);
@@ -377,15 +436,15 @@ exports.swipeProfile = async (req, res) => {
 };
 
 exports.getConnections = async (req, res) => {
+    const start = Date.now();
     try {
         const user = await User.findById(req.user._id).populate({
             path: 'connections.userId',
             select: 'firstName lastName age year semester profilePicture isIncognito incognitoAlias incognitoAvatar trustScore interests hobbies vibeTags relationshipGoals'
         });
         
-        console.log('=== GET CONNECTIONS DEBUG ===');
-        console.log('User ID:', req.user._id);
-        console.log('User connections:', JSON.stringify(user.connections, null, 2));
+        // Remove heavy JSON stringify logging
+        // console.log('User connections:', JSON.stringify(user.connections, null, 2));
         
         let accepted = [];
         let pending = [];
@@ -394,31 +453,45 @@ exports.getConnections = async (req, res) => {
         // Get search filters from query params
         const { name, interests, hobbies, vibeTags, relationshipGoals } = req.query;
         
-        // Populate saved profiles
+        // Populate saved profiles without filters first
         if (user.savedProfiles && user.savedProfiles.length > 0) {
-            let savedQuery = { _id: { $in: user.savedProfiles } };
+            const populatedSaved = await User.find({ _id: { $in: user.savedProfiles } })
+                .select('firstName lastName age year semester profilePicture isIncognito incognitoAlias incognitoAvatar trustScore interests hobbies vibeTags relationshipGoals');
             
-            // Apply search filters to saved profiles
+            // Apply search filters to the populated array
+            let filteredSaved = populatedSaved;
             if (name) {
                 const nameRegex = new RegExp(name, 'i');
-                savedQuery.$or = [
-                    { firstName: nameRegex },
-                    { lastName: nameRegex },
-                    { incognitoAlias: nameRegex }
-                ];
+                filteredSaved = filteredSaved.filter(su => 
+                    nameRegex.test(su.firstName) || 
+                    nameRegex.test(su.lastName) || 
+                    (su.incognitoAlias && nameRegex.test(su.incognitoAlias))
+                );
             }
-            if (interests) savedQuery.interests = { $in: [new RegExp(interests, 'i')] };
-            if (hobbies) savedQuery.hobbies = { $in: [new RegExp(hobbies, 'i')] };
-            if (vibeTags) savedQuery.vibeTags = { $in: [new RegExp(vibeTags, 'i')] };
-            if (relationshipGoals && relationshipGoals !== 'any') savedQuery.relationshipGoals = relationshipGoals;
+            if (interests) {
+                const interestsRegex = new RegExp(interests, 'i');
+                filteredSaved = filteredSaved.filter(su => su.interests?.some(i => interestsRegex.test(i)));
+            }
+            if (hobbies) {
+                const hobbiesRegex = new RegExp(hobbies, 'i');
+                filteredSaved = filteredSaved.filter(su => su.hobbies?.some(h => hobbiesRegex.test(h)));
+            }
+            if (vibeTags) {
+                const vibeTagsRegex = new RegExp(vibeTags, 'i');
+                filteredSaved = filteredSaved.filter(su => su.vibeTags?.some(v => vibeTagsRegex.test(v)));
+            }
+            if (relationshipGoals && relationshipGoals !== 'any') {
+                filteredSaved = filteredSaved.filter(su => su.relationshipGoals === relationshipGoals);
+            }
             
-            const populatedSaved = await User.find(savedQuery)
-                .select('firstName lastName age year semester profilePicture isIncognito incognitoAlias incognitoAvatar trustScore');
+            console.log('Saved profiles count:', filteredSaved.length);
             
-            console.log('Saved profiles count:', populatedSaved.length);
-            
-            saved = populatedSaved.map(su => {
-                let displayUser = { ...su._doc };
+            saved = filteredSaved.map(su => {
+                let s = su.toObject();
+                let displayUser = {
+                    ...s,
+                    _id: s._id.toString()
+                };
                 if (displayUser.isIncognito) {
                     displayUser.firstName = displayUser.incognitoAlias || 'Anonymous Student';
                     displayUser.lastName = '';
@@ -429,26 +502,18 @@ exports.getConnections = async (req, res) => {
         }
 
         (user.connections || []).forEach(conn => {
-            console.log('Processing connection:', conn);
-            if (!conn.userId) {
-                console.log('Skipping - no userId');
-                return;
-            }
-            let displayUser = { ...conn.userId._doc };
-            console.log('Display user:', displayUser.firstName);
+            if (!conn.userId) return;
+            let su = conn.userId.toObject();
             
-            // Apply search filters
-            if (name) {
-                const nameRegex = new RegExp(name, 'i');
-                const matchesName = nameRegex.test(displayUser.firstName) || 
-                                   nameRegex.test(displayUser.lastName) || 
-                                   (displayUser.incognitoAlias && nameRegex.test(displayUser.incognitoAlias));
-                if (!matchesName) return;
+            // Log profile picture size
+            if (su.profilePicture && su.profilePicture.length > 102400) {
+                console.warn(`[SoulSync] Large profile picture in connections for ${su._id}: ${Math.round(su.profilePicture.length / 1024)} KB`);
             }
-            if (interests && !displayUser.interests?.some(i => new RegExp(interests, 'i').test(i))) return;
-            if (hobbies && !displayUser.hobbies?.some(h => new RegExp(hobbies, 'i').test(h))) return;
-            if (vibeTags && !displayUser.vibeTags?.some(v => new RegExp(vibeTags, 'i').test(v))) return;
-            if (relationshipGoals && relationshipGoals !== 'any' && displayUser.relationshipGoals !== relationshipGoals) return;
+
+            let displayUser = {
+                ...su,
+                _id: su._id.toString()
+            };
             
             // Apply incognito masking logic
             if (displayUser.isIncognito) {
@@ -458,18 +523,50 @@ exports.getConnections = async (req, res) => {
             }
             
             if (conn.status === 'accepted') {
-                console.log('Adding to accepted:', displayUser.firstName);
                 accepted.push(displayUser);
             }
             if (conn.status === 'pending') {
-                console.log('Adding to pending:', displayUser.firstName);
                 pending.push(displayUser);
             }
         });
 
-        console.log('Final counts - Accepted:', accepted.length, 'Pending:', pending.length, 'Saved:', saved.length);
-        console.log('==========================');
+        // Apply search filters to the lists if present
+        if (name) {
+            const nameRegex = new RegExp(name, 'i');
+            accepted = accepted.filter(u => 
+                nameRegex.test(u.firstName) || 
+                nameRegex.test(u.lastName) || 
+                (u.incognitoAlias && nameRegex.test(u.incognitoAlias))
+            );
+            pending = pending.filter(u => 
+                nameRegex.test(u.firstName) || 
+                nameRegex.test(u.lastName) || 
+                (u.incognitoAlias && nameRegex.test(u.incognitoAlias))
+            );
+        }
+        if (interests) {
+            const interestsRegex = new RegExp(interests, 'i');
+            accepted = accepted.filter(u => u.interests?.some(i => interestsRegex.test(i)));
+            pending = pending.filter(u => u.interests?.some(i => interestsRegex.test(i)));
+        }
+        if (hobbies) {
+            const hobbiesRegex = new RegExp(hobbies, 'i');
+            accepted = accepted.filter(u => u.hobbies?.some(h => hobbiesRegex.test(h)));
+            pending = pending.filter(u => u.hobbies?.some(h => hobbiesRegex.test(h)));
+        }
+        if (vibeTags) {
+            const vibeTagsRegex = new RegExp(vibeTags, 'i');
+            accepted = accepted.filter(u => u.vibeTags?.some(v => vibeTagsRegex.test(v)));
+            pending = pending.filter(u => u.vibeTags?.some(v => vibeTagsRegex.test(v)));
+        }
+        if (relationshipGoals && relationshipGoals !== 'any') {
+            accepted = accepted.filter(u => u.relationshipGoals === relationshipGoals);
+            pending = pending.filter(u => u.relationshipGoals === relationshipGoals);
+        }
 
+        // console.log('Final counts - Accepted:', accepted.length, 'Pending:', pending.length, 'Saved:', saved.length);
+
+        console.log('[SoulSync] getConnections took', Date.now() - start, 'ms');
         res.json({ success: true, connections: { accepted, pending, saved } });
     } catch (error) {
         console.error('Get connections error:', error);
@@ -478,6 +575,7 @@ exports.getConnections = async (req, res) => {
 };
 
 exports.saveProfile = async (req, res) => {
+    const start = Date.now();
     try {
         const { targetUserId } = req.body;
         console.log('=== SAVE PROFILE REQUEST ===');
@@ -502,6 +600,7 @@ exports.saveProfile = async (req, res) => {
         console.log('Saved profiles updated. New count:', currentUser.savedProfiles.length);
         console.log('========================');
         
+        console.log('[SoulSync] saveProfile took', Date.now() - start, 'ms');
         res.json({ success: true, isSaved: !alreadySaved, targetUserId });
     } catch (error) {
         console.error('Save profile error:', error);
