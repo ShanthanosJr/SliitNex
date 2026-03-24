@@ -1,9 +1,18 @@
 const mongoose = require('mongoose');
 
+const reviewSchema = new mongoose.Schema({
+    reviewerKey: { type: String, required: true },
+    reviewerName: { type: String, required: true },
+    rating: { type: Number, required: true, min: 1, max: 5 },
+    comment: { type: String, required: true, trim: true, maxlength: 300 },
+    createdAt: { type: Date, default: Date.now }
+}, { _id: false });
+
 const ListingSchema = new mongoose.Schema({
     seller: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: false },
     ownerKey: { type: String, default: 'demo-rk' },
     sellerName: { type: String, default: 'Ravishan K.' },
+    sellerTrustScore: { type: Number, default: 90, min: 0, max: 100 },
     title: { type: String, required: true, trim: true },
     description: { type: String, default: '' },
     category: {
@@ -16,8 +25,12 @@ const ListingSchema = new mongoose.Schema({
     negotiable: { type: Boolean, default: false },
     images: [{ type: String }],
     status: { type: String, enum: ['available', 'reserved', 'sold'], default: 'available' },
+    reservedByKey: { type: String, default: '' },
+    reservedByName: { type: String, default: '' },
     views: { type: Number, default: 0 },
-    trustScoreRequired: { type: Number, default: 0 }
+    trustScoreRequired: { type: Number, default: 0 },
+    reviews: { type: [reviewSchema], default: [] },
+    reviewCount: { type: Number, default: 0 }
 }, { timestamps: true });
 
 module.exports = mongoose.model('Listing', ListingSchema);

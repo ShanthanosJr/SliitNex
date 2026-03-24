@@ -57,6 +57,19 @@ const formatTimeAgo = (dateStr) => {
   return `${days} day${days > 1 ? "s" : ""} ago`;
 };
 
+const mapReviewsToUI = (reviews = []) => {
+  return reviews
+    .slice()
+    .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0))
+    .map((review) => ({
+      name: review.reviewerName || "SLIIT Student",
+      initials: initialsFromName(review.reviewerName || "SLIIT Student"),
+      rating: Number(review.rating || 0),
+      comment: review.comment || "",
+      time: formatTimeAgo(review.createdAt),
+    }));
+};
+
 const initialsFromName = (name) => {
   const safe = (name || "SLIIT Student").trim();
   const parts = safe.split(/\s+/).filter(Boolean);
@@ -69,7 +82,7 @@ const mapListingToUI = (listing, index = 0) => {
     || (listing.seller ? `${listing.seller.firstName || ""} ${listing.seller.lastName || ""}`.trim() : "")
     || "SLIIT Student";
 
-  const trustScoreRaw = listing.seller?.reputationScore;
+  const trustScoreRaw = listing.sellerTrustScore ?? listing.seller?.reputationScore;
   const trustScore = typeof trustScoreRaw === "number"
     ? Number((Math.max(0, Math.min(100, trustScoreRaw)) / 20).toFixed(1))
     : 4.5;
@@ -95,6 +108,9 @@ const mapListingToUI = (listing, index = 0) => {
     description: listing.description || "",
     images: listing.images || [],
     views: listing.views || 0,
+    reviews: mapReviewsToUI(listing.reviews),
+    reviewCount: Number(listing.reviewCount || listing.reviews?.length || 0),
+    sellerTrustScore: typeof trustScoreRaw === "number" ? trustScoreRaw : 90,
     createdAt: listing.createdAt,
     ownerKey: listing.ownerKey || "demo-rk",
   };
@@ -129,8 +145,16 @@ export async function updateListing(id, payload) {
   return mapListingToUI(data.listing);
 }
 
-export async function updateListingStatus(id, status) {
-  const { data } = await api.patch(`/listings/${id}/status`, { status: toApiStatus(status) });
+export async function updateListingStatus(id, status, extra = {}) {
+  const { data } = await api.patch(`/listings/${id}/status`, {
+    status: toApiStatus(status),
+    ...extra,
+  });
+  return mapListingToUI(data.listing);
+}
+
+export async function submitListingReview(id, payload) {
+  const { data } = await api.post(`/listings/${id}/reviews`, payload);
   return mapListingToUI(data.listing);
 }
 

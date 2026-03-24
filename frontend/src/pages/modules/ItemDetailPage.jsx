@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { getListingById, updateListingStatus } from "../../utils/marketplaceApi";
+import { getListingById, submitListingReview, updateListingStatus } from "../../utils/marketplaceApi";
 
 const fallbackItem = {
   id: 1,
@@ -22,6 +22,8 @@ const fallbackItem = {
   memberSince: "Jan 2023",
   timeAgo: "2 hrs ago",
   views: 38,
+  reviews: [],
+  reviewCount: 0,
 };
 
 const statusStyles = {
@@ -30,10 +32,12 @@ const statusStyles = {
   Sold: "bg-red-100 text-red-600",
 };
 
-const reviews = [
-  { name: "Nimasha P.", initials: "NP", color: "from-pink-400 to-rose-400", rating: 5, comment: "Very honest seller, item exactly as described!", time: "2 weeks ago" },
-  { name: "Kasun M.", initials: "KM", color: "from-indigo-400 to-blue-400", rating: 5, comment: "Fast response, smooth transaction. Highly recommended!", time: "1 month ago" },
-  { name: "Thilini S.", initials: "TS", color: "from-amber-400 to-orange-400", rating: 4, comment: "Good condition as said. Price was fair too.", time: "2 months ago" },
+const reviewColors = [
+  "from-pink-400 to-rose-400",
+  "from-indigo-400 to-blue-400",
+  "from-amber-400 to-orange-400",
+  "from-emerald-400 to-teal-400",
+  "from-violet-400 to-fuchsia-400",
 ];
 
 export default function ItemDetailPage() {
@@ -46,6 +50,9 @@ export default function ItemDetailPage() {
   const [updatingStatus, setUpdatingStatus] = useState(false);
   const [saved, setSaved] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
+  const [showReviewModal, setShowReviewModal] = useState(false);
+  const [reviewSubmitting, setReviewSubmitting] = useState(false);
+  const [reviewForm, setReviewForm] = useState({ rating: 5, comment: "" });
   const [dropdownOpen, setDropdownOpen] = useState(false);
 
   useEffect(() => {
@@ -78,7 +85,10 @@ export default function ItemDetailPage() {
   const handleReserve = async () => {
     try {
       setUpdatingStatus(true);
-      const updated = await updateListingStatus(id, "Reserved");
+      const updated = await updateListingStatus(id, "Reserved", {
+        buyerKey: "demo-buyer",
+        buyerName: "Demo Buyer",
+      });
       setStatus(updated.status);
       setItem(updated);
       setShowConfirm(false);
@@ -86,6 +96,34 @@ export default function ItemDetailPage() {
       setError(err.response?.data?.message || "Could not reserve item.");
     } finally {
       setUpdatingStatus(false);
+    }
+  };
+
+  const handleSubmitReview = async (e) => {
+    e.preventDefault();
+    const comment = reviewForm.comment.trim();
+    if (comment.length < 5) {
+      setError("Review comment must be at least 5 characters.");
+      return;
+    }
+
+    try {
+      setReviewSubmitting(true);
+      setError("");
+      const updated = await submitListingReview(id, {
+        reviewerKey: "demo-buyer",
+        reviewerName: "Demo Buyer",
+        rating: reviewForm.rating,
+        comment,
+      });
+      setItem(updated);
+      setStatus(updated.status);
+      setShowReviewModal(false);
+      setReviewForm({ rating: 5, comment: "" });
+    } catch (err) {
+      setError(err.response?.data?.message || "Could not submit feedback.");
+    } finally {
+      setReviewSubmitting(false);
     }
   };
 
@@ -259,9 +297,17 @@ export default function ItemDetailPage() {
                 </div>
               )}
               {status === "Sold" && (
-                <div className="w-full py-3.5 bg-red-50 border-2 border-red-200 text-red-400 font-semibold rounded-xl text-center text-sm">
-                  ❌ This item has been sold
-                </div>
+                <>
+                  <div className="w-full py-3.5 bg-red-50 border-2 border-red-200 text-red-400 font-semibold rounded-xl text-center text-sm">
+                    ❌ This item has been sold
+                  </div>
+                  <button
+                    onClick={() => setShowReviewModal(true)}
+                    className="w-full py-3.5 border-2 border-emerald-300 bg-emerald-50 text-emerald-700 font-semibold rounded-xl hover:bg-emerald-100 transition-all text-sm"
+                  >
+                    ⭐ Leave Feedback as Buyer
+                  </button>
+                </>
               )}
             </div>
 
@@ -296,13 +342,67 @@ export default function ItemDetailPage() {
           </div>
         )}
 
+        {showReviewModal && (
+          <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center px-4">
+            <form onSubmit={handleSubmitReview} className="bg-white rounded-2xl shadow-2xl p-6 w-full max-w-md">
+              <h3 className="text-lg font-bold text-slate-800 mb-2">Leave Feedback</h3>
+              <p className="text-sm text-slate-400 mb-4">Rate this seller based on your completed transaction.</p>
+
+              <label className="block text-sm font-semibold text-slate-700 mb-2">Rating</label>
+              <div className="flex gap-2 mb-4">
+                {[1, 2, 3, 4, 5].map((star) => (
+                  <button
+                    type="button"
+                    key={star}
+                    onClick={() => setReviewForm((prev) => ({ ...prev, rating: star }))}
+                    className={`w-10 h-10 rounded-lg border text-lg transition-all ${reviewForm.rating >= star ? "bg-yellow-50 border-yellow-300 text-yellow-500" : "bg-white border-slate-200 text-slate-300"}`}
+                  >
+                    ★
+                  </button>
+                ))}
+              </div>
+
+              <label className="block text-sm font-semibold text-slate-700 mb-2">Comment</label>
+              <textarea
+                value={reviewForm.comment}
+                onChange={(e) => setReviewForm((prev) => ({ ...prev, comment: e.target.value }))}
+                rows={4}
+                placeholder="Share your experience with this seller"
+                className="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm text-slate-700 outline-none focus:border-indigo-400 resize-none"
+              />
+
+              <div className="flex gap-3 mt-5">
+                <button
+                  type="button"
+                  onClick={() => setShowReviewModal(false)}
+                  className="flex-1 py-2.5 border border-slate-200 text-slate-500 rounded-xl font-semibold text-sm hover:bg-slate-50 transition-all"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={reviewSubmitting}
+                  className="flex-1 py-2.5 bg-gradient-to-r from-indigo-500 to-violet-500 text-white rounded-xl font-semibold text-sm disabled:opacity-60"
+                >
+                  {reviewSubmitting ? "Submitting..." : "Submit Feedback"}
+                </button>
+              </div>
+            </form>
+          </div>
+        )}
+
         {/* REVIEWS SECTION */}
         <div className="mt-10">
-          <h2 className="text-lg font-bold text-slate-700 mb-5">⭐ Seller Reviews ({reviews.length})</h2>
+          <h2 className="text-lg font-bold text-slate-700 mb-5">⭐ Seller Reviews ({item.reviewCount || item.reviews?.length || 0})</h2>
           <div className="flex flex-col gap-4">
-            {reviews.map((r, i) => (
+            {(item.reviews || []).length === 0 && (
+              <div className="bg-white rounded-xl border border-slate-100 p-5 text-sm text-slate-400">
+                No feedback yet. Once a buyer marks this as sold and submits a review, it will appear here.
+              </div>
+            )}
+            {(item.reviews || []).map((r, i) => (
               <div key={i} className="bg-white rounded-xl border border-slate-100 p-4 shadow-sm flex gap-4">
-                <div className={`w-10 h-10 rounded-xl bg-gradient-to-br ${r.color} flex items-center justify-center text-white font-bold text-xs flex-shrink-0`}>
+                <div className={`w-10 h-10 rounded-xl bg-gradient-to-br ${reviewColors[i % reviewColors.length]} flex items-center justify-center text-white font-bold text-xs flex-shrink-0`}>
                   {r.initials}
                 </div>
                 <div className="flex-1">

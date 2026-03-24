@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const mongoose = require('mongoose');
 const Listing = require('../models/Listing');
+const User = require('../models/User');
 
 const VALID_STATUSES = ['available', 'reserved', 'sold'];
 const VALID_CATEGORIES = ['Books', 'Electronics', 'Stationery', 'Clothing', 'Bags', 'Gaming', 'Other'];
@@ -101,6 +102,13 @@ const validatePayload = (payload, { partial = false } = {}) => {
     return errors;
 };
 
+const recalculateTrustScore = (currentScore, rating) => {
+    const safeCurrent = Number.isFinite(currentScore) ? currentScore : 90;
+    const safeRating = Math.min(5, Math.max(1, Number(rating)));
+    const ratingScore = safeRating * 20;
+    return Math.round((safeCurrent * 0.8) + (ratingScore * 0.2));
+};
+
 // @desc    Get all active listings
 // @route   GET /api/marketplace/listings
 // @access  Public
@@ -195,11 +203,17 @@ router.patch('/listings/:id/status', async (req, res) => {
             return res.status(400).json({ success: false, message: 'Invalid status value.' });
         }
 
-        const listing = await Listing.findByIdAndUpdate(
-            req.params.id,
-            { status },
-            { new: true, runValidators: true }
-        );
+        const update = { status };
+        if (status === 'reserved') {
+            update.reservedByKey = req.body.buyerKey || 'demo-buyer';
+            update.reservedByName = req.body.buyerName || 'Demo Buyer';
+        }
+        if (status === 'available') {
+            update.reservedByKey = '';
+            update.reservedByName = '';
+        }
+
+        const listing = await Listing.findByIdAndUpdate(req.params.id, update, { new: true, runValidators: true });
 
         if (!listing) {
             return res.status(404).json({ success: false, message: 'Listing not found' });
@@ -225,6 +239,57 @@ router.delete('/listings/:id', async (req, res) => {
         }
 
         return res.json({ success: true, message: 'Listing deleted' });
+    } catch (error) {
+        return res.status(500).json({ success: false, message: error.message });
+    }
+});
+
+// @desc    Add review for sold listing and update seller trust score
+// @route   POST /api/marketplace/listings/:id/reviews
+// @access  Public (demo mode)
+router.post('/listings/:id/reviews', async (req, res) => {
+    try {
+        if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+            return res.status(400).json({ success: false, message: 'Invalid listing id' });
+        }
+
+        const reviewerKey = (req.body.reviewerKey || 'demo-buyer').trim();
+        const reviewerName = (req.body.reviewerName || 'Demo Buyer').trim();
+        const rating = Number(req.body.rating);
+        const comment = (req.body.comment || '').trim();
+
+        if (!Number.isFinite(rating) || rating < 1 || rating > 5) {
+            return res.status(400).json({ success: false, message: 'Rating must be between 1 and 5.' });
+        }
+        if (comment.length < 5) {
+            return res.status(400).json({ success: false, message: 'Comment must be at least 5 characters.' });
+        }
+
+        const listing = await Listing.findById(req.params.id);
+        if (!listing) {
+            return res.status(404).json({ success: false, message: 'Listing not found' });
+        }
+        if (listing.status !== 'sold') {
+            return res.status(400).json({ success: false, message: 'Reviews can be submitted only after item is sold.' });
+        }
+
+        const alreadyReviewed = listing.reviews.some((r) => r.reviewerKey === reviewerKey);
+        if (alreadyReviewed) {
+            return res.status(400).json({ success: false, message: 'You already submitted feedback for this item.' });
+        }
+
+        listing.reviews.push({ reviewerKey, reviewerName, rating, comment });
+        listing.reviewCount = listing.reviews.length;
+        listing.sellerTrustScore = recalculateTrustScore(listing.sellerTrustScore, rating);
+
+        await listing.save();
+
+        if (listing.seller) {
+            await User.findByIdAndUpdate(listing.seller, { reputationScore: listing.sellerTrustScore });
+        }
+
+        const populatedListing = await Listing.findById(listing._id).populate('seller', 'firstName lastName reputationScore');
+        return res.json({ success: true, listing: populatedListing, message: 'Feedback submitted successfully.' });
     } catch (error) {
         return res.status(500).json({ success: false, message: error.message });
     }
