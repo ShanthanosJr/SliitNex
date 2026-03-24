@@ -20,7 +20,6 @@ const fallbackListing = {
 export default function EditListingPage() {
   const navigate = useNavigate();
   const { id } = useParams();
-  const quickId = id || localStorage.getItem("marketplaceLastId");
   const [form, setForm] = useState(fallbackListing);
   const [errors, setErrors] = useState({});
   const [preview, setPreview] = useState(null);
@@ -173,15 +172,11 @@ export default function EditListingPage() {
           </div>
         </div>
 
-        <div className="bg-white border border-indigo-100 rounded-2xl p-4 mb-6 shadow-sm">
-          <p className="text-xs font-bold text-indigo-500 uppercase tracking-wider mb-3">Demo Quick Navigation</p>
-          <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={() => navigate('/dev/marketplace')} className="px-3 py-2 rounded-lg text-xs font-semibold bg-indigo-50 text-indigo-600 hover:bg-indigo-100 transition-all">Marketplace</button>
-            <button type="button" onClick={() => navigate('/dev/marketplace/create')} className="px-3 py-2 rounded-lg text-xs font-semibold bg-violet-50 text-violet-600 hover:bg-violet-100 transition-all">Create Listing</button>
-            <button type="button" onClick={() => navigate('/dev/marketplace/my-listings')} className="px-3 py-2 rounded-lg text-xs font-semibold bg-sky-50 text-sky-600 hover:bg-sky-100 transition-all">My Listings</button>
-            <button type="button" onClick={() => quickId && navigate(`/dev/marketplace/item/${quickId}`)} className="px-3 py-2 rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-600 hover:bg-emerald-100 transition-all">Item Detail</button>
-            <button type="button" onClick={() => quickId && navigate(`/dev/marketplace/edit/${quickId}`)} className="px-3 py-2 rounded-lg text-xs font-semibold bg-amber-50 text-amber-700 hover:bg-amber-100 transition-all">Edit Listing</button>
-          </div>
+        <div className="mb-6 flex flex-wrap items-center gap-2">
+          <button type="button" onClick={() => navigate('/dev/marketplace')} className="px-4 py-2 rounded-lg text-sm font-semibold bg-white border border-slate-200 text-slate-600 hover:border-indigo-300 hover:text-indigo-600 transition-all">Browse Listings</button>
+          <button type="button" onClick={() => navigate('/dev/marketplace/create')} className="px-4 py-2 rounded-lg text-sm font-semibold bg-white border border-slate-200 text-slate-600 hover:border-indigo-300 hover:text-indigo-600 transition-all">Create Listing</button>
+          <button type="button" onClick={() => navigate('/dev/marketplace/my-listings')} className="px-4 py-2 rounded-lg text-sm font-semibold bg-white border border-slate-200 text-slate-600 hover:border-indigo-300 hover:text-indigo-600 transition-all">My Listings</button>
+          <button type="button" className="px-4 py-2 rounded-lg text-sm font-semibold bg-indigo-600 text-white shadow-sm">Edit Listing</button>
         </div>
 
         {submitError && (
