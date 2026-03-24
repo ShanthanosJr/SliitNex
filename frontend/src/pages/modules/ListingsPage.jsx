@@ -143,6 +143,17 @@ export default function ListingsPage() {
           </button>
         </div>
 
+        <div className="bg-white border border-indigo-100 rounded-2xl p-4 mb-7 shadow-sm">
+          <p className="text-xs font-bold text-indigo-500 uppercase tracking-wider mb-3">Demo Quick Navigation</p>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={() => navigate('/dev/marketplace')} className="px-3 py-2 rounded-lg text-xs font-semibold bg-indigo-50 text-indigo-600 hover:bg-indigo-100 transition-all">Marketplace</button>
+            <button type="button" onClick={() => navigate('/dev/marketplace/create')} className="px-3 py-2 rounded-lg text-xs font-semibold bg-violet-50 text-violet-600 hover:bg-violet-100 transition-all">Create Listing</button>
+            <button type="button" onClick={() => navigate('/dev/marketplace/my-listings')} className="px-3 py-2 rounded-lg text-xs font-semibold bg-sky-50 text-sky-600 hover:bg-sky-100 transition-all">My Listings</button>
+            <button type="button" onClick={() => navigate('/dev/marketplace/item/1')} className="px-3 py-2 rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-600 hover:bg-emerald-100 transition-all">Item Detail</button>
+            <button type="button" onClick={() => navigate('/dev/marketplace/edit/1')} className="px-3 py-2 rounded-lg text-xs font-semibold bg-amber-50 text-amber-700 hover:bg-amber-100 transition-all">Edit Listing</button>
+          </div>
+        </div>
+
         {/* STATS */}
         <div className="flex gap-3 mb-7 flex-wrap">
           {[
