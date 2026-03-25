@@ -1,489 +1,365 @@
+<div align="center">
 
-# SLIITNEX
+# SliitNex
 
-An exclusive social utility ecosystem for the SLIIT community. This repository contains the foundational full-stack codebase designed for a 4-member agile team.
+**An exclusive social utility ecosystem built for the SLIIT community.**
 
-## Features Included in Foundation
-- **Shared Authentication**: SLIIT ID regex validation (`SLIIT/202X/XXX`), JWT auth, bcrypt password hashing.
-- **Generative UI Engine**: Dynamic Tailwind themes based on user interests (e.g., Gaming -> Cyberpunk, Nature -> Minimalist Green).
-- **Core Models & Redux Slices**: User, Notification, and Reputation.
-- **Module Stubs**: Complete backend schemas, routes, and frontend page skeletons for all 4 modules (Uni-Mart, Campus Marketplace, Project Synergy, Soul-Sync).
-- **Real-Time Ready**: Socket.io configured in the backend and `socket.io-client` in the frontend package.json.
+[![React](https://img.shields.io/badge/React-18-61DAFB?logo=react)](https://react.dev)
+[![Vite](https://img.shields.io/badge/Vite-7-646CFF?logo=vite)](https://vitejs.dev)
+[![Node.js](https://img.shields.io/badge/Node.js-Express-339933?logo=node.js)](https://nodejs.org)
+[![MongoDB](https://img.shields.io/badge/MongoDB-Mongoose-47A248?logo=mongodb)](https://www.mongodb.com)
+[![Socket.io](https://img.shields.io/badge/Socket.io-Real--time-010101?logo=socket.io)](https://socket.io)
+[![MIT License](https://img.shields.io/badge/License-MIT-blue)](LICENSE)
+
+</div>
+
+---
+
+## What is SliitNex?
+
+SliitNex is a full-stack MERN social utility platform exclusively for SLIIT students. It bundles four purpose-built modules — **Soul Sync**, **Uni-Mart**, **Campus Marketplace**, and **Project Synergy** — behind a shared authentication layer and a real-time infrastructure, giving the student body one coherent place to connect, collaborate, and transact.
+
+---
 
 ## Tech Stack
-- **Frontend**: React (Vite) + Tailwind CSS v4 + Redux Toolkit
-- **Backend**: Node.js + Express + MongoDB (Mongoose) + Socket.io
-- **Testing**: Playwright (E2E)
 
-## Setup Instructions
-
-### 1. Backend Setup
-1. `cd backend`
-2. `npm install`
-3. Copy `.env.example` to `.env` and update `MONGODB_URI` and `JWT_SECRET`.
-4. Run `npm run seed` to populate dummy data (Optional)
-5. Run `npm run dev` to start the server (default port 5000).
-
-### 2. Frontend Setup
-1. `cd frontend`
-2. `npm install`
-3. Check `vite.config.js` and `src/index.css` for Tailwind config.
-4. Run `npm run dev` to start the Vite dev server (default port 5173).
-
-## Modules Overview
-
-### 🛒 UniMart (Fully Implemented)
-Campus marketplace for food items and stationery with temporary booking system and print-on-demand service.
-
-**Key Features:**
-- **Food & Stationery Inventory**: Browse and purchase campus items
-- **Reservation System**: 10-minute temporary bookings with automatic expiration
-- **Stock Management**: Real-time inventory tracking with concurrent booking support
-- **Print Service**: B&W (Rs. 5/page) and Color (Rs. 20/page) on-demand printing
-- **User Authentication**: Secure JWT-based access control
-- **Real-time Updates**: Stock deduction and restoration
-
-**Current Status**: ✅ **Production Ready**
-- 63 passing tests covering unit, integration, API, service, Redux, and component tests
-- 100% backend API coverage
-- Complete frontend service layer
-- Full Redux state management
-- React component library with accessibility support
+| Layer | Technologies |
+|---|---|
+| **Frontend** | React 18, Vite 7, Tailwind CSS v4, Redux Toolkit, Framer Motion, Socket.io-client |
+| **Backend** | Node.js, Express.js, Mongoose (MongoDB), Socket.io, JWT, bcrypt, Multer |
+| **Testing** | Jest (unit + integration + component), Playwright (E2E) |
+| **Tooling** | ESLint, Nodemon, html2pdf.js, pdf-lib |
 
 ---
 
-## Team Handoff Guide
-- **Member 01 (Uni-Mart)**: ✅ **COMPLETED** - Check `backend/models/Inventory.js`, `backend/routes/unimart.js`, and `frontend/src/pages/modules/UniMart.jsx`. See [UniMart Documentation](#unimart-module) below.
-- **Member 02 (Campus Marketplace)**: Check `backend/models/Listing.js`, `backend/routes/marketplace.js`, and `frontend/src/pages/modules/Marketplace.jsx`.
-- **Member 03 (Project Synergy)**: Check `backend/models/Skill.js`, `backend/models/Bounty.js`, `backend/routes/synergy.js`, and `frontend/src/pages/modules/Synergy.jsx`.
-- **Member 04 (Soul-Sync)**: Check `backend/models/Match.js`, `backend/routes/soulsync.js`, and `frontend/src/pages/modules/SoulSync.jsx`.
+## Project Structure
+
+```
+SliitNex/
+├── backend/
+│   ├── controllers/          # Route handler logic
+│   ├── middleware/            # Auth (JWT protect), error handling
+│   ├── models/               # Mongoose schemas
+│   ├── routes/               # Express routers per module
+│   ├── services/             # Business logic services
+│   ├── scripts/              # Seed & index creation scripts
+│   ├── uploads/              # Multer file storage
+│   └── server.js             # Express + Socket.io bootstrap
+└── frontend/
+    ├── src/
+    │   ├── components/       # Shared & module-specific components
+    │   │   ├── soulsync/     # Soul Sync chat, profile, match components
+    │   │   └── unimart/      # UniMart item cards, receipt modals
+    │   ├── hooks/            # Custom React hooks (useSoulSync, useChatSocket, …)
+    │   ├── pages/
+    │   │   ├── modules/      # Module entry pages + UniMart sub-pages
+    │   │   └── soulsync/     # All Soul Sync page views
+    │   ├── redux/
+    │   │   └── slices/       # authSlice, soulSyncSlice, uniMartSlice, themeSlice
+    │   ├── services/         # API service layer (unimartService, …)
+    │   └── utils/            # pdfGenerator, crypto helpers
+    └── tests/                # Jest test suites
+```
 
 ---
 
-## UniMart Module
+## Getting Started
 
-### Overview
-UniMart is a complete campus marketplace solution with three core functionalities: inventory management (food & stationery), temporary booking system, and print-on-demand services.
+### Prerequisites
+- Node.js ≥ 18
+- MongoDB instance (local or Atlas)
 
-### Architecture
+### Backend
 
-#### **Backend Components**
-| Component | Location | Purpose |
-|-----------|----------|---------|
-| Inventory Model | `backend/models/Inventory.js` | Food and stationery items schema |
-| UniMartBooking Model | `backend/models/UniMartBooking.js` | Temporary booking records with TTL |
-| PrintRequest Model | `backend/models/PrintRequest.js` | Print job requests and tracking |
-| API Routes | `backend/routes/unimart.js` | 15+ endpoints for all operations |
-| Multer Storage | `backend/routes/unimart.js` | File upload handling for prints |
-
-#### **Frontend Components**
-| Component | Location | Purpose |
-|-----------|----------|---------|
-| UniMart Main | `frontend/src/pages/modules/UniMart.jsx` | Module entry point and navigation |
-| Food Page | `frontend/src/pages/modules/unimart/FoodPage.jsx` | Browse and book food items |
-| Stationery Page | `frontend/src/pages/modules/unimart/StationeryPage.jsx` | Browse and book stationery |
-| Print Page | `frontend/src/pages/modules/unimart/PrintPage.jsx` | Document printing interface |
-| Service Layer | `frontend/src/services/unimartService.js` | API communication |
-| Redux Slice | `frontend/src/redux/slices/uniMartSlice.js` | State management |
-| ItemCard | `frontend/src/components/unimart/ItemCard.jsx` | Item display component |
-| StockBadge | `frontend/src/components/unimart/StockBadge.jsx` | Stock status indicator |
-| CountdownTimer | `frontend/src/components/unimart/CountdownTimer.jsx` | Booking expiration timer |
-| ReceiptModal | `frontend/src/components/unimart/ReceiptModal.jsx` | Order confirmation |
-| UploadForm | `frontend/src/components/unimart/UploadForm.jsx` | File upload interface |
-
-### Current Functionality
-
-#### 1. **Inventory Management**
-Browse and manage campus marketplace items (food & stationery).
-
-**Food Items Endpoints:**
-```
-GET    /api/unimart/food              - Get all food items
-POST   /api/unimart/food              - Add new food item
-```
-
-**Stationery Endpoints:**
-```
-GET    /api/unimart/stationery        - Get all stationery items
-POST   /api/unimart/stationery        - Add new stationery item
-```
-
-**Generic Inventory:**
-```
-GET    /api/unimart/inventory         - Get all items
-POST   /api/unimart/inventory         - Add item (accepts category)
-```
-
-**Response Format:**
-```json
-{
-  "success": true,
-  "items": [
-    {
-      "_id": "ObjectId",
-      "name": "Biryani",
-      "description": "Chicken biryani",
-      "price": 250,
-      "stock": 10,
-      "category": "food",
-      "image": "url/to/image",
-      "createdAt": "2026-03-25T00:00:00Z"
-    }
-  ]
-}
-```
-
-#### 2. **Booking System**
-Reserve items with automatic expiration after 10 minutes.
-
-**Endpoints:**
-```
-POST   /api/unimart/book              - Create booking (Protected)
-GET    /api/unimart/bookings          - Get user's active bookings (Protected)
-DELETE /api/unimart/bookings/:id      - Cancel booking (Protected)
-```
-
-**Create Booking:**
 ```bash
-curl -X POST http://localhost:5000/api/unimart/book \
-  -H "Content-Type: application/json" \
-  -H "Authorization: Bearer YOUR_TOKEN" \
-  -d '{
-    "itemId": "item_id_here",
-    "quantity": 2,
-    "type": "food"
-  }'
+cd backend
+npm install
+cp .env.example .env          # Fill in MONGODB_URI, JWT_SECRET, PORT
+npm run seed                  # Optional: populate sample data
+npm start                     # Production
+# or
+npm run dev                   # Nodemon (dev)
 ```
 
-**Response:**
-```json
-{
-  "success": true,
-  "booking": {
-    "bookingId": "B1234567890ABC",
-    "itemName": "Biryani",
-    "quantity": 2,
-    "totalPrice": 500,
-    "expiresAt": "2026-03-25T00:10:00Z"
-  }
-}
-```
+### Frontend
 
-**Features:**
-- ✅ Auto stock deduction on booking
-- ✅ TTL-based auto-expiration (10 minutes)
-- ✅ Stock restoration on cancellation
-- ✅ Prevent overbooking
-- ✅ User-specific bookings
-- ✅ Concurrent booking support
-
-#### 3. **Print Service**
-Calculate print costs and submit print requests.
-
-**Endpoints:**
-```
-POST   /api/unimart/print/calculate   - Calculate print cost (Public)
-POST   /api/unimart/print/confirm     - Submit print request (Protected)
-GET    /api/unimart/print             - Get user's print requests (Protected)
-DELETE /api/unimart/print/:id         - Cancel pending print (Protected)
-```
-
-**Calculate Cost:**
 ```bash
-curl -X POST http://localhost:5000/api/unimart/print/calculate \
-  -H "Content-Type: application/json" \
-  -d '{
-    "pages": 10,
-    "type": "color",
-    "copies": 2
-  }'
+cd frontend
+npm install
+npm run dev                   # Starts Vite dev server on http://localhost:5173
 ```
 
-**Response:**
-```json
-{
-  "success": true,
-  "total": 400,
-  "breakdown": {
-    "pages": 10,
-    "copies": 2,
-    "pricePerPage": 20,
-    "type": "color"
-  }
-}
+### Environment Variables (`.env`)
+
+| Variable | Description |
+|---|---|
+| `MONGODB_URI` | MongoDB connection string |
+| `JWT_SECRET` | Secret key for signing JWT tokens |
+| `PORT` | Backend port (default `5000`) |
+
+---
+
+## Authentication
+
+All modules share a single JWT-based authentication layer.
+
+### Endpoints
+
+| Method | Endpoint | Description |
+|---|---|---|
+| `POST` | `/api/auth/register` | Register with SLIIT ID |
+| `POST` | `/api/auth/login` | Login and receive JWT |
+| `GET` | `/api/auth/profile` | Get current user profile |
+
+### SLIIT ID Format
+```
+IT followed by 8 digits — e.g. IT21012345
 ```
 
-**Pricing:**
-- B&W: Rs. 5 per page
-- Color: Rs. 20 per page
-
-**File Upload:**
-```bash
-curl -X POST http://localhost:5000/api/unimart/print/upload \
-  -H "Authorization: Bearer YOUR_TOKEN" \
-  -F "file=@document.pdf"
-```
-
-**Supported Formats:** PDF, DOC, DOCX
-
-### Testing
-
-**Run All Tests:**
-```bash
-npm test
-```
-
-**Run Specific Test Suite:**
-```bash
-npm test -- tests/unimart.spec.js
-```
-
-**Test Coverage:**
-- ✅ 12 Unit Tests (Models)
-- ✅ 29 API Tests (Endpoints)
-- ✅ 2 Integration Tests (Workflows)
-- ✅ 33 Edge Case Tests (Boundary conditions)
-- ✅ 30 Service Layer Tests
-- ✅ 43 Redux State Management Tests
-- ✅ 32 React Component Tests
-
-**Total: 181 Tests - All Passing** ✅
-
-### Database Models
-
-#### **Inventory Schema**
-```javascript
-{
-  name: String (required),
-  description: String,
-  price: Number (required),
-  stock: Number (required, default: 0),
-  category: String (enum: ['food', 'stationery']),
-  image: String,
-  lockedUntil: Date,         // Concurrency lock
-  lockedBy: ObjectId,        // User reference
-  createdAt: Date,
-  updatedAt: Date
-}
-```
-
-#### **UniMartBooking Schema**
-```javascript
-{
-  bookingId: String (unique, required),
-  userId: ObjectId (ref: 'User'),
-  itemId: ObjectId (ref: 'Inventory'),
-  quantity: Number (min: 1),
-  type: String (enum: ['food', 'stationery']),
-  totalPrice: Number,
-  expiresAt: Date (TTL index: auto-cleanup),
-  status: String (enum: ['active', 'expired', 'completed']),
-  createdAt: Date,
-  updatedAt: Date
-}
-```
-
-#### **PrintRequest Schema**
-```javascript
-{
-  printId: String (unique, required),
-  userId: ObjectId (ref: 'User'),
-  fileUrl: String,
-  fileName: String,
-  copies: Number (min: 1),
-  printType: String (enum: ['bw', 'color']),
-  pages: Number (min: 1),
-  total: Number,
-  status: String (enum: ['pending', 'ready', 'completed']),
-  createdAt: Date,
-  updatedAt: Date
-}
-```
-
-### Frontend State Management
-
-**Redux Slice: `uniMartSlice`**
-
-**State Structure:**
-```javascript
-{
-  foodItems: [],
-  stationeryItems: [],
-  bookings: [],
-  printRequests: [],
-  loading: false,
-  error: null,
-  selectedCategory: 'food'
-}
-```
-
-**Available Actions:**
-```javascript
-// Items
-setFoodItems(items)
-setStationeryItems(items)
-setSelectedCategory(category)
-
-// Bookings
-setBookings(bookings)
-addBooking(booking)
-removeBooking(bookingId)
-updateBookingTimer(updates)
-
-// Print Requests
-setPrintRequests(requests)
-addPrintRequest(request)
-
-// UI State
-setLoading(boolean)
-setError(message)
-```
-
-### API Response Patterns
-
-**Success Response:**
-```json
-{
-  "success": true,
-  "message": "Operation successful",
-  "data": { ... }
-}
-```
-
-**Error Response:**
-```json
-{
-  "success": false,
-  "message": "Error description"
-}
-```
-
-**Status Codes:**
-- `200` - OK
-- `201` - Created
-- `400` - Bad Request (validation error)
-- `401` - Unauthorized (missing/invalid token)
-- `404` - Not Found
-- `500` - Server Error
-
-### Authentication
-
-All protected endpoints require:
-```
+### Token Usage
+```http
 Authorization: Bearer <JWT_TOKEN>
 ```
 
-**Token obtained from:**
-```bash
-POST /api/auth/login
-Content-Type: application/json
+---
 
-{
-  "sliitId": "SLIIT/202X/XXX",
-  "password": "password"
-}
-```
-
-### File Uploads
-
-Print file uploads are stored in:
-```
-backend/uploads/
-```
-
-Uploaded files are served at:
-```
-/uploads/<filename>
-```
-
-### Example Workflows
-
-#### Workflow 1: Book Food Item
-```bash
-# 1. Get food items
-GET /api/unimart/food
-
-# 2. Create booking
-POST /api/unimart/book
-{
-  "itemId": "item_id",
-  "quantity": 2,
-  "type": "food"
-}
-
-# 3. Get active bookings
-GET /api/unimart/bookings
-
-# 4. Cancel if needed
-DELETE /api/unimart/bookings/booking_id
-```
-
-#### Workflow 2: Print Document
-```bash
-# 1. Upload document
-POST /api/unimart/print/upload
-(multipart form-data)
-
-# 2. Calculate cost
-POST /api/unimart/print/calculate
-{
-  "pages": 10,
-  "type": "color",
-  "copies": 2
-}
-
-# 3. Submit print request
-POST /api/unimart/print/confirm
-{
-  "fileUrl": "/uploads/file.pdf",
-  "copies": 2,
-  "type": "color",
-  "pages": 10,
-  "fileName": "document.pdf",
-  "total": 400
-}
-
-# 4. View print jobs
-GET /api/unimart/print
-```
-
-### Known Limitations & Future Improvements
-
-**Current Limitations:**
-- Negative quantity validation not implemented
-- No payment gateway integration
-- Print request status updates manual
-- No email notifications
-
-**Planned Features:**
-- Payment processing (Stripe/PayPal)
-- SMS notifications
-- Print status webhooks
-- Inventory analytics
-- Advanced stock forecasting
-
-### Documentation Files
-
-- `UNIMART_TESTING_GUIDE.md` - Comprehensive testing documentation
-- `UNIMART_TESTING_COMPLETION.md` - Implementation completion report
-- `UNIMART_IMPLEMENTATION.md` - Development details
-- `UNIMART_API_DOCUMENTATION.md` - API reference
+## Modules
 
 ---
 
-## API Documentation
-Located in `backend/routes/`. Base URL is `http://localhost:5000/api`.
+### 💜 Soul Sync
 
-### Authentication Endpoints
-- `POST /api/auth/register` - payload: `{ sliitId, name, email, password, interests }`
-- `POST /api/auth/login` - payload: `{ sliitId, password }`
-- `GET /api/auth/profile` - requires Auth Header Bearer Token.
+> *Curated connections for the SLIIT ecosystem.*
 
-### UniMart Endpoints
-See **UniMart Module** section above for complete API documentation.
+Soul Sync is a privacy-first social matching module. Students can discover peers by compatibility, send connection requests, chat in real-time, and manage their identity through an optional incognito mode.
 
-### Other Modules
-See respective route files for module-specific endpoints:
-- Campus Marketplace: `backend/routes/marketplace.js`
-- Project Synergy: `backend/routes/synergy.js`
-- Soul-Sync: `backend/routes/soulsync.js`
+#### Features
+- **Intelligent matchmaking** — scored by shared interests, hobbies, relationship goals, and year/semester alignment
+- **Swipe discovery feed** — drag-to-swipe card deck with like / pass / bookmark actions
+- **Real-time chat** — Socket.io powered messaging with emoji reactions, voice notes, and media uploads
+- **Incognito mode** — students can browse and match anonymously with a custom alias and avatar
+- **Trust Score** — reputation metric updated on community interactions
+- **Profile gallery** — support for multiple profile photos with a crossfade viewer
+- **Animated UI** — Framer Motion throughout: staggered feeds, spring-animated buttons, animated trust bar and photo transitions
+
+#### Key Pages
+
+| Route | Page |
+|---|---|
+| `/soulsync` | Hub — module landing with feature cards |
+| `/soulsync/discover` | Swipe feed — find matches |
+| `/soulsync/connections` | Mutual connections, pending requests, bookmarks |
+| `/soulsync/chat` | Real-time messaging with conversation sidebar |
+| `/soulsync/profile` | Own profile edit |
+| `/soulsync/profile/view/:id` | View another student's profile |
+
+#### API Endpoints
+
+**Profile**
+| Method | Endpoint | Auth | Description |
+|---|---|---|---|
+| `GET` | `/api/soulsync/profile/me` | ✅ | Get own profile |
+| `GET` | `/api/soulsync/profile/:id` | ✅ | View another user's profile |
+| `PATCH` | `/api/soulsync/profile` | ✅ | Update profile (supports photo upload) |
+| `PATCH` | `/api/soulsync/incognito` | ✅ | Toggle incognito mode |
+
+**Discovery & Matching**
+| Method | Endpoint | Auth | Description |
+|---|---|---|---|
+| `GET` | `/api/soulsync/matches` | ✅ | Get scored & ranked suggested matches |
+| `POST` | `/api/soulsync/swipe` | ✅ | Like / pass / superlike a profile |
+| `POST` | `/api/soulsync/connect` | ✅ | Send connection request |
+| `POST` | `/api/soulsync/save` | ✅ | Bookmark a profile |
+| `GET` | `/api/soulsync/connections` | ✅ | Get accepted, pending, and saved lists |
+| `GET` | `/api/soulsync/connection-status/:id` | ✅ | Check connection state with a user |
+
+**Chat**
+| Method | Endpoint | Auth | Description |
+|---|---|---|---|
+| `GET` | `/api/soulsync/conversations` | ✅ | All conversations |
+| `GET` | `/api/soulsync/conversations/with/:userId` | ✅ | Find conversation by participant |
+| `GET` | `/api/soulsync/conversations/:id` | ✅ | Conversation detail + messages |
+| `POST` | `/api/soulsync/conversations/message` | ✅ | Send first message (creates conversation) |
+| `POST` | `/api/soulsync/conversations/:id/message` | ✅ | Send message in existing conversation |
+| `POST` | `/api/soulsync/messages/:id/reactions` | ✅ | Add emoji reaction |
+| `DELETE` | `/api/soulsync/messages/:id/reactions/:emoji` | ✅ | Remove reaction |
+| `POST` | `/api/soulsync/upload/media` | ✅ | Upload chat media (up to 4 files) |
+
+---
+
+### 🛒 Uni-Mart
+
+> *Campus commerce — food, stationery, and print, all in one place.*
+
+Uni-Mart is the campus e-commerce module. Students can browse food and stationery inventory, place 10-minute temporary bookings, and submit document print requests.
+
+#### Features
+- **Food & Stationery inventory** with stock management and image support
+- **10-minute temporary booking** with automatic TTL expiration and stock restoration
+- **Print service** — B&W (Rs. 5/page) and Colour (Rs. 20/page) with PDF upload
+- **PDF receipts** — downloadable order confirmations
+- **181 tests** — unit, API, integration, Redux, and component coverage
+
+#### Key Pages
+
+| Route | Page |
+|---|---|
+| `/unimart` | Hub — module navigation |
+| `/unimart/food` | Browse and book food items |
+| `/unimart/stationery` | Browse and book stationery |
+| `/unimart/print` | Submit a print job |
+
+#### API Endpoints
+
+**Inventory**
+| Method | Endpoint | Auth | Description |
+|---|---|---|---|
+| `GET` | `/api/unimart/food` | — | List all food items |
+| `POST` | `/api/unimart/food` | — | Add a food item |
+| `GET` | `/api/unimart/stationery` | — | List all stationery items |
+| `POST` | `/api/unimart/stationery` | — | Add a stationery item |
+
+**Bookings**
+| Method | Endpoint | Auth | Description |
+|---|---|---|---|
+| `POST` | `/api/unimart/book` | ✅ | Reserve an item (10-min hold) |
+| `GET` | `/api/unimart/bookings` | ✅ | Get active user bookings |
+| `DELETE` | `/api/unimart/bookings/:id` | ✅ | Cancel a booking |
+
+**Print**
+| Method | Endpoint | Auth | Description |
+|---|---|---|---|
+| `POST` | `/api/unimart/print/calculate` | — | Get price estimate |
+| `POST` | `/api/unimart/print/upload` | ✅ | Upload document file |
+| `POST` | `/api/unimart/print/confirm` | ✅ | Submit print request |
+| `GET` | `/api/unimart/print` | ✅ | Get user's print history |
+| `DELETE` | `/api/unimart/print/:id` | ✅ | Cancel pending print |
+
+#### Pricing
+| Type | Rate |
+|---|---|
+| Black & White | Rs. 5 / page |
+| Colour | Rs. 20 / page |
+
+#### Running Tests
+```bash
+# From project root
+npm test
+
+# Specific suite
+npm test -- tests/unimart.spec.js
+npm test -- tests/uniMartSlice.spec.js
+npm test -- tests/unimartComponents.spec.js
+npm test -- tests/unimartService.spec.js
+```
+
+---
+
+### 🤝 Project Synergy
+
+> *Skill-based collaboration for student project teams.*
+
+Project Synergy lets students browse active projects, post bounties, and find collaborators with matching skill sets. It acts as an internal talent marketplace and project board.
+
+#### Features
+- Skill-based profile matching
+- Bounty posting and application system
+- Project collaboration browsing
+- Student reputation and contribution tracking
+
+#### Key Pages
+
+| Route | Page |
+|---|---|
+| `/synergy` | Module landing and project feed |
+
+#### Backend Files
+- `backend/models/Skill.js` — skill schema
+- `backend/models/Bounty.js` — bounty / project listing schema
+- `backend/routes/synergy.js` — module routes
+- `frontend/src/pages/modules/Synergy.jsx` — module entry
+
+---
+
+### 🏪 Campus Marketplace
+
+> *Buy, sell, and trade within the student community.*
+
+Campus Marketplace enables peer-to-peer listings for textbooks, electronics, accessories, and other student goods.
+
+#### Features
+- Create, browse, and manage item listings
+- Category-based filtering
+- In-app inquiry and offer system
+- Seller reputation and listing history
+
+#### Key Pages
+
+| Route | Page |
+|---|---|
+| `/marketplace` | Browse all listings |
+
+#### Backend Files
+- `backend/models/Listing.js` — listing schema
+- `backend/routes/marketplace.js` — module routes
+- `frontend/src/pages/modules/Marketplace.jsx` — module entry
+
+---
+
+## Shared Infrastructure
+
+### Real-Time (Socket.io)
+
+Soul Sync chat uses a Socket.io room-per-conversation model:
+
+| Event | Direction | Description |
+|---|---|---|
+| `join_room` | Client → Server | Join a conversation room |
+| `receive_message` | Server → Client | New message broadcast |
+| `message_reaction` | Server → Client | Reaction added/removed |
+| `new_conversation_refresh` | Server → Client | Trigger sidebar refresh |
+
+### Notification System
+
+`backend/routes/notifications.js` + `frontend/src/components/NotificationHub.jsx`
+
+- In-app notifications with read/unread state
+- Real-time delivery via Socket.io
+
+### Theme Engine
+
+`frontend/src/redux/slices/themeSlice.js` + `frontend/src/components/ThemeProvider.jsx`
+
+Each module exposes its own CSS theme class (`.theme-soulsync`, etc.) applied at the page root for scoped, module-specific design tokens.
+
+---
+
+## API Reference Summary
+
+Base URL: `http://localhost:5000/api`
+
+| Prefix | Module |
+|---|---|
+| `/api/auth` | Shared authentication |
+| `/api/soulsync` | Soul Sync |
+| `/api/unimart` | Uni-Mart |
+| `/api/marketplace` | Campus Marketplace |
+| `/api/synergy` | Project Synergy |
+| `/api/notifications` | Notification hub |
+
+---
+
+## Team
+
+| Member | Module | Status |
+|---|---|---|
+| Member 01 | 🛒 Uni-Mart | ✅ Complete |
+| Member 02 | 🏪 Campus Marketplace | 🔧 In Progress |
+| Member 03 | 🤝 Project Synergy | 🔧 In Progress |
+| Member 04 | 💜 Soul Sync | ✅ Complete |
+
+---
+
+## License
+
+[MIT](LICENSE) — built with ❤️ for the SLIIT community.

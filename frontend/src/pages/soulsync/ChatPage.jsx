@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { useParams, useNavigate, Link, useLocation } from 'react-router-dom';
+import { motion, AnimatePresence } from 'framer-motion';
 import { useSoulSync } from '../../hooks/useSoulSync';
 import { useChatSocket } from '../../hooks/useChatSocket';
 import ConversationList from '../../components/soulsync/ConversationList';
@@ -15,7 +16,6 @@ const ChatPage = () => {
     const queryParams = new URLSearchParams(location.search);
     const targetUserId = queryParams.get('userId');
 
-    // Default suggested profiles for empty state
     const [suggestedProfiles, setSuggestedProfiles] = useState([]);
     const [resolving, setResolving] = useState(false);
 
@@ -28,12 +28,10 @@ const ChatPage = () => {
         }
     }, [apiCall]);
 
-    // Called by socket hook when a new_conversation_refresh event fires
     const handleNewConversation = useCallback(() => {
         fetchConversations();
     }, [fetchConversations]);
 
-    // Attach the socket at the page level so sidebar always reflects live updates
     useChatSocket(conversationId, { onNewConversation: handleNewConversation });
 
     async function fetchSuggestedProfiles() {
@@ -57,14 +55,11 @@ const ChatPage = () => {
 
     useEffect(() => {
         if (!targetUserId || resolving) return;
-
-        // Before showing the draft chat, check if a convo already exists → redirect to it
         const resolveExistingConversation = async () => {
             setResolving(true);
             try {
                 const data = await apiCall(`/conversations/with/${targetUserId}`);
                 if (data.conversationId) {
-                    // Existing conversation found – navigate straight there
                     navigate(`/soulsync/chat/${data.conversationId}`, { replace: true });
                 }
             } catch (err) {
@@ -73,73 +68,112 @@ const ChatPage = () => {
                 setResolving(false);
             }
         };
-
         resolveExistingConversation();
         // eslint-disable-next-line
     }, [targetUserId]);
 
     useEffect(() => {
-        if (conversations.length === 0) {
-            fetchSuggestedProfiles();
-        }
+        if (conversations.length === 0) fetchSuggestedProfiles();
         // eslint-disable-next-line
     }, [conversations.length]);
 
-    const handleSelectConversation = (id) => {
-        navigate(`/soulsync/chat/${id}`);
-    };
+    const handleSelectConversation  = (id) => navigate(`/soulsync/chat/${id}`);
+    const handleStartChatFromSuggestion = (profileId) => navigate(`/soulsync/chat?userId=${profileId}`);
+    const handleConversationCreated = useCallback(() => fetchConversations(), [fetchConversations]);
 
-    const handleStartChatFromSuggestion = (profileId) => {
-        navigate(`/soulsync/chat?userId=${profileId}`);
-    };
-
-    // Called by ChatWindow when a new conversation was created (first message sent)
-    const handleConversationCreated = useCallback(() => {
-        fetchConversations();
-    }, [fetchConversations]);
+    const showSidebar = !(conversationId || targetUserId);
+    const showWindow  = !!(conversationId  || targetUserId);
 
     return (
         <div className="theme-soulsync bg-background text-text font-sans h-[calc(100vh-64px)] p-4 sm:p-8 md:p-12 mb-0 pb-8 flex flex-col">
-            <div className="max-w-6xl mx-auto w-full flex-1 flex flex-col animate-fade-in mt-2 h-full">
-                <div className="flex justify-between items-center mb-6 pb-4 border-b border-divider shrink-0">
-                    <Link to="/soulsync" className="text-sm font-bold tracking-widest uppercase opacity-60 hover:opacity-100 hover:text-primary transition-all duration-300">
+            <div className="max-w-6xl mx-auto w-full flex-1 flex flex-col mt-2 h-full overflow-hidden">
+
+                {/* Header */}
+                <motion.div
+                    initial={{ opacity: 0, y: -14 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.45, ease: 'easeOut' }}
+                    className="flex justify-between items-center mb-6 pb-4 border-b border-divider shrink-0"
+                >
+                    <Link
+                        to="/soulsync"
+                        className="text-sm font-bold tracking-widest uppercase opacity-60 hover:opacity-100 hover:text-primary transition-all duration-300"
+                    >
                         &larr; Back to Hub
                     </Link>
-                </div>
+                </motion.div>
 
-                <div className="flex-1 overflow-hidden border border-divider rounded-[24px] bg-surface shadow-soft flex">
-                    {/* Conversations Sidebar */}
-                    <div className={`${(conversationId || targetUserId) ? 'hidden md:flex' : 'flex'} w-full md:w-1/3 border-r border-divider flex-col bg-soft-surface`}>
-                        <div className="p-8 border-b border-divider shrink-0">
-                            <span className="text-xs font-bold uppercase tracking-widest text-text-muted mb-2 block">Messaging</span>
-                            <h2 className="font-serif text-3xl text-primary">Active Chats.</h2>
-                        </div>
-                        <div className="flex-1 overflow-y-auto">
-                            <ConversationList
-                                conversations={conversations}
-                                activeConversationId={conversationId}
-                                onSelectConversation={handleSelectConversation}
-                                suggestedProfiles={suggestedProfiles}
-                                onStartChatFromSuggestion={handleStartChatFromSuggestion}
-                            />
-                        </div>
-                    </div>
-
-                    {/* Chat Window Area */}
-                    <div className={`${(!conversationId && !targetUserId) ? 'hidden md:flex' : 'flex'} flex-1 flex-col bg-surface`}>
-                        {resolving ? (
-                            <div className="flex-1 flex items-center justify-center font-serif text-xl italic text-text-muted">
-                                Opening chat...
+                {/* Main panel */}
+                <motion.div
+                    initial={{ opacity: 0, y: 20 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.5, delay: 0.1, ease: 'easeOut' }}
+                    className="flex-1 overflow-hidden border border-divider rounded-[24px] bg-surface shadow-soft flex"
+                >
+                    {/* Sidebar */}
+                    <AnimatePresence initial={false}>
+                        <motion.div
+                            key="sidebar"
+                            initial={{ opacity: 0, x: -24 }}
+                            animate={{ opacity: 1, x: 0 }}
+                            transition={{ duration: 0.4, ease: 'easeOut' }}
+                            className={`${showWindow ? 'hidden md:flex' : 'flex'} w-full md:w-1/3 border-r border-divider flex-col bg-soft-surface`}
+                        >
+                            <motion.div
+                                initial={{ opacity: 0 }}
+                                animate={{ opacity: 1 }}
+                                transition={{ delay: 0.25 }}
+                                className="p-8 border-b border-divider shrink-0"
+                            >
+                                <span className="text-xs font-bold uppercase tracking-widest text-text-muted mb-2 block">
+                                    Messaging
+                                </span>
+                                <h2 className="font-serif text-3xl text-primary">Active Chats.</h2>
+                            </motion.div>
+                            <div className="flex-1 overflow-y-auto">
+                                <ConversationList
+                                    conversations={conversations}
+                                    activeConversationId={conversationId}
+                                    onSelectConversation={handleSelectConversation}
+                                    suggestedProfiles={suggestedProfiles}
+                                    onStartChatFromSuggestion={handleStartChatFromSuggestion}
+                                />
                             </div>
-                        ) : (
-                            <ChatWindow
-                                conversationId={conversationId}
-                                targetUserId={targetUserId}
-                                onConversationCreated={handleConversationCreated}
-                            />
-                        )}
-                    </div>
-                </div>
+                        </motion.div>
+                    </AnimatePresence>
+
+                    {/* Chat Window */}
+                    <AnimatePresence mode="wait">
+                        <div className={`${!showWindow ? 'hidden md:flex' : 'flex'} flex-1 flex-col bg-surface`}>
+                            {resolving ? (
+                                <motion.div
+                                    key="resolving"
+                                    initial={{ opacity: 0 }}
+                                    animate={{ opacity: [0.4, 1, 0.4] }}
+                                    transition={{ duration: 1.6, repeat: Infinity }}
+                                    className="flex-1 flex items-center justify-center font-serif text-xl italic text-text-muted"
+                                >
+                                    Opening chat...
+                                </motion.div>
+                            ) : (
+                                <motion.div
+                                    key={conversationId || targetUserId || 'empty'}
+                                    initial={{ opacity: 0, x: 20 }}
+                                    animate={{ opacity: 1, x: 0 }}
+                                    exit={{ opacity: 0, x: -10 }}
+                                    transition={{ duration: 0.35, ease: 'easeOut' }}
+                                    className="flex-1 flex flex-col overflow-hidden"
+                                >
+                                    <ChatWindow
+                                        conversationId={conversationId}
+                                        targetUserId={targetUserId}
+                                        onConversationCreated={handleConversationCreated}
+                                    />
+                                </motion.div>
+                            )}
+                        </div>
+                    </AnimatePresence>
+                </motion.div>
             </div>
         </div>
     );
