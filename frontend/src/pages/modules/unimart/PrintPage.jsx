@@ -5,6 +5,7 @@ import { motion } from 'framer-motion';
 import UploadForm from '../../../components/unimart/UploadForm';
 import { setPrintRequests, addPrintRequest, setError, setLoading } from '../../../redux/slices/uniMartSlice';
 import { useUnimartAPI } from '../../../services/unimartService';
+import { generatePrintPDF } from '../../../utils/pdfGenerator';
 
 const PrintPage = () => {
     const dispatch = useDispatch();
@@ -14,7 +15,8 @@ const PrintPage = () => {
     const [uploadedFile, setUploadedFile] = useState(null);
     const [copies, setCopies] = useState(1);
     const [printType, setPrintType] = useState('bw');
-    const [pages, setPages] = useState(1);
+    const [pageStart, setPageStart] = useState(1);
+    const [pageEnd, setPageEnd] = useState(1);
     const [totalCost, setTotalCost] = useState(0);
     const [showConfirm, setShowConfirm] = useState(false);
     const [uploadLoading, setUploadLoading] = useState(false);
@@ -37,9 +39,10 @@ const PrintPage = () => {
     // Calculate cost when parameters change
     useEffect(() => {
         const calculateCost = async () => {
-            if (pages && copies) {
+            const numPages = Math.max(1, pageEnd - pageStart + 1);
+            if (numPages && copies) {
                 try {
-                    const response = await api.calculatePrintCost(pages, printType, copies);
+                    const response = await api.calculatePrintCost(numPages, printType, copies);
                     setTotalCost(response.total);
                 } catch (err) {
                     console.error('Cost calculation error:', err);
@@ -48,7 +51,7 @@ const PrintPage = () => {
         };
 
         calculateCost();
-    }, [pages, printType, copies, api]);
+    }, [pageStart, pageEnd, printType, copies, api]);
 
     const handleFileUpload = async (file) => {
         try {
@@ -68,13 +71,21 @@ const PrintPage = () => {
             return;
         }
 
+        if (pageEnd < pageStart) {
+            dispatch(setError('End page must be greater than or equal to start page'));
+            return;
+        }
+
         try {
             setPrintLoading(true);
+            const numPages = pageEnd - pageStart + 1;
+            const pageRange = `${pageStart}-${pageEnd}`;
+            
             const response = await api.confirmPrintRequest(
                 uploadedFile.fileUrl,
                 copies,
                 printType,
-                pages,
+                pageRange,
                 uploadedFile.fileName,
                 totalCost
             );
@@ -84,7 +95,8 @@ const PrintPage = () => {
             setUploadedFile(null);
             setCopies(1);
             setPrintType('bw');
-            setPages(1);
+            setPageStart(1);
+            setPageEnd(1);
             setTotalCost(0);
         } catch (err) {
             dispatch(setError(err.message));
@@ -143,16 +155,28 @@ const PrintPage = () => {
                         <h2 className="text-2xl font-bold text-text mb-6">Step 2: Configure Print</h2>
 
                         <div className="space-y-6">
-                            {/* Pages */}
-                            <div>
-                                <label className="block text-text font-bold mb-2">Number of Pages</label>
-                                <input
-                                    type="number"
-                                    min="1"
-                                    value={pages}
-                                    onChange={(e) => setPages(Math.max(1, parseInt(e.target.value) || 1))}
-                                    className="w-full bg-surface border border-border rounded px-4 py-3 text-text"
-                                />
+                            {/* Page Range */}
+                            <div className="grid grid-cols-2 gap-4">
+                                <div>
+                                    <label className="block text-text font-bold mb-2">Start Page</label>
+                                    <input
+                                        type="number"
+                                        min="1"
+                                        value={pageStart}
+                                        onChange={(e) => setPageStart(Math.max(1, parseInt(e.target.value) || 1))}
+                                        className="w-full bg-surface border border-border rounded px-4 py-3 text-text"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-text font-bold mb-2">End Page</label>
+                                    <input
+                                        type="number"
+                                        min="1"
+                                        value={pageEnd}
+                                        onChange={(e) => setPageEnd(Math.max(pageStart, parseInt(e.target.value) || 1))}
+                                        className="w-full bg-surface border border-border rounded px-4 py-3 text-text"
+                                    />
+                                </div>
                             </div>
 
                             {/* Print Type */}
@@ -213,8 +237,8 @@ const PrintPage = () => {
                                 <h3 className="font-bold text-text mb-4">Cost Breakdown</h3>
                                 <div className="space-y-2 text-sm mb-4">
                                     <div className="flex justify-between text-text-secondary">
-                                        <span>Pages: {pages}</span>
-                                        <span>Rs. {pages * (printType === 'bw' ? 2 : 5)} × 1 copy</span>
+                                        <span>Pages: {pageStart}-{pageEnd} ({Math.max(1, pageEnd - pageStart + 1)} pages)</span>
+                                        <span>Rs. {(Math.max(1, pageEnd - pageStart + 1)) * (printType === 'bw' ? 5 : 20)} × 1 copy</span>
                                     </div>
                                     <div className="flex justify-between text-text-secondary">
                                         <span>Copies: {copies}</span>
@@ -270,20 +294,26 @@ const PrintPage = () => {
                                             {request.status === 'pending' ? '⏳ Pending' : request.status === 'ready' ? '✓ Ready' : '✓ Completed'}
                                         </span>
                                     </div>
-                                    <div className="grid grid-cols-2 gap-4 text-sm">
+                                    <div className="grid grid-cols-2 gap-4 text-sm mb-4">
                                         <div>
-                                            <p className="text-text-secondary">Pages × Copies</p>
-                                            <p className="font-bold text-text">{request.pages} × {request.copies}</p>
+                                            <p className="text-text-secondary">Pages</p>
+                                            <p className="font-bold text-text">{request.pages}</p>
                                         </div>
                                         <div>
-                                            <p className="text-text-secondary">Type</p>
-                                            <p className="font-bold text-text">{request.printType === 'bw' ? 'B&W' : 'Color'}</p>
+                                            <p className="text-text-secondary">Copies × Type</p>
+                                            <p className="font-bold text-text">{request.copies} × {request.printType === 'bw' ? 'B&W' : 'Color'}</p>
                                         </div>
                                     </div>
-                                    <div className="mt-4 pt-4 border-t border-border flex justify-between items-center">
+                                    <div className="pt-4 border-t border-border flex justify-between items-center mb-4">
                                         <p className="text-text-secondary">Total</p>
                                         <p className="text-xl font-black text-primary">Rs. {request.total}</p>
                                     </div>
+                                    <button
+                                        onClick={() => generatePrintPDF(request)}
+                                        className="w-full py-2 px-3 border border-primary text-primary rounded font-semibold text-sm hover:bg-primary/10 transition"
+                                    >
+                                        📥 Download Receipt PDF
+                                    </button>
                                 </motion.div>
                             ))}
                         </motion.div>

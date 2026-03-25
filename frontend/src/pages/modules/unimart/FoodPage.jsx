@@ -6,6 +6,7 @@ import ItemCard from '../../../components/unimart/ItemCard';
 import ReceiptModal from '../../../components/unimart/ReceiptModal';
 import { setFoodItems, setBookings, addBooking, removeBooking, setError, setLoading } from '../../../redux/slices/uniMartSlice';
 import { useUnimartAPI } from '../../../services/unimartService';
+import { generateBookingPDF } from '../../../utils/pdfGenerator';
 
 const FoodPage = () => {
     const dispatch = useDispatch();
@@ -151,19 +152,37 @@ const FoodPage = () => {
                                     key={booking.bookingId}
                                     initial={{ opacity: 0, y: 10 }}
                                     animate={{ opacity: 1, y: 0 }}
-                                    className="border border-border bg-soft-surface rounded-lg p-4 cursor-pointer hover:shadow-soft transition"
-                                    onClick={() => setSelectedBooking(booking)}
+                                    className="border border-border bg-soft-surface rounded-lg p-4 hover:shadow-soft transition"
                                 >
-                                    <div className="flex justify-between items-start mb-3">
-                                        <div>
-                                            <p className="text-text-secondary text-xs">ID: {booking.bookingId}</p>
-                                            <h3 className="font-bold text-text">{booking.itemName}</h3>
+                                    <div 
+                                        className="cursor-pointer mb-3"
+                                        onClick={() => setSelectedBooking(booking)}
+                                    >
+                                        <div className="flex justify-between items-start mb-3">
+                                            <div>
+                                                <p className="text-text-secondary text-xs">ID: {booking.bookingId}</p>
+                                                <h3 className="font-bold text-text">{booking.itemName}</h3>
+                                            </div>
+                                            <span className="text-primary font-bold">Rs. {booking.totalPrice}</span>
                                         </div>
-                                        <span className="text-primary font-bold">Rs. {booking.totalPrice}</span>
+                                        <p className="text-text-secondary text-sm mb-2">Qty: {booking.quantity}</p>
+                                        <div className="text-sm font-bold text-gold">
+                                            ⏱️ {Math.ceil((new Date(booking.expiresAt) - new Date()) / 1000 / 60)} mins left
+                                        </div>
                                     </div>
-                                    <p className="text-text-secondary text-sm mb-2">Qty: {booking.quantity}</p>
-                                    <div className="text-sm font-bold text-gold">
-                                        ⏱️ {Math.ceil((new Date(booking.expiresAt) - new Date()) / 1000 / 60)} mins left
+                                    <div className="flex gap-2 pt-3 border-t border-border">
+                                        <button
+                                            onClick={() => setSelectedBooking(booking)}
+                                            className="flex-1 py-2 px-3 bg-primary text-background rounded font-semibold text-sm hover:opacity-90 transition"
+                                        >
+                                            View Details
+                                        </button>
+                                        <button
+                                            onClick={() => generateBookingPDF(booking, 'food')}
+                                            className="flex-1 py-2 px-3 border border-primary text-primary rounded font-semibold text-sm hover:bg-primary/10 transition"
+                                        >
+                                            📥 Download PDF
+                                        </button>
                                     </div>
                                 </motion.div>
                             ))}

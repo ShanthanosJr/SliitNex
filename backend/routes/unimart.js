@@ -343,8 +343,8 @@ router.post('/print/calculate', async (req, res) => {
         }
 
         // Pricing logic
-        const pricePerPageBW = 2; // Rs. per page (B&W)
-        const pricePerPageColor = 5; // Rs. per page (Color)
+        const pricePerPageBW = 5; // Rs. per page (B&W)
+        const pricePerPageColor = 20; // Rs. per page (Color)
 
         const pricePerPage = type === 'color' ? pricePerPageColor : pricePerPageBW;
         const totalCost = pages * copies * pricePerPage;
