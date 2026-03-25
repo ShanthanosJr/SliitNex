@@ -23,7 +23,7 @@ const ProtectedRoute = ({ children }) => {
 
 function App() {
   const location = useLocation();
-  const isFullWidthTheme = location.pathname.startsWith('/soulsync') || location.pathname === '/' || location.pathname === '/login';
+  const isFullWidthTheme = location.pathname.startsWith('/soulsync') || location.pathname.startsWith('/unimart') || location.pathname === '/' || location.pathname === '/login';
 
   return (
     <ThemeProvider>
@@ -32,7 +32,7 @@ function App() {
         <Routes>
           <Route path="/login" element={<LoginRegister />} />
           <Route path="/" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
-          <Route path="/unimart" element={<ProtectedRoute><UniMart /></ProtectedRoute>} />
+          <Route path="/unimart/*" element={<ProtectedRoute><UniMart /></ProtectedRoute>} />
           <Route path="/marketplace" element={<ProtectedRoute><Marketplace /></ProtectedRoute>} />
           <Route path="/synergy" element={<ProtectedRoute><Synergy /></ProtectedRoute>} />
 
