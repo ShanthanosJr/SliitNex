@@ -91,7 +91,7 @@ const ItemCard = ({ item, onBook, loading = false }) => {
 
                     {/* Price */}
                     <div className="mb-4">
-                        <p className="text-primary font-black text-xl">₹{item.price}</p>
+                        <p className="text-primary font-black text-xl">Rs. {item.price}</p>
                     </div>
 
                     {/* Book Button */}
@@ -146,7 +146,7 @@ const ItemCard = ({ item, onBook, loading = false }) => {
                         {/* Total Price */}
                         <div className="mb-6 p-4 bg-soft-surface rounded border border-border">
                             <p className="text-text-secondary mb-1">Total Price</p>
-                            <p className="text-2xl font-black text-primary">₹{item.price * quantity}</p>
+                            <p className="text-2xl font-black text-primary">Rs. {item.price * quantity}</p>
                         </div>
 
                         {/* Actions */}

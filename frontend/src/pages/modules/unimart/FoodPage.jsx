@@ -159,7 +159,7 @@ const FoodPage = () => {
                                             <p className="text-text-secondary text-xs">ID: {booking.bookingId}</p>
                                             <h3 className="font-bold text-text">{booking.itemName}</h3>
                                         </div>
-                                        <span className="text-primary font-bold">₹{booking.totalPrice}</span>
+                                        <span className="text-primary font-bold">Rs. {booking.totalPrice}</span>
                                     </div>
                                     <p className="text-text-secondary text-sm mb-2">Qty: {booking.quantity}</p>
                                     <div className="text-sm font-bold text-gold">

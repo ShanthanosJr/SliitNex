@@ -22,7 +22,8 @@ const seedUnimartData = async () => {
             { name: 'Coffee', description: 'Hot brewed coffee', price: 80, stock: 40, category: 'food' },
             { name: 'Iced Tea', description: 'Cold refreshing tea', price: 70, stock: 35, category: 'food' },
             { name: 'Lamprais', description: 'Rice and meat wrapped in banana leaf', price: 200, stock: 12, category: 'food' },
-            { name: 'Wadai', description: 'Fried lentil snack', price: 60, stock: 30, category: 'food' }
+            { name: 'Wadai', description: 'Fried lentil snack', price: 60, stock: 30, category: 'food' },
+            { name: 'Image Test', description: 'Test image item', price: 60, stock: 30, category: 'food', image: 'https://images.pexels.com/photos/1633578/pexels-photo-1633578.jpeg?cs=srgb&dl=beef-bread-buns-1633578.jpg&fm=jpg' }
         ];
 
         // Seed stationery items

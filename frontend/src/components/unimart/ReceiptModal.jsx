@@ -35,7 +35,7 @@ const ReceiptModal = ({ booking, onClose, onCancel, loading = false }) => {
                     <div className="border-t border-border pt-4">
                         <div className="flex justify-between items-center">
                             <span className="text-text font-bold">Total</span>
-                            <span className="text-2xl font-black text-primary">₹{booking.totalPrice}</span>
+                            <span className="text-2xl font-black text-primary">Rs. {booking.totalPrice}</span>
                         </div>
                     </div>
                 </div>

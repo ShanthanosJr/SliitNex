@@ -214,7 +214,7 @@ const PrintPage = () => {
                                 <div className="space-y-2 text-sm mb-4">
                                     <div className="flex justify-between text-text-secondary">
                                         <span>Pages: {pages}</span>
-                                        <span>₹{pages * (printType === 'bw' ? 2 : 5)} × 1 copy</span>
+                                        <span>Rs. {pages * (printType === 'bw' ? 2 : 5)} × 1 copy</span>
                                     </div>
                                     <div className="flex justify-between text-text-secondary">
                                         <span>Copies: {copies}</span>
@@ -222,7 +222,7 @@ const PrintPage = () => {
                                     </div>
                                     <div className="border-t border-border pt-2 flex justify-between font-bold text-text">
                                         <span>Total Cost</span>
-                                        <span className="text-2xl text-primary">₹{totalCost}</span>
+                                        <span className="text-2xl text-primary">Rs. {totalCost}</span>
                                     </div>
                                 </div>
                             </div>
@@ -282,7 +282,7 @@ const PrintPage = () => {
                                     </div>
                                     <div className="mt-4 pt-4 border-t border-border flex justify-between items-center">
                                         <p className="text-text-secondary">Total</p>
-                                        <p className="text-xl font-black text-primary">₹{request.total}</p>
+                                        <p className="text-xl font-black text-primary">Rs. {request.total}</p>
                                     </div>
                                 </motion.div>
                             ))}
