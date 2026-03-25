@@ -1,7 +1,67 @@
 const express = require('express');
 const router = express.Router();
+const multer = require('multer');
+const path = require('path');
+const fs = require('fs');
 const Inventory = require('../models/Inventory');
+const UniMartBooking = require('../models/UniMartBooking');
+const PrintRequest = require('../models/PrintRequest');
 const { protect } = require('../middleware/auth');
+
+// ─── Multer Setup for Print Uploads ───
+const uploadDir = path.join(__dirname, '../uploads');
+if (!fs.existsSync(uploadDir)) {
+    fs.mkdirSync(uploadDir, { recursive: true });
+}
+
+const storage = multer.diskStorage({
+    destination: (req, file, cb) => {
+        cb(null, uploadDir);
+    },
+    filename: (req, file, cb) => {
+        const uniqueName = `${Date.now()}-${Math.round(Math.random() * 1e9)}${path.extname(file.originalname)}`;
+        cb(null, uniqueName);
+    }
+});
+
+const fileFilter = (req, file, cb) => {
+    const allowedMimes = ['application/pdf', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'];
+    if (allowedMimes.includes(file.mimetype)) {
+        cb(null, true);
+    } else {
+        cb(new Error('Only PDF and DOC files are allowed'));
+    }
+};
+
+const upload = multer({ storage, fileFilter });
+
+// ───────────────────────────────────────
+// 📦 INVENTORY ENDPOINTS
+// ───────────────────────────────────────
+
+// @desc    Get all food items
+// @route   GET /api/unimart/food
+// @access  Public
+router.get('/food', async (req, res) => {
+    try {
+        const items = await Inventory.find({ category: 'food' });
+        res.json({ success: true, items });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+});
+
+// @desc    Get all stationery items
+// @route   GET /api/unimart/stationery
+// @access  Public
+router.get('/stationery', async (req, res) => {
+    try {
+        const items = await Inventory.find({ category: 'stationery' });
+        res.json({ success: true, items });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+});
 
 // @desc    Get all inventory items
 // @route   GET /api/unimart/inventory
@@ -15,26 +75,349 @@ router.get('/inventory', async (req, res) => {
     }
 });
 
-// @desc    Reserve an item (10min lock)
-// @route   POST /api/unimart/inventory/:id/reserve
-// @access  Private
-router.post('/inventory/:id/reserve', protect, async (req, res) => {
+// @desc    Add a new food item
+// @route   POST /api/unimart/food
+// @access  Public
+router.post('/food', async (req, res) => {
     try {
-        const item = await Inventory.findById(req.params.id);
-        if (!item) return res.status(404).json({ success: false, message: 'Item not found' });
-        if (item.stock < 1) return res.status(400).json({ success: false, message: 'Out of stock' });
-        if (item.lockedUntil && item.lockedUntil > Date.now() && item.lockedBy.toString() !== req.user._id.toString()) {
-            return res.status(400).json({ success: false, message: 'Item currently reserved by another user' });
+        const { name, description, price, stock, image } = req.body;
+
+        if (!name || price === undefined || stock === undefined) {
+            return res.status(400).json({ 
+                success: false, 
+                message: 'name, price, and stock are required' 
+            });
         }
 
-        item.lockedBy = req.user._id;
-        item.lockedUntil = new Date(Date.now() + 10 * 60000); // 10 minutes lock
+        const item = await Inventory.create({
+            name,
+            description: description || '',
+            price,
+            stock,
+            category: 'food',
+            image: image || null
+        });
+
+        res.status(201).json({ 
+            success: true, 
+            message: 'Food item added successfully',
+            item 
+        });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+});
+
+// @desc    Add a new stationery item
+// @route   POST /api/unimart/stationery
+// @access  Public
+router.post('/stationery', async (req, res) => {
+    try {
+        const { name, description, price, stock, image } = req.body;
+
+        if (!name || price === undefined || stock === undefined) {
+            return res.status(400).json({ 
+                success: false, 
+                message: 'name, price, and stock are required' 
+            });
+        }
+
+        const item = await Inventory.create({
+            name,
+            description: description || '',
+            price,
+            stock,
+            category: 'stationery',
+            image: image || null
+        });
+
+        res.status(201).json({ 
+            success: true, 
+            message: 'Stationery item added successfully',
+            item 
+        });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+});
+
+// @desc    Add item to generic inventory endpoint
+// @route   POST /api/unimart/inventory
+// @access  Public
+router.post('/inventory', async (req, res) => {
+    try {
+        const { name, description, price, stock, category, image } = req.body;
+
+        if (!name || !category || price === undefined || stock === undefined) {
+            return res.status(400).json({ 
+                success: false, 
+                message: 'name, category, price, and stock are required' 
+            });
+        }
+
+        if (!['food', 'stationery'].includes(category)) {
+            return res.status(400).json({ 
+                success: false, 
+                message: 'category must be "food" or "stationery"' 
+            });
+        }
+
+        const item = await Inventory.create({
+            name,
+            description: description || '',
+            price,
+            stock,
+            category,
+            image: image || null
+        });
+
+        res.status(201).json({ 
+            success: true, 
+            message: 'Item added successfully',
+            item 
+        });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+});
+
+// ───────────────────────────────────────
+// 🛒 BOOKING ENDPOINTS
+// ───────────────────────────────────────
+
+// @desc    Create a new booking
+// @route   POST /api/unimart/book
+// @access  Private
+router.post('/book', protect, async (req, res) => {
+    try {
+        const { itemId, quantity, type } = req.body;
+
+        if (!itemId || !quantity || !type) {
+            return res.status(400).json({ success: false, message: 'Missing required fields' });
+        }
+
+        // Fetch item
+        const item = await Inventory.findById(itemId);
+        if (!item) {
+            return res.status(404).json({ success: false, message: 'Item not found' });
+        }
+
+        // Check stock availability
+        if (item.stock < quantity) {
+            return res.status(400).json({ success: false, message: `Insufficient stock. Available: ${item.stock}` });
+        }
+
+        // Generate booking ID
+        const bookingId = `B${Date.now()}${Math.random().toString(36).substr(2, 9).toUpperCase()}`;
+
+        // Calculate total price
+        const totalPrice = item.price * quantity;
+
+        // Set expiration time (10 minutes from now)
+        const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+
+        // Create booking record
+        const booking = await UniMartBooking.create({
+            bookingId,
+            userId: req.user._id,
+            itemId,
+            quantity,
+            type,
+            totalPrice,
+            expiresAt
+        });
+
+        // Temporarily reduce stock
+        item.stock -= quantity;
         await item.save();
 
-        // Fire Socket.io event if needed
-        // req.io.emit('inventory_locked', { itemId: item._id });
+        res.status(201).json({
+            success: true,
+            message: 'Booking created successfully',
+            booking: {
+                bookingId: booking.bookingId,
+                itemName: item.name,
+                quantity: booking.quantity,
+                totalPrice: booking.totalPrice,
+                expiresAt: booking.expiresAt
+            }
+        });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+});
 
-        res.json({ success: true, message: 'Item reserved for 10 minutes', item });
+// @desc    Get user's active bookings
+// @route   GET /api/unimart/bookings
+// @access  Private
+router.get('/bookings', protect, async (req, res) => {
+    try {
+        const bookings = await UniMartBooking.find({ userId: req.user._id, status: 'active' })
+            .populate('itemId', 'name price');
+
+        const now = new Date();
+        const activeBookings = [];
+
+        for (const booking of bookings) {
+            if (booking.expiresAt > now) {
+                activeBookings.push({
+                    bookingId: booking.bookingId,
+                    itemName: booking.itemId.name,
+                    quantity: booking.quantity,
+                    totalPrice: booking.totalPrice,
+                    expiresAt: booking.expiresAt,
+                    timeRemaining: Math.ceil((booking.expiresAt - now) / 1000) // seconds
+                });
+            }
+        }
+
+        res.json({ success: true, bookings: activeBookings });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+});
+
+// @desc    Cancel a booking
+// @route   DELETE /api/unimart/bookings/:bookingId
+// @access  Private
+router.delete('/bookings/:bookingId', protect, async (req, res) => {
+    try {
+        const booking = await UniMartBooking.findOne({ bookingId: req.params.bookingId, userId: req.user._id });
+
+        if (!booking) {
+            return res.status(404).json({ success: false, message: 'Booking not found' });
+        }
+
+        // Restore stock
+        const item = await Inventory.findById(booking.itemId);
+        if (item) {
+            item.stock += booking.quantity;
+            await item.save();
+        }
+
+        // Mark booking as expired
+        booking.status = 'expired';
+        await booking.save();
+
+        res.json({ success: true, message: 'Booking cancelled and stock restored' });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+});
+
+// ───────────────────────────────────────
+// 🖨️ PRINT REQUEST ENDPOINTS
+// ───────────────────────────────────────
+
+// @desc    Upload a document for printing
+// @route   POST /api/unimart/print/upload
+// @access  Private
+router.post('/print/upload', protect, upload.single('file'), async (req, res) => {
+    try {
+        if (!req.file) {
+            return res.status(400).json({ success: false, message: 'No file uploaded' });
+        }
+
+        const fileUrl = `/uploads/${req.file.filename}`;
+
+        res.json({
+            success: true,
+            message: 'File uploaded successfully',
+            fileUrl,
+            fileName: req.file.originalname
+        });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+});
+
+// @desc    Calculate print cost
+// @route   POST /api/unimart/print/calculate
+// @access  Public
+router.post('/print/calculate', async (req, res) => {
+    try {
+        const { pages, type, copies } = req.body;
+
+        if (!pages || !type || !copies) {
+            return res.status(400).json({ success: false, message: 'Missing required fields' });
+        }
+
+        // Pricing logic
+        const pricePerPageBW = 2; // Rs. per page (B&W)
+        const pricePerPageColor = 5; // Rs. per page (Color)
+
+        const pricePerPage = type === 'color' ? pricePerPageColor : pricePerPageBW;
+        const totalCost = pages * copies * pricePerPage;
+
+        res.json({
+            success: true,
+            total: totalCost,
+            breakdown: {
+                pages,
+                copies,
+                pricePerPage,
+                type
+            }
+        });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+});
+
+// @desc    Confirm print request
+// @route   POST /api/unimart/print/confirm
+// @access  Private
+router.post('/print/confirm', protect, async (req, res) => {
+    try {
+        const { fileUrl, copies, type, pages, fileName, total } = req.body;
+
+        if (!fileUrl || !copies || !type || !pages || !fileName || !total) {
+            return res.status(400).json({ success: false, message: 'Missing required fields' });
+        }
+
+        // Generate print ID
+        const printId = `P${Date.now()}${Math.random().toString(36).substr(2, 9).toUpperCase()}`;
+
+        // Create print request record
+        const printRequest = await PrintRequest.create({
+            printId,
+            userId: req.user._id,
+            fileUrl,
+            fileName,
+            copies,
+            printType: type,
+            pages,
+            total
+        });
+
+        res.status(201).json({
+            success: true,
+            message: 'Print request submitted successfully',
+            printRequest: {
+                printId: printRequest.printId,
+                fileName: printRequest.fileName,
+                copies: printRequest.copies,
+                type: printRequest.printType,
+                total: printRequest.total,
+                status: printRequest.status
+            }
+        });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+});
+
+// @desc    Get user's print requests
+// @route   GET /api/unimart/print
+// @access  Private
+router.get('/print', protect, async (req, res) => {
+    try {
+        const printRequests = await PrintRequest.find({ userId: req.user._id });
+
+        res.json({
+            success: true,
+            printRequests
+        });
     } catch (error) {
         res.status(500).json({ success: false, message: error.message });
     }
