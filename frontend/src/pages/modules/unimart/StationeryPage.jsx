@@ -1,0 +1,188 @@
+import React, { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
+import { useSelector, useDispatch } from 'react-redux';
+import { motion } from 'framer-motion';
+import ItemCard from '../../../components/unimart/ItemCard';
+import ReceiptModal from '../../../components/unimart/ReceiptModal';
+import { setStationeryItems, setBookings, addBooking, removeBooking, setError, setLoading } from '../../../redux/slices/uniMartSlice';
+import { useUnimartAPI } from '../../../services/unimartService';
+
+const StationeryPage = () => {
+    const dispatch = useDispatch();
+    const api = useUnimartAPI();
+    const { stationeryItems, bookings, loading, error } = useSelector((state) => state.uniMart);
+    
+    const [selectedBooking, setSelectedBooking] = useState(null);
+    const [bookingLoading, setBookingLoading] = useState(false);
+
+    // Fetch stationery items on mount
+    useEffect(() => {
+        const fetchStationeryItems = async () => {
+            try {
+                dispatch(setLoading(true));
+                const response = await api.getStationeryItems();
+                dispatch(setStationeryItems(response.items));
+            } catch (err) {
+                dispatch(setError(err.message));
+            } finally {
+                dispatch(setLoading(false));
+            }
+        };
+
+        fetchStationeryItems();
+    }, [dispatch, api]);
+
+    // Fetch user bookings on mount
+    useEffect(() => {
+        const fetchBookings = async () => {
+            try {
+                const response = await api.getBookings();
+                dispatch(setBookings(response.bookings));
+            } catch (err) {
+                console.error('Error fetching bookings:', err);
+            }
+        };
+
+        fetchBookings();
+    }, [dispatch, api]);
+
+    const handleBook = async (itemId, quantity) => {
+        try {
+            setBookingLoading(true);
+            const response = await api.createBooking(itemId, quantity, 'stationery');
+            dispatch(addBooking(response.booking));
+            setSelectedBooking(response.booking);
+
+            // Update item stock
+            dispatch(setStationeryItems(
+                stationeryItems.map(item =>
+                    item._id === itemId
+                        ? { ...item, stock: item.stock - quantity }
+                        : item
+                )
+            ));
+        } catch (err) {
+            dispatch(setError(err.message));
+        } finally {
+            setBookingLoading(false);
+        }
+    };
+
+    const handleCancelBooking = async (bookingId) => {
+        try {
+            setBookingLoading(true);
+            await api.cancelBooking(bookingId);
+            dispatch(removeBooking(bookingId));
+            setSelectedBooking(null);
+            
+            // Refresh bookings
+            const response = await api.getBookings();
+            dispatch(setBookings(response.bookings));
+        } catch (err) {
+            dispatch(setError(err.message));
+        } finally {
+            setBookingLoading(false);
+        }
+    };
+
+    return (
+        <div className="min-h-screen bg-background text-text">
+            {/* Header */}
+            <div className="p-6 md:p-12 lg:p-24 border-b border-border">
+                <Link 
+                    to="/unimart" 
+                    className="inline-flex items-center gap-2 text-primary hover:underline mb-6 font-bold"
+                >
+                    ← Back to Uni-Mart
+                </Link>
+
+                <motion.div
+                    initial={{ opacity: 0, y: -20 }}
+                    animate={{ opacity: 1, y: 0 }}
+                >
+                    <h1 className="font-serif text-4xl md:text-5xl font-bold text-primary mb-4">
+                        📝 Stationery & Essentials
+                    </h1>
+                    <p className="text-text-secondary">Books, pens, and all your study supplies</p>
+                </motion.div>
+            </div>
+
+            {/* Content */}
+            <div className="p-6 md:p-12 lg:p-24">
+                {error && (
+                    <div className="mb-6 p-4 bg-red-400/10 border border-red-400 text-red-600 rounded">
+                        {error}
+                    </div>
+                )}
+
+                {loading ? (
+                    <div className="text-center py-12">
+                        <p className="text-text-muted text-lg">Loading stationery items...</p>
+                    </div>
+                ) : stationeryItems.length === 0 ? (
+                    <div className="text-center py-12">
+                        <p className="text-text-muted text-lg">No stationery items available</p>
+                    </div>
+                ) : (
+                    <motion.div
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        transition={{ duration: 0.5 }}
+                        className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"
+                    >
+                        {stationeryItems.map((item) => (
+                            <ItemCard
+                                key={item._id}
+                                item={item}
+                                onBook={handleBook}
+                                loading={bookingLoading}
+                            />
+                        ))}
+                    </motion.div>
+                )}
+
+                {/* Active Bookings Section */}
+                {bookings.length > 0 && (
+                    <div className="mt-16 pt-16 border-t border-border">
+                        <h2 className="text-2xl font-bold text-text mb-6">Your Active Bookings</h2>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                            {bookings.map((booking) => (
+                                <motion.div
+                                    key={booking.bookingId}
+                                    initial={{ opacity: 0, y: 10 }}
+                                    animate={{ opacity: 1, y: 0 }}
+                                    className="border border-border bg-soft-surface rounded-lg p-4 cursor-pointer hover:shadow-soft transition"
+                                    onClick={() => setSelectedBooking(booking)}
+                                >
+                                    <div className="flex justify-between items-start mb-3">
+                                        <div>
+                                            <p className="text-text-secondary text-xs">ID: {booking.bookingId}</p>
+                                            <h3 className="font-bold text-text">{booking.itemName}</h3>
+                                        </div>
+                                        <span className="text-primary font-bold">₹{booking.totalPrice}</span>
+                                    </div>
+                                    <p className="text-text-secondary text-sm mb-2">Qty: {booking.quantity}</p>
+                                    <div className="text-sm font-bold text-gold">
+                                        ⏱️ {Math.ceil((new Date(booking.expiresAt) - new Date()) / 1000 / 60)} mins left
+                                    </div>
+                                </motion.div>
+                            ))}
+                        </div>
+                    </div>
+                )}
+            </div>
+
+            {/* Receipt Modal */}
+            {selectedBooking && (
+                <ReceiptModal
+                    booking={selectedBooking}
+                    onClose={() => setSelectedBooking(null)}
+                    onCancel={handleCancelBooking}
+                    loading={bookingLoading}
+                />
+            )}
+        </div>
+    );
+};
+
+export default StationeryPage;

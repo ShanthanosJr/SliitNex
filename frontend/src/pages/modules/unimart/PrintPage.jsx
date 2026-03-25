@@ -1,0 +1,318 @@
+import React, { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
+import { useSelector, useDispatch } from 'react-redux';
+import { motion } from 'framer-motion';
+import UploadForm from '../../../components/unimart/UploadForm';
+import { setPrintRequests, addPrintRequest, setError, setLoading } from '../../../redux/slices/uniMartSlice';
+import { useUnimartAPI } from '../../../services/unimartService';
+
+const PrintPage = () => {
+    const dispatch = useDispatch();
+    const api = useUnimartAPI();
+    const { printRequests, loading, error } = useSelector((state) => state.uniMart);
+
+    const [uploadedFile, setUploadedFile] = useState(null);
+    const [copies, setCopies] = useState(1);
+    const [printType, setPrintType] = useState('bw');
+    const [pages, setPages] = useState(1);
+    const [totalCost, setTotalCost] = useState(0);
+    const [showConfirm, setShowConfirm] = useState(false);
+    const [uploadLoading, setUploadLoading] = useState(false);
+    const [printLoading, setPrintLoading] = useState(false);
+
+    // Fetch user's print requests on mount
+    useEffect(() => {
+        const fetchPrintRequests = async () => {
+            try {
+                const response = await api.getPrintRequests();
+                dispatch(setPrintRequests(response.printRequests));
+            } catch (err) {
+                console.error('Error fetching print requests:', err);
+            }
+        };
+
+        fetchPrintRequests();
+    }, [dispatch, api]);
+
+    // Calculate cost when parameters change
+    useEffect(() => {
+        const calculateCost = async () => {
+            if (pages && copies) {
+                try {
+                    const response = await api.calculatePrintCost(pages, printType, copies);
+                    setTotalCost(response.total);
+                } catch (err) {
+                    console.error('Cost calculation error:', err);
+                }
+            }
+        };
+
+        calculateCost();
+    }, [pages, printType, copies, api]);
+
+    const handleFileUpload = async (file) => {
+        try {
+            setUploadLoading(true);
+            const response = await api.uploadPrintFile(file);
+            setUploadedFile(response);
+        } catch (err) {
+            dispatch(setError(err.message));
+        } finally {
+            setUploadLoading(false);
+        }
+    };
+
+    const handleConfirmPrint = async () => {
+        if (!uploadedFile) {
+            dispatch(setError('Please upload a file first'));
+            return;
+        }
+
+        try {
+            setPrintLoading(true);
+            const response = await api.confirmPrintRequest(
+                uploadedFile.fileUrl,
+                copies,
+                printType,
+                pages,
+                uploadedFile.fileName,
+                totalCost
+            );
+
+            dispatch(addPrintRequest(response.printRequest));
+            setShowConfirm(true);
+            setUploadedFile(null);
+            setCopies(1);
+            setPrintType('bw');
+            setPages(1);
+            setTotalCost(0);
+        } catch (err) {
+            dispatch(setError(err.message));
+        } finally {
+            setPrintLoading(false);
+        }
+    };
+
+    return (
+        <div className="min-h-screen bg-background text-text">
+            {/* Header */}
+            <div className="p-6 md:p-12 lg:p-24 border-b border-border">
+                <Link 
+                    to="/unimart" 
+                    className="inline-flex items-center gap-2 text-primary hover:underline mb-6 font-bold"
+                >
+                    ← Back to Uni-Mart
+                </Link>
+
+                <motion.div
+                    initial={{ opacity: 0, y: -20 }}
+                    animate={{ opacity: 1, y: 0 }}
+                >
+                    <h1 className="font-serif text-4xl md:text-5xl font-bold text-primary mb-4">
+                        🖨️ Urgent Print Request
+                    </h1>
+                    <p className="text-text-secondary">Quick digital printing at your fingertips</p>
+                </motion.div>
+            </div>
+
+            {/* Content */}
+            <div className="p-6 md:p-12 lg:p-24">
+                {error && (
+                    <div className="mb-6 p-4 bg-red-400/10 border border-red-400 text-red-600 rounded">
+                        {error}
+                    </div>
+                )}
+
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-12">
+                    {/* Upload Section */}
+                    <motion.div
+                        initial={{ opacity: 0, x: -20 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        transition={{ duration: 0.5 }}
+                    >
+                        <h2 className="text-2xl font-bold text-text mb-6">Step 1: Upload Document</h2>
+                        <UploadForm onUpload={handleFileUpload} loading={uploadLoading} />
+                    </motion.div>
+
+                    {/* Configuration Section */}
+                    <motion.div
+                        initial={{ opacity: 0, x: 20 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        transition={{ duration: 0.5 }}
+                    >
+                        <h2 className="text-2xl font-bold text-text mb-6">Step 2: Configure Print</h2>
+
+                        <div className="space-y-6">
+                            {/* Pages */}
+                            <div>
+                                <label className="block text-text font-bold mb-2">Number of Pages</label>
+                                <input
+                                    type="number"
+                                    min="1"
+                                    value={pages}
+                                    onChange={(e) => setPages(Math.max(1, parseInt(e.target.value) || 1))}
+                                    className="w-full bg-surface border border-border rounded px-4 py-3 text-text"
+                                />
+                            </div>
+
+                            {/* Print Type */}
+                            <div>
+                                <label className="block text-text font-bold mb-2">Print Type</label>
+                                <div className="flex gap-4">
+                                    <button
+                                        onClick={() => setPrintType('bw')}
+                                        className={`flex-1 py-3 rounded font-bold transition ${
+                                            printType === 'bw'
+                                                ? 'bg-primary text-background'
+                                                : 'border border-border text-text hover:bg-hover'
+                                        }`}
+                                    >
+                                        ⬜ Black & White
+                                    </button>
+                                    <button
+                                        onClick={() => setPrintType('color')}
+                                        className={`flex-1 py-3 rounded font-bold transition ${
+                                            printType === 'color'
+                                                ? 'bg-primary text-background'
+                                                : 'border border-border text-text hover:bg-hover'
+                                        }`}
+                                    >
+                                        🌈 Color
+                                    </button>
+                                </div>
+                            </div>
+
+                            {/* Copies */}
+                            <div>
+                                <label className="block text-text font-bold mb-2">Number of Copies</label>
+                                <div className="flex items-center gap-4">
+                                    <button
+                                        onClick={() => setCopies(Math.max(1, copies - 1))}
+                                        className="bg-hover text-text w-12 h-12 rounded font-bold hover:opacity-80"
+                                    >
+                                        −
+                                    </button>
+                                    <input
+                                        type="number"
+                                        min="1"
+                                        value={copies}
+                                        onChange={(e) => setCopies(Math.max(1, parseInt(e.target.value) || 1))}
+                                        className="flex-1 bg-surface border border-border rounded px-4 py-3 text-text text-center"
+                                    />
+                                    <button
+                                        onClick={() => setCopies(copies + 1)}
+                                        className="bg-hover text-text w-12 h-12 rounded font-bold hover:opacity-80"
+                                    >
+                                        +
+                                    </button>
+                                </div>
+                            </div>
+
+                            {/* Cost Breakdown */}
+                            <div className="p-6 bg-soft-surface border border-border rounded-lg">
+                                <h3 className="font-bold text-text mb-4">Cost Breakdown</h3>
+                                <div className="space-y-2 text-sm mb-4">
+                                    <div className="flex justify-between text-text-secondary">
+                                        <span>Pages: {pages}</span>
+                                        <span>₹{pages * (printType === 'bw' ? 2 : 5)} × 1 copy</span>
+                                    </div>
+                                    <div className="flex justify-between text-text-secondary">
+                                        <span>Copies: {copies}</span>
+                                        <span>×{copies}</span>
+                                    </div>
+                                    <div className="border-t border-border pt-2 flex justify-between font-bold text-text">
+                                        <span>Total Cost</span>
+                                        <span className="text-2xl text-primary">₹{totalCost}</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* Submit Button */}
+                            <button
+                                onClick={handleConfirmPrint}
+                                disabled={!uploadedFile || printLoading}
+                                className="w-full bg-primary text-background py-3 rounded-lg font-bold hover:opacity-90 disabled:opacity-50 transition"
+                            >
+                                {printLoading ? 'Confirming...' : 'Confirm Print Request'}
+                            </button>
+                        </div>
+                    </motion.div>
+                </div>
+
+                {/* Print Requests History */}
+                {printRequests.length > 0 && (
+                    <div className="mt-16 pt-16 border-t border-border">
+                        <h2 className="text-2xl font-bold text-text mb-6">Your Print Requests</h2>
+                        <motion.div
+                            initial={{ opacity: 0 }}
+                            animate={{ opacity: 1 }}
+                            className="space-y-4"
+                        >
+                            {printRequests.map((request) => (
+                                <motion.div
+                                    key={request._id}
+                                    initial={{ opacity: 0, y: 10 }}
+                                    animate={{ opacity: 1, y: 0 }}
+                                    className="border border-border bg-soft-surface rounded-lg p-6"
+                                >
+                                    <div className="flex justify-between items-start mb-4">
+                                        <div>
+                                            <p className="text-text-secondary text-xs">ID: {request.printId}</p>
+                                            <h3 className="font-bold text-text text-lg">{request.fileName}</h3>
+                                        </div>
+                                        <span className={`px-3 py-1 rounded-full text-sm font-bold ${
+                                            request.status === 'pending'
+                                                ? 'bg-yellow-400/20 text-yellow-600'
+                                                : request.status === 'ready'
+                                                ? 'bg-green-400/20 text-green-600'
+                                                : 'bg-blue-400/20 text-blue-600'
+                                        }`}>
+                                            {request.status === 'pending' ? '⏳ Pending' : request.status === 'ready' ? '✓ Ready' : '✓ Completed'}
+                                        </span>
+                                    </div>
+                                    <div className="grid grid-cols-2 gap-4 text-sm">
+                                        <div>
+                                            <p className="text-text-secondary">Pages × Copies</p>
+                                            <p className="font-bold text-text">{request.pages} × {request.copies}</p>
+                                        </div>
+                                        <div>
+                                            <p className="text-text-secondary">Type</p>
+                                            <p className="font-bold text-text">{request.printType === 'bw' ? 'B&W' : 'Color'}</p>
+                                        </div>
+                                    </div>
+                                    <div className="mt-4 pt-4 border-t border-border flex justify-between items-center">
+                                        <p className="text-text-secondary">Total</p>
+                                        <p className="text-xl font-black text-primary">₹{request.total}</p>
+                                    </div>
+                                </motion.div>
+                            ))}
+                        </motion.div>
+                    </div>
+                )}
+            </div>
+
+            {/* Confirmation Modal */}
+            {showConfirm && (
+                <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+                    <motion.div
+                        initial={{ opacity: 0, scale: 0.9 }}
+                        animate={{ opacity: 1, scale: 1 }}
+                        className="bg-surface border border-border rounded-xl p-8 w-96 shadow-strong text-center"
+                    >
+                        <div className="text-6xl mb-4">✓</div>
+                        <h2 className="text-2xl font-serif font-bold text-primary mb-4">Print Request Submitted!</h2>
+                        <p className="text-text-secondary mb-6">Your document will be ready for pickup soon.</p>
+                        <button
+                            onClick={() => setShowConfirm(false)}
+                            className="w-full bg-primary text-background py-3 rounded-lg font-bold hover:opacity-90"
+                        >
+                            Close
+                        </button>
+                    </motion.div>
+                </div>
+            )}
+        </div>
+    );
+};
+
+export default PrintPage;
