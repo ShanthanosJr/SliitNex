@@ -5,6 +5,7 @@ import StockBadge from './StockBadge';
 const ItemCard = ({ item, onBook, loading = false }) => {
     const [quantity, setQuantity] = useState(1);
     const [showModal, setShowModal] = useState(false);
+    const [imageLoaded, setImageLoaded] = useState(false);
 
     const handleBook = () => {
         onBook(item._id, quantity);
@@ -14,6 +15,32 @@ const ItemCard = ({ item, onBook, loading = false }) => {
 
     const maxQuantity = item.stock;
 
+    // Generate a color based on product name (deterministic)
+    const getPlaceholderColor = () => {
+        const colors = [
+            'bg-gradient-to-br from-orange-400 to-orange-600',
+            'bg-gradient-to-br from-blue-400 to-blue-600',
+            'bg-gradient-to-br from-green-400 to-green-600',
+            'bg-gradient-to-br from-purple-400 to-purple-600',
+            'bg-gradient-to-br from-pink-400 to-pink-600',
+            'bg-gradient-to-br from-indigo-400 to-indigo-600',
+            'bg-gradient-to-br from-red-400 to-red-600',
+            'bg-gradient-to-br from-teal-400 to-teal-600'
+        ];
+        
+        // Use item name to consistently select same color
+        const hash = item.name.charCodeAt(0) + item.name.charCodeAt(item.name.length - 1);
+        return colors[hash % colors.length];
+    };
+
+    const handleImageLoad = () => {
+        setImageLoaded(true);
+    };
+
+    const handleImageError = () => {
+        setImageLoaded(false);
+    };
+
     return (
         <>
             <motion.div
@@ -22,19 +49,32 @@ const ItemCard = ({ item, onBook, loading = false }) => {
                 transition={{ duration: 0.5 }}
                 className="border border-border bg-surface rounded-xl overflow-hidden hover:shadow-strong transition-shadow"
             >
-                {/* Image */}
-                <div className="h-40 bg-soft-surface overflow-hidden">
-                    {item.image ? (
+                {/* Image Container */}
+                <div className={`h-40 overflow-hidden relative flex items-center justify-center ${getPlaceholderColor()}`}>
+                    {/* Product Name Placeholder (Fast Initial Load) */}
+                    <div 
+                        className="absolute inset-0 w-full h-full flex items-center justify-center font-bold text-center p-4 transition-opacity duration-300"
+                        style={{ 
+                            opacity: imageLoaded ? 0 : 1,
+                            pointerEvents: imageLoaded ? 'none' : 'auto'
+                        }}
+                    >
+                        <span className="text-white text-xl font-semibold drop-shadow-lg">{item.name}</span>
+                    </div>
+
+                    {/* Actual Product Image (if image URL is valid) */}
+                    {item.image && item.image.startsWith('http') ? (
                         <img 
                             src={item.image} 
                             alt={item.name} 
-                            className="w-full h-full object-cover"
+                            className="w-full h-full object-cover transition-opacity duration-300"
+                            style={{ 
+                                opacity: imageLoaded ? 1 : 0
+                            }}
+                            onLoad={handleImageLoad}
+                            onError={handleImageError}
                         />
-                    ) : (
-                        <div className="w-full h-full flex items-center justify-center text-text-muted font-bold">
-                            📦
-                        </div>
-                    )}
+                    ) : null}
                 </div>
 
                 {/* Content */}

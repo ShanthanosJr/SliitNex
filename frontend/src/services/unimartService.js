@@ -1,4 +1,5 @@
 import { useSelector } from 'react-redux';
+import { useMemo } from 'react';
 
 const API_BASE = '/api/unimart';
 
@@ -135,7 +136,7 @@ export const unimartAPI = {
 export const useUnimartAPI = () => {
     const { token } = useSelector((state) => state.auth);
 
-    return {
+    return useMemo(() => ({
         // Food Items
         getFoodItems: () => unimartAPI.getFoodItems(),
         getStationeryItems: () => unimartAPI.getStationeryItems(),
@@ -153,5 +154,5 @@ export const useUnimartAPI = () => {
         confirmPrintRequest: (fileUrl, copies, type, pages, fileName, total) =>
             unimartAPI.confirmPrintRequest(fileUrl, copies, type, pages, fileName, total, token),
         getPrintRequests: () => unimartAPI.getPrintRequests(token)
-    };
+    }), [token]);
 };
