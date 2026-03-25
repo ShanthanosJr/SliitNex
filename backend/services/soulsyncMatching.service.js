@@ -96,7 +96,7 @@ const getSuggestedMatches = async (userId, filters = {}) => {
     // Fetch potential users - Limit to 100 candidates to avoid huge memory/CPU usage
     const limit = parseInt(filters.limit) || 100;
     const potentialUsers = await User.find(query)
-        .select('firstName lastName age gender interests hobbies bio profilePicture relationshipGoals year semester isIncognito incognitoAlias incognitoAvatar trustScore vibeTags')
+        .select('firstName lastName age gender interests hobbies bio profilePicture profilePictures relationshipGoals year semester isIncognito incognitoAlias incognitoAvatar trustScore vibeTags')
         .limit(Math.min(limit * 5, 200)); // Fetch a buffer for scoring/sorting
 
     // Score and Sort

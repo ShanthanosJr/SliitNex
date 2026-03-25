@@ -1,45 +1,87 @@
 import React from 'react';
+import { motion } from 'framer-motion';
 
-const MatchCard = ({ profile, score, commonInterests, onOpenChat }) => {
+const MatchCard = ({ profile, score, commonInterests, onOpenChat, index = 0 }) => {
     return (
-        <div className="bg-surface rounded-[24px] p-8 border border-divider flex flex-col hover:shadow-strong transition-all duration-[400ms] hover:-translate-y-2">
+        <motion.div
+            initial={{ opacity: 0, y: 32 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.5, ease: 'easeOut', delay: index * 0.1 }}
+            whileHover={{ y: -8, boxShadow: '0 20px 40px rgba(0,0,0,0.12)' }}
+            className="bg-surface rounded-[24px] p-8 border border-divider flex flex-col transition-shadow duration-[400ms]"
+        >
             <div className="w-full aspect-[4/5] bg-soft-surface rounded-[16px] mb-6 overflow-hidden flex items-center justify-center">
-                {profile.profilePictures && profile.profilePictures.length > 0 ? (
-                    <img src={profile.profilePictures[0]} alt="Avatar" className="w-full h-full object-cover" />
-                ) : (
-                    <span className="font-serif text-6xl text-primary opacity-50">{profile.firstName[0]}</span>
-                )}
+                {(() => {
+                    // Resolve photo: prefer the profilePictures array, fall back to the legacy singular field
+                    const photos = Array.isArray(profile.profilePictures) ? profile.profilePictures.filter(Boolean) : [];
+                    const photoSrc = photos.length > 0 ? photos[0] : (profile.profilePicture || null);
+                    return photoSrc ? (
+                        <motion.img
+                            src={photoSrc}
+                            alt="Avatar"
+                            className="w-full h-full object-cover"
+                            initial={{ scale: 1.06, opacity: 0 }}
+                            animate={{ scale: 1, opacity: 1 }}
+                            transition={{ duration: 0.5, ease: 'easeOut' }}
+                            onError={(e) => { e.target.style.display = 'none'; }}
+                        />
+                    ) : (
+                        <span className="font-serif text-6xl text-primary opacity-50">{profile.firstName[0]}</span>
+                    );
+                })()}
             </div>
-            
+
             <div className="flex justify-between items-start mb-2">
                 <div>
                     <h3 className="font-serif text-2xl text-text leading-tight mb-1">
-                        {profile.firstName} {profile.lastName} <span className="font-sans text-sm tracking-normal text-text-muted">({profile.age})</span>
+                        {profile.firstName} {profile.lastName}{' '}
+                        <span className="font-sans text-sm tracking-normal text-text-muted">({profile.age})</span>
                     </h3>
-                    <p className="text-xs font-bold uppercase tracking-widest text-text-secondary">{profile.gender} • Yr {profile.year} S{profile.semester}</p>
+                    <p className="text-xs font-bold uppercase tracking-widest text-text-secondary">
+                        {profile.gender} • Yr {profile.year} S{profile.semester}
+                    </p>
                 </div>
-                <div className="bg-soft-surface px-3 py-1 rounded border border-divider">
+                <motion.div
+                    className="bg-soft-surface px-3 py-1 rounded border border-divider"
+                    initial={{ scale: 0.8, opacity: 0 }}
+                    animate={{ scale: 1, opacity: 1 }}
+                    transition={{ delay: 0.3 + index * 0.06, type: 'spring', stiffness: 220 }}
+                >
                     <span className="text-[10px] font-bold tracking-widest block text-center">SCORE</span>
                     <span className="text-sm font-serif text-primary block text-center">{score}</span>
-                </div>
+                </motion.div>
             </div>
 
-            <p className="text-sm my-6 font-light leading-relaxed text-text italic flex-1">"{profile.bio || 'No bio provided.'}"</p>
+            <p className="text-sm my-6 font-light leading-relaxed text-text italic flex-1">
+                "{profile.bio || 'No bio provided.'}"
+            </p>
 
             <div className="mb-8 flex flex-wrap gap-2">
                 {commonInterests && commonInterests.map((int, i) => (
-                    <span key={i} className="text-[10px] uppercase tracking-widest bg-transparent border border-divider text-text-secondary px-3 py-1 rounded-full">{int}</span>
+                    <motion.span
+                        key={i}
+                        initial={{ opacity: 0, scale: 0.85 }}
+                        animate={{ opacity: 1, scale: 1 }}
+                        transition={{ delay: 0.25 + i * 0.05 }}
+                        className="text-[10px] uppercase tracking-widest bg-transparent border border-divider text-text-secondary px-3 py-1 rounded-full"
+                    >
+                        {int}
+                    </motion.span>
                 ))}
             </div>
 
-            <button
+            <motion.button
                 onClick={() => onOpenChat(profile._realId || profile._id)}
+                whileHover={{ x: 4 }}
+                whileTap={{ scale: 0.97 }}
                 className="w-full group pb-2 border-b border-divider hover:border-text transition-colors text-left flex justify-between items-center"
             >
-                <span className="text-sm tracking-widest uppercase font-bold text-text-secondary group-hover:text-text transition-colors">Open Chat</span>
+                <span className="text-sm tracking-widest uppercase font-bold text-text-secondary group-hover:text-text transition-colors">
+                    Open Chat
+                </span>
                 <span className="text-text-secondary group-hover:text-text transition-colors">&rarr;</span>
-            </button>
-        </div>
+            </motion.button>
+        </motion.div>
     );
 };
 
