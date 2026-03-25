@@ -423,4 +423,38 @@ router.get('/print', protect, async (req, res) => {
     }
 });
 
+// @desc    Cancel a pending print request
+// @route   DELETE /api/unimart/print/:printId
+// @access  Private
+router.delete('/print/:printId', protect, async (req, res) => {
+    try {
+        const printRequest = await PrintRequest.findOne({ 
+            printId: req.params.printId, 
+            userId: req.user._id 
+        });
+
+        if (!printRequest) {
+            return res.status(404).json({ success: false, message: 'Print request not found' });
+        }
+
+        // Only allow cancellation if status is pending
+        if (printRequest.status !== 'pending') {
+            return res.status(400).json({ 
+                success: false, 
+                message: `Cannot cancel print request with status: ${printRequest.status}` 
+            });
+        }
+
+        // Delete the print request
+        await PrintRequest.deleteOne({ _id: printRequest._id });
+
+        res.json({ 
+            success: true, 
+            message: 'Print request cancelled successfully' 
+        });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+});
+
 module.exports = router;

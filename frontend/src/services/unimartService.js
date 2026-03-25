@@ -129,6 +129,20 @@ export const unimartAPI = {
             throw new Error(data.message || 'Failed to fetch print requests');
         }
         return data;
+    },
+
+    async cancelPrintRequest(printId, token) {
+        const res = await fetch(`${API_BASE}/print/${printId}`, {
+            method: 'DELETE',
+            headers: {
+                'Authorization': `Bearer ${token}`
+            }
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+            throw new Error(data.message || 'Failed to cancel print request');
+        }
+        return data;
     }
 };
 
@@ -153,6 +167,7 @@ export const useUnimartAPI = () => {
             unimartAPI.calculatePrintCost(pages, type, copies),
         confirmPrintRequest: (fileUrl, copies, type, pages, fileName, total) =>
             unimartAPI.confirmPrintRequest(fileUrl, copies, type, pages, fileName, total, token),
-        getPrintRequests: () => unimartAPI.getPrintRequests(token)
+        getPrintRequests: () => unimartAPI.getPrintRequests(token),
+        cancelPrintRequest: (printId) => unimartAPI.cancelPrintRequest(printId, token)
     }), [token]);
 };

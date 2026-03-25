@@ -105,6 +105,22 @@ const PrintPage = () => {
         }
     };
 
+    const handleCancelPrintRequest = async (printId) => {
+        try {
+            if (window.confirm('Are you sure you want to cancel this print request?')) {
+                await api.cancelPrintRequest(printId);
+                
+                // Refresh print requests
+                const response = await api.getPrintRequests();
+                dispatch(setPrintRequests(response.printRequests));
+                
+                dispatch(setError(null));
+            }
+        } catch (err) {
+            dispatch(setError(err.message));
+        }
+    };
+
     return (
         <div className="min-h-screen bg-background text-text">
             {/* Header */}
@@ -308,12 +324,22 @@ const PrintPage = () => {
                                         <p className="text-text-secondary">Total</p>
                                         <p className="text-xl font-black text-primary">Rs. {request.total}</p>
                                     </div>
-                                    <button
-                                        onClick={() => generatePrintPDF(request)}
-                                        className="w-full py-2 px-3 border border-primary text-primary rounded font-semibold text-sm hover:bg-primary/10 transition"
-                                    >
-                                        📥 Download Receipt PDF
-                                    </button>
+                                    <div className="flex gap-2">
+                                        <button
+                                            onClick={() => generatePrintPDF(request)}
+                                            className="flex-1 py-2 px-3 border border-primary text-primary rounded font-semibold text-sm hover:bg-primary/10 transition"
+                                        >
+                                            📥 Receipt PDF
+                                        </button>
+                                        {request.status === 'pending' && (
+                                            <button
+                                                onClick={() => handleCancelPrintRequest(request.printId)}
+                                                className="flex-1 py-2 px-3 border border-red-500 text-red-500 rounded font-semibold text-sm hover:bg-red-500/10 transition"
+                                            >
+                                                ✕ Cancel
+                                            </button>
+                                        )}
+                                    </div>
                                 </motion.div>
                             ))}
                         </motion.div>
