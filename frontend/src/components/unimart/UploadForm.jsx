@@ -3,6 +3,7 @@ import { motion } from 'framer-motion';
 
 const UploadForm = ({ onUpload, loading = false }) => {
     const [file, setFile] = useState(null);
+    const [isConfirmed, setIsConfirmed] = useState(false);
     const fileInputRef = useRef(null);
 
     const handleFileChange = (e) => {
@@ -21,6 +22,7 @@ const UploadForm = ({ onUpload, loading = false }) => {
     const handleUpload = () => {
         if (file) {
             onUpload(file);
+            setIsConfirmed(true);
         }
     };
 
@@ -62,7 +64,10 @@ const UploadForm = ({ onUpload, loading = false }) => {
             {file && (
                 <div className="flex gap-3">
                     <button
-                        onClick={() => setFile(null)}
+                        onClick={() => {
+                            setFile(null);
+                            setIsConfirmed(false);
+                        }}
                         disabled={loading}
                         className="flex-1 border border-border bg-background text-text py-2 rounded font-bold hover:bg-hover"
                     >
@@ -70,10 +75,10 @@ const UploadForm = ({ onUpload, loading = false }) => {
                     </button>
                     <button
                         onClick={handleUpload}
-                        disabled={loading}
+                        disabled={loading || isConfirmed}
                         className="flex-1 bg-primary text-background py-2 rounded font-bold hover:opacity-90 disabled:opacity-50"
                     >
-                        {loading ? 'Uploading...' : 'Confirm'}
+                        {loading ? 'Uploading...' : isConfirmed ? '✓ Confirmed' : 'Confirm'}
                     </button>
                 </div>
             )}

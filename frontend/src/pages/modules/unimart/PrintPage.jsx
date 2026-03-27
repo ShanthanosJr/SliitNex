@@ -79,13 +79,12 @@ const PrintPage = () => {
         try {
             setPrintLoading(true);
             const numPages = pageEnd - pageStart + 1;
-            const pageRange = `${pageStart}-${pageEnd}`;
             
             const response = await api.confirmPrintRequest(
                 uploadedFile.fileUrl,
                 copies,
                 printType,
-                pageRange,
+                numPages,
                 uploadedFile.fileName,
                 totalCost
             );
