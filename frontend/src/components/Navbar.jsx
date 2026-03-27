@@ -34,9 +34,9 @@ const Navbar = () => {
             path: '/unimart',
             dropdown: [
                 { label: 'Overview', path: '/unimart', description: 'Browse all services' },
-                { label: 'Canteen & Food', path: '/unimart', description: 'Order meals & snacks' },
-                { label: 'Stationery & Essentials', path: '/unimart', description: 'Study materials & supplies' },
-                { label: 'Urgent Print Requests', path: '/unimart', description: 'Quick printing services' }
+                { label: 'Canteen & Food', path: '/unimart/food', description: 'Order meals & snacks' },
+                { label: 'Stationery & Essentials', path: '/unimart/stationery', description: 'Study materials & supplies' },
+                { label: 'Urgent Print Requests', path: '/unimart/print', description: 'Quick printing services' }
             ]
         },
         {

@@ -21,6 +21,8 @@ const PrintPage = () => {
     const [showConfirm, setShowConfirm] = useState(false);
     const [uploadLoading, setUploadLoading] = useState(false);
     const [printLoading, setPrintLoading] = useState(false);
+    const [showCancelConfirm, setShowCancelConfirm] = useState(false);
+    const [cancellingPrintId, setCancellingPrintId] = useState(null);
 
     // Fetch user's print requests on mount
     useEffect(() => {
@@ -79,13 +81,12 @@ const PrintPage = () => {
         try {
             setPrintLoading(true);
             const numPages = pageEnd - pageStart + 1;
-            const pageRange = `${pageStart}-${pageEnd}`;
             
             const response = await api.confirmPrintRequest(
                 uploadedFile.fileUrl,
                 copies,
                 printType,
-                pageRange,
+                numPages,
                 uploadedFile.fileName,
                 totalCost
             );
@@ -105,19 +106,26 @@ const PrintPage = () => {
         }
     };
 
-    const handleCancelPrintRequest = async (printId) => {
+    const handleCancelPrintRequest = (printId) => {
+        setCancellingPrintId(printId);
+        setShowCancelConfirm(true);
+    };
+
+    const confirmCancelPrintRequest = async () => {
         try {
-            if (window.confirm('Are you sure you want to cancel this print request?')) {
-                await api.cancelPrintRequest(printId);
-                
-                // Refresh print requests
-                const response = await api.getPrintRequests();
-                dispatch(setPrintRequests(response.printRequests));
-                
-                dispatch(setError(null));
-            }
+            await api.cancelPrintRequest(cancellingPrintId);
+            
+            // Refresh print requests
+            const response = await api.getPrintRequests();
+            dispatch(setPrintRequests(response.printRequests));
+            
+            dispatch(setError(null));
+            setShowCancelConfirm(false);
+            setCancellingPrintId(null);
         } catch (err) {
             dispatch(setError(err.message));
+            setShowCancelConfirm(false);
+            setCancellingPrintId(null);
         }
     };
 
@@ -364,6 +372,38 @@ const PrintPage = () => {
                         >
                             Close
                         </button>
+                    </motion.div>
+                </div>
+            )}
+
+            {/* Cancel Confirmation Modal */}
+            {showCancelConfirm && (
+                <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+                    <motion.div
+                        initial={{ opacity: 0, scale: 0.9 }}
+                        animate={{ opacity: 1, scale: 1 }}
+                        className="bg-surface border border-border rounded-xl p-8 w-96 shadow-strong text-center"
+                    >
+                        <div className="text-6xl mb-4">⚠️</div>
+                        <h2 className="text-2xl font-serif font-bold text-text mb-4">Cancel Print Request?</h2>
+                        <p className="text-text-secondary mb-6">Are you sure you want to cancel this print request? This action cannot be undone.</p>
+                        <div className="flex gap-3">
+                            <button
+                                onClick={() => {
+                                    setShowCancelConfirm(false);
+                                    setCancellingPrintId(null);
+                                }}
+                                className="flex-1 border border-border text-text py-3 rounded-lg font-bold hover:bg-hover transition"
+                            >
+                                Keep It
+                            </button>
+                            <button
+                                onClick={confirmCancelPrintRequest}
+                                className="flex-1 bg-red-500 text-background py-3 rounded-lg font-bold hover:opacity-90 transition"
+                            >
+                                Cancel Request
+                            </button>
+                        </div>
                     </motion.div>
                 </div>
             )}
