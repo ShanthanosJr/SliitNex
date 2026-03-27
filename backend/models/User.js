@@ -7,6 +7,13 @@ const themePrefferenceSchema = new mongoose.Schema({
 }, { _id: false });
 
 const UserSchema = new mongoose.Schema({
+    username: {
+        type: String,
+        required: true,
+        unique: true,
+        trim: true,
+        minlength: 3
+    },
     sliitId: {
         type: String,
         required: true,

@@ -1,9 +1,10 @@
+const mongoose = require('mongoose');
 const User = require('../models/User');
 const Conversation = require('../models/Conversation');
 const Message = require('../models/Message');
-const mongoose = require('mongoose');
+const Community = require('../models/Community');
+const { encryptMessage, decryptMessage } = require('../utils/crypto');
 const { getSuggestedMatches } = require('../services/soulsyncMatching.service');
-const { decryptMessage } = require('../utils/crypto');
 
 // Sanitize user data recursively based on incognito context
 const sanitizeUser = (userData) => {
@@ -79,20 +80,37 @@ exports.updateProfile = async (req, res) => {
     const start = Date.now();
     try {
         const {
+            firstName, lastName, phone, age, year, semester,
             interests, hobbies, funActivities, relationshipGoals, bio, vibeTags,
             incognitoAlias, incognitoAvatar, profilePicture,
             favoriteGenres, favoriteArtists, favoriteTracks, musicProfileUrl
         } = req.body;
 
         // Validation
+        if (firstName && /[0-9!@#$%^&*(),.?":{}|<>]/.test(firstName)) {
+            return res.status(400).json({ success: false, message: 'First name cannot contain numbers or symbols' });
+        }
+        if (lastName && /[0-9!@#$%^&*(),.?":{}|<>]/.test(lastName)) {
+            return res.status(400).json({ success: false, message: 'Last name cannot contain numbers or symbols' });
+        }
+        if (phone && !/^(\+94|0)7[0-9]{8}$/.test(phone)) {
+            return res.status(400).json({ success: false, message: 'Invalid phone number format' });
+        }
+        if (age && (age < 18 || age > 100)) {
+            return res.status(400).json({ success: false, message: 'You must be at least 18 years old' });
+        }
+        if (year && (year < 1 || year > 4)) {
+            return res.status(400).json({ success: false, message: 'Year must be between 1 and 4' });
+        }
+        if (semester && (semester < 1 || semester > 2)) {
+            return res.status(400).json({ success: false, message: 'Semester must be 1 or 2' });
+        }
         if (bio && bio.length > 500) {
             return res.status(400).json({ success: false, message: 'Bio must be less than 500 characters' });
         }
-
         if (incognitoAlias && incognitoAlias.length > 50) {
             return res.status(400).json({ success: false, message: 'Incognito alias must be less than 50 characters' });
         }
-
         if (relationshipGoals && !['friends', 'study partner', 'networking', 'relationship', ''].includes(relationshipGoals)) {
             return res.status(400).json({ success: false, message: 'Invalid relationship goals selection' });
         }
@@ -109,6 +127,12 @@ exports.updateProfile = async (req, res) => {
         }
 
         // Handle other fields
+        if (firstName !== undefined) updates.firstName = firstName;
+        if (lastName !== undefined) updates.lastName = lastName;
+        if (phone !== undefined) updates.phone = phone;
+        if (age !== undefined) updates.age = parseInt(age);
+        if (year !== undefined) updates.year = parseInt(year);
+        if (semester !== undefined) updates.semester = parseInt(semester);
         if (interests !== undefined) updates.interests = Array.isArray(interests) ? interests : (interests ? interests.split(',').map(i => i.trim()).filter(i => i) : []);
         if (hobbies !== undefined) updates.hobbies = Array.isArray(hobbies) ? hobbies : (hobbies ? hobbies.split(',').map(h => h.trim()).filter(h => h) : []);
         if (funActivities !== undefined) updates.funActivities = funActivities;
@@ -127,7 +151,14 @@ exports.updateProfile = async (req, res) => {
         }
         if (favoriteTracks !== undefined) {
             try {
-                updates.favoriteTracks = typeof favoriteTracks === 'string' ? JSON.parse(favoriteTracks) : favoriteTracks;
+                if (Array.isArray(favoriteTracks)) {
+                    updates.favoriteTracks = favoriteTracks.map(t => {
+                        try { return typeof t === 'string' ? JSON.parse(t) : t; }
+                        catch (e) { return t; }
+                    });
+                } else {
+                    updates.favoriteTracks = typeof favoriteTracks === 'string' ? JSON.parse(favoriteTracks) : favoriteTracks;
+                }
             } catch (e) {
                 updates.favoriteTracks = Array.isArray(favoriteTracks) ? favoriteTracks : [];
             }
@@ -216,10 +247,20 @@ exports.getConversations = async (req, res) => {
         // Build clean conversations array applying incognito filter for other participant
         const responseList = await Promise.all(conversations.map(async c => {
             const doc = c.toObject(); // Use toObject to allow adding properties
-            doc.participants = doc.participants.map(p => {
-                if (p._id.toString() === userId.toString()) return p;
-                return sanitizeUser(p);
-            });
+            
+            if (doc.type === 'dm') {
+                doc.participants = doc.participants.map(p => {
+                    if (p._id.toString() === userId.toString()) return p;
+                    return sanitizeUser(p);
+                });
+            } else {
+                // For groups and communities, the name and icon are already in the doc
+                // We still want to sanitize participants but maybe not as strictly as DMs
+                doc.participants = doc.participants.map(p => {
+                    if (p._id.toString() === userId.toString()) return p;
+                    return sanitizeUser(p);
+                });
+            }
 
             // Calculate unread count
             const lastReadEntry = user.lastReadTimes.find(lrt => lrt.conversationId.toString() === c._id.toString());
@@ -712,10 +753,21 @@ exports.getConnections = async (req, res) => {
             pending = pending.filter(u => u.relationshipGoals === relationshipGoals);
         }
 
-        // console.log('Final counts - Accepted:', accepted.length, 'Pending:', pending.length, 'Saved:', saved.length);
+        // Fetch Groups and Communities
+        const groups = await Conversation.find({ 
+            participants: req.user._id, 
+            type: 'group' 
+        }).populate('participants', 'firstName lastName profilePicture');
+
+        const communityConvs = await Conversation.find({ 
+            participants: req.user._id, 
+            type: 'community' 
+        });
+        const communityNames = communityConvs.map(c => c.name);
+        const communities = await Community.find({ name: { $in: communityNames } });
 
         console.log('[SoulSync] getConnections took', Date.now() - start, 'ms');
-        res.json({ success: true, connections: { accepted, pending, saved } });
+        res.json({ success: true, connections: { accepted, pending, saved, groups, communities } });
     } catch (error) {
         console.error('Get connections error:', error);
         res.status(500).json({ success: false, message: error.message });
@@ -752,6 +804,47 @@ exports.saveProfile = async (req, res) => {
         res.json({ success: true, isSaved: !alreadySaved, targetUserId });
     } catch (error) {
         console.error('Save profile error:', error);
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+// Remove connection between current user and target user
+exports.removeConnection = async (req, res) => {
+    try {
+        const { targetUserId } = req.params;
+        const userId = req.user._id;
+
+        // 1. Remove from connections array for both users
+        await User.findByIdAndUpdate(userId, {
+            $pull: { connections: { userId: targetUserId } }
+        });
+        await User.findByIdAndUpdate(targetUserId, {
+            $pull: { connections: { userId: userId } }
+        });
+
+        // 2. Remove from swipes array for both users (to allow re-swiping later)
+        await User.findByIdAndUpdate(userId, {
+            $pull: { swipes: { targetUserId: targetUserId } }
+        });
+        await User.findByIdAndUpdate(targetUserId, {
+            $pull: { swipes: { targetUserId: userId } }
+        });
+
+        // 3. Find and hide the conversation
+        const conversation = await Conversation.findOne({
+            participants: { $all: [userId, targetUserId] }
+        });
+
+        if (conversation) {
+            if (!conversation.hiddenFor.some(hid => hid.toString() === userId.toString())) {
+                conversation.hiddenFor.push(userId);
+                await conversation.save();
+            }
+        }
+
+        res.json({ success: true, message: 'Connection removed successfully' });
+    } catch (error) {
+        console.error('Remove connection error:', error);
         res.status(500).json({ success: false, message: error.message });
     }
 };
@@ -935,6 +1028,132 @@ exports.uploadMedia = async (req, res) => {
         }
 
         res.json({ success: true, files: uploadedFiles });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+// ─── Group & Community Management ───────────────────────────────────────────
+
+exports.createGroup = async (req, res) => {
+    try {
+        const { name, participantIds, description } = req.body;
+        const userId = req.user._id;
+
+        if (!name || !participantIds || participantIds.length < 1) {
+            return res.status(400).json({ success: false, message: 'Group name and at least one participant are required' });
+        }
+
+        // Add creator to participants
+        const participants = Array.from(new Set([...participantIds, userId.toString()]));
+
+        const conversation = await Conversation.create({
+            name,
+            type: 'group',
+            description,
+            participants,
+            admin: userId,
+            lastMessage: `Group "${name}" created`
+        });
+
+        res.status(201).json({ success: true, conversation });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+exports.getGroups = async (req, res) => {
+    try {
+        const groups = await Conversation.find({ 
+            participants: req.user._id, 
+            type: 'group' 
+        }).populate('participants', 'firstName lastName profilePicture');
+        
+        res.json({ success: true, groups });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+exports.getCommunities = async (req, res) => {
+    try {
+        // Find communities the user is a member of (via conversations)
+        const conversations = await Conversation.find({ 
+            participants: req.user._id, 
+            type: 'community' 
+        });
+        
+        const communityIds = conversations.map(c => c.name); // Using name as a link for now or we could use metadata
+        const communities = await Community.find({ name: { $in: communityIds } });
+        
+        res.json({ success: true, communities });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+exports.getDiscoverableCommunities = async (req, res) => {
+    try {
+        const communities = await Community.find({ isPublic: true });
+        res.json({ success: true, communities });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+exports.joinCommunity = async (req, res) => {
+    try {
+        const { communityId } = req.params;
+        const userId = req.user._id;
+
+        const community = await Community.findById(communityId);
+        if (!community) return res.status(404).json({ success: false, message: 'Community not found' });
+
+        let conversation = await Conversation.findById(community.conversationId);
+        if (!conversation) {
+            // Create if missing (sanity check)
+            conversation = await Conversation.create({
+                name: community.name,
+                type: 'community',
+                participants: [userId],
+                groupIcon: community.icon,
+                description: community.description
+            });
+            community.conversationId = conversation._id;
+            await community.save();
+        } else {
+            if (!conversation.participants.includes(userId)) {
+                conversation.participants.push(userId);
+                await conversation.save();
+            }
+        }
+
+        community.memberCount = conversation.participants.length;
+        await community.save();
+
+        res.json({ success: true, message: `Joined ${community.name}` });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+exports.leaveCommunity = async (req, res) => {
+    try {
+        const { communityId } = req.params;
+        const userId = req.user._id;
+
+        const community = await Community.findById(communityId);
+        if (!community) return res.status(404).json({ success: false, message: 'Community not found' });
+
+        const conversation = await Conversation.findById(community.conversationId);
+        if (conversation) {
+            conversation.participants = conversation.participants.filter(p => p.toString() !== userId.toString());
+            await conversation.save();
+            community.memberCount = conversation.participants.length;
+            await community.save();
+        }
+
+        res.json({ success: true, message: `Left ${community.name}` });
     } catch (error) {
         res.status(500).json({ success: false, message: error.message });
     }

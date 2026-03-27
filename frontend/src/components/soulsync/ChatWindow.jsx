@@ -201,7 +201,11 @@ const ChatWindow = ({ conversationId, targetUserId, onConversationCreated }) => 
         return <div className="flex-1 flex items-center justify-center font-serif text-xl italic text-text-muted">Loading...</div>;
     }
 
-    const partner = conversation.participants.find(p => String(p._id) !== String(user._id)) || conversation.participants[0];
+    const isGroup = conversation?.type === 'group';
+    const isCommunity = conversation?.type === 'community';
+    const partner = !isGroup && !isCommunity ? conversation.participants.find(p => String(p._id) !== String(user._id)) || conversation.participants[0] : null;
+    const chatTitle = isGroup || isCommunity ? conversation.name : `${partner?.firstName} ${partner?.lastName}`;
+    const chatIcon = isGroup || isCommunity ? (conversation.groupIcon || (isCommunity ? '🏛️' : '👥')) : (partner?.profilePicture || partner?.firstName?.[0]);
 
     return (
         <div className="flex-1 flex flex-col h-full relative">
@@ -210,18 +214,31 @@ const ChatWindow = ({ conversationId, targetUserId, onConversationCreated }) => 
                 <div className="flex items-center space-x-4">
                     <div
                         className="w-12 h-12 rounded-full bg-soft-surface shadow-sm flex items-center justify-center font-serif text-accent text-2xl overflow-hidden cursor-pointer"
-                        onClick={() => navigate(`/soulsync/profile/view/${partner?._id}`)}
+                        onClick={() => !isGroup && !isCommunity && navigate(`/soulsync/profile/view/${partner?._id}`)}
                     >
-                        {partner?.profilePicture ? <img src={partner.profilePicture} alt="Avatar" className="w-full h-full object-cover rounded-full" /> : partner?.firstName[0]}
+                        {typeof chatIcon === 'string' && chatIcon.length > 2 ? (
+                            <img src={chatIcon} alt="Avatar" className="w-full h-full object-cover rounded-full" />
+                        ) : (
+                            <span className="text-2xl">{chatIcon}</span>
+                        )}
                     </div>
                     <div className="flex flex-col">
-                        <span className="font-serif text-2xl text-primary">{partner?.firstName} {partner?.lastName}</span>
+                        <span className="font-serif text-2xl text-primary">{chatTitle}</span>
                         <div className="flex flex-col text-xs text-text-muted font-light space-y-1">
-                            <span>{formatTimeAgo(conversation?.lastUpdated)}</span>
-                            {partner && (
-                                <span>
-                                    Goal: {partner.relationshipGoals || 'Networking'}
+                            {isGroup || isCommunity ? (
+                                <span className="flex items-center gap-2">
+                                    <span className="w-1.5 h-1.5 rounded-full bg-green-400 animate-pulse" />
+                                    {conversation.participants.length} members • {isCommunity ? 'Community Hub' : 'Group Chat'}
                                 </span>
+                            ) : (
+                                <>
+                                    <span>{formatTimeAgo(conversation?.lastUpdated)}</span>
+                                    {partner && (
+                                        <span>
+                                            Goal: {partner.relationshipGoals || 'Networking'}
+                                        </span>
+                                    )}
+                                </>
                             )}
                         </div>
                     </div>
@@ -246,9 +263,23 @@ const ChatWindow = ({ conversationId, targetUserId, onConversationCreated }) => 
                             // ✅ Fix: sender can be a string id OR a populated object — normalise both
                             const isMe = getSenderId(msg.sender) === String(user._id);
                             return (
-                                <div key={msg._id || i} className={`flex ${isMe ? 'justify-end' : 'justify-start'} group`}>
+                                <div key={msg._id || i} className={`flex ${isMe ? 'justify-end' : 'justify-start'} group items-end gap-2`}>
+                                    {!isMe && (isGroup || isCommunity) && (
+                                        <div className="w-6 h-6 rounded-full bg-soft-surface flex items-center justify-center overflow-hidden shrink-0 mb-1 border border-divider">
+                                            {msg.sender?.profilePicture ? (
+                                                <img src={msg.sender.profilePicture} alt="sender" className="w-full h-full object-cover" />
+                                            ) : (
+                                                <span className="text-[10px] uppercase font-bold text-primary">{msg.sender?.firstName?.[0] || '?'}</span>
+                                            )}
+                                        </div>
+                                    )}
                                     <div className="relative max-w-[75%]">
-                                        <div className={`px-6 py-4 rounded-[20px] shadow-sm ${isMe ? 'bg-primary text-background rounded-tr-sm' : 'bg-soft-surface text-text rounded-tl-sm'}`}>
+                                        {!isMe && (isGroup || isCommunity) && (
+                                            <p className="text-[9px] font-bold text-primary/60 ml-2 mb-1 uppercase tracking-widest">
+                                                {msg.sender?.firstName}
+                                            </p>
+                                        )}
+                                        <div className={`px-6 py-4 shadow-sm transition-all duration-300 ${isMe ? 'bg-primary text-background rounded-[20px] rounded-br-[4px]' : 'bg-soft-surface text-text rounded-[20px] rounded-bl-[4px] border border-divider/40'}`}>
                                             {(!msg.type || msg.type === 'text') && msg.content ? (
                                                 <p className="text-sm font-light leading-relaxed">{msg.content}</p>
                                             ) : (msg.type === 'image' || msg.type === 'document' || msg.type === 'audio') ? (
