@@ -129,6 +129,7 @@ const BountyDetails = () => {
             const validationError = validateEditField(key, editForm[key]);
             if (validationError) {
                 nextErrors[key] = validationError;
+                console.log(`Validation error in ${key}: ${validationError}`); // Debug log for validation errors
             }
         });
 
