@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useSelector } from 'react-redux';
-import { useNavigate } from 'react-router-dom';
+
+import { useNavigate, useLocation } from 'react-router-dom';
 import { useChatSocket } from '../../hooks/useChatSocket';
 import { useSoulSync } from '../../hooks/useSoulSync';
 import SuggestedOpeners from './SuggestedOpeners';
@@ -22,12 +23,17 @@ const ChatWindow = ({ conversationId, targetUserId, onConversationCreated }) => 
     const { user } = useSelector(state => state.auth);
     const { apiCall } = useSoulSync();
     const navigate = useNavigate();
+    const location = useLocation();
+
 
     const [conversation, setConversation] = useState(null);
     const [msgInput, setMsgInput] = useState('');
     const [showEmojiPicker, setShowEmojiPicker] = useState(false);
     const [showMediaUpload, setShowMediaUpload] = useState(false);
     const [showVoiceRecorder, setShowVoiceRecorder] = useState(false);
+    const [showMusicPicker, setShowMusicPicker] = useState(false);
+    const [myFavorites, setMyFavorites] = useState([]);
+
     const messagesEndRef = useRef(null);
 
     const { messages, loadInitialMessages, typingUsers, emitTyping } = useChatSocket(conversationId);
@@ -67,6 +73,15 @@ const ChatWindow = ({ conversationId, targetUserId, onConversationCreated }) => 
             return;
         }
 
+        const loadMyFavorites = async () => {
+            try {
+                const data = await apiCall('/profile/me');
+                if (data.success) setMyFavorites(data.profile.favoriteTracks || []);
+            } catch (e) { console.error('Failed to load favorites', e); }
+        };
+        loadMyFavorites();
+
+
         const loadChat = async () => {
             try {
                 const data = await apiCall(`/conversations/${conversationId}`);
@@ -85,7 +100,18 @@ const ChatWindow = ({ conversationId, targetUserId, onConversationCreated }) => 
         scrollToBottom();
     }, [messages, typingUsers]);
 
+    // Handle shared track from navigation state
+    useEffect(() => {
+        if (location.state?.sharedTrack && conversationId) {
+            const track = location.state.sharedTrack;
+            sendMessage({ type: 'music', music: track });
+            // Clear state so it doesn't send again on refresh
+            navigate(location.pathname, { replace: true, state: {} });
+        }
+    }, [location.state, conversationId]);
+
     const scrollToBottom = () => {
+
         messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
     };
 
@@ -227,11 +253,32 @@ const ChatWindow = ({ conversationId, targetUserId, onConversationCreated }) => 
                                                 <p className="text-sm font-light leading-relaxed">{msg.content}</p>
                                             ) : (msg.type === 'image' || msg.type === 'document' || msg.type === 'audio') ? (
                                                 <MediaMessage message={msg} isMe={isMe} />
+                                            ) : msg.type === 'music' ? (
+                                                <div className="flex flex-col space-y-3 min-w-[200px]">
+                                                    <div className="flex items-center gap-3">
+                                                        <div className="w-8 h-8 rounded-full bg-background/20 flex items-center justify-center text-lg">
+                                                            🎵
+                                                        </div>
+                                                        <div className="overflow-hidden">
+                                                            <p className="text-xs font-bold truncate">{msg.music?.title}</p>
+                                                            <p className="text-[10px] opacity-80 truncate">{msg.music?.artist}</p>
+                                                        </div>
+                                                    </div>
+                                                    <a 
+                                                        href={msg.music?.url} 
+                                                        target="_blank" 
+                                                        rel="noopener noreferrer"
+                                                        className={`text-center py-2 rounded-lg text-[10px] font-bold uppercase tracking-widest transition-all ${isMe ? 'bg-background text-primary hover:bg-background/90' : 'bg-primary text-background hover:bg-primary/90'}`}
+                                                    >
+                                                        Play Track
+                                                    </a>
+                                                </div>
                                             ) : (
                                                 <p className="text-sm font-light leading-relaxed text-text-muted italic">
                                                     {msg.type ? `Unsupported message type: ${msg.type}` : 'Message content unavailable'}
                                                 </p>
                                             )}
+
                                         </div>
                                         <MessageReactions
                                             messageId={msg._id}
@@ -313,6 +360,55 @@ const ChatWindow = ({ conversationId, targetUserId, onConversationCreated }) => 
                     >
                         <span className="text-lg">🎤</span>
                     </button>
+
+                    {/* Music Button */}
+                    <div className="relative">
+                        <button
+                            type="button"
+                            onClick={() => setShowMusicPicker(!showMusicPicker)}
+                            className="mb-2 w-10 h-10 rounded-full border border-divider bg-surface flex items-center justify-center text-text-muted hover:bg-soft-surface hover:text-text transition-colors"
+                            title="Share a track"
+                        >
+                            <span className="text-lg">🎵</span>
+                        </button>
+                        {showMusicPicker && (
+                            <div className="absolute bottom-full left-0 mb-4 w-64 bg-surface border border-divider rounded-2xl shadow-xl overflow-hidden z-50 animate-fade-in">
+                                <div className="p-4 border-b border-divider bg-soft-surface">
+                                    <p className="text-[10px] font-bold uppercase tracking-widest text-primary">Your Favorites</p>
+                                </div>
+                                <div className="max-h-60 overflow-y-auto p-2 space-y-1">
+                                    {myFavorites.length > 0 ? (
+                                        myFavorites.map((track, idx) => (
+                                            <button
+                                                key={idx}
+                                                type="button"
+                                                onClick={() => {
+                                                    sendMessage({ type: 'music', music: track });
+                                                    setShowMusicPicker(false);
+                                                }}
+                                                className="w-full text-left p-2 hover:bg-soft-surface rounded-lg transition-colors group"
+                                            >
+                                                <p className="text-xs font-bold text-text group-hover:text-primary truncate">{track.title}</p>
+                                                <p className="text-[10px] text-text-muted truncate">{track.artist}</p>
+                                            </button>
+                                        ))
+                                    ) : (
+                                        <p className="p-4 text-xs text-text-muted italic text-center">No favorites added yet.</p>
+                                    )}
+                                </div>
+                                <div className="p-2 bg-soft-surface border-t border-divider">
+                                    <button 
+                                        type="button"
+                                        onClick={() => navigate('/soulsync/music')}
+                                        className="w-full py-2 text-[9px] font-bold uppercase tracking-widest text-text-muted hover:text-primary transition-colors text-center"
+                                    >
+                                        Manage Music
+                                    </button>
+                                </div>
+                            </div>
+                        )}
+                    </div>
+
 
                     <textarea
                         rows="1"

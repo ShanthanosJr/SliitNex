@@ -33,8 +33,12 @@ const ProfileEditPage = () => {
         vibeTags: user?.vibeTags ? user.vibeTags.join(', ') : '',
         incognitoAlias: user?.incognitoAlias || '',
         incognitoAvatar: user?.incognitoAvatar || '',
-        profilePictures: user?.profilePictures || []
+        profilePictures: user?.profilePictures || [],
+        favoriteGenres: user?.favoriteGenres ? user.favoriteGenres.join(', ') : '',
+        favoriteArtists: user?.favoriteArtists ? user.favoriteArtists.join(', ') : '',
+        favoriteTracks: user?.favoriteTracks || []
     });
+
 
     const [msg, setMsg] = useState('');
 
@@ -67,6 +71,10 @@ const ProfileEditPage = () => {
             formDataToSend.append('bio', formData.bio);
             formDataToSend.append('incognitoAlias', formData.incognitoAlias);
             formDataToSend.append('incognitoAvatar', formData.incognitoAvatar);
+            formDataToSend.append('favoriteGenres', formData.favoriteGenres);
+            formDataToSend.append('favoriteArtists', formData.favoriteArtists);
+            formDataToSend.append('favoriteTracks', JSON.stringify(formData.favoriteTracks));
+
 
             const data = await apiCall('/profile', 'PATCH', formDataToSend, true); // true for FormData
             
@@ -143,7 +151,61 @@ const ProfileEditPage = () => {
                                         <label className="block text-[10px] font-bold tracking-[0.15em] uppercase text-text-muted mb-3">Hobbies <span className="text-text-muted font-normal normal-case tracking-normal">(Comma Separated)</span></label>
                                         <input type="text" value={formData.hobbies} onChange={e => setFormData({ ...formData, hobbies: e.target.value })} className="w-full bg-transparent border-b border-divider text-lg font-light pb-2 focus:outline-none focus:border-text transition-colors placeholder-text-muted" placeholder="e.g. Gallery hopping, Reading" />
                                     </div>
+
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                                        <div>
+                                            <label className="block text-[10px] font-bold tracking-[0.15em] uppercase text-text-muted mb-3">Favorite Music Genres <span className="text-text-muted font-normal normal-case tracking-normal">(Comma Separated)</span></label>
+                                            <input type="text" value={formData.favoriteGenres} onChange={e => setFormData({ ...formData, favoriteGenres: e.target.value })} className="w-full bg-transparent border-b border-divider text-lg font-light pb-2 focus:outline-none focus:border-text transition-colors placeholder-text-muted" placeholder="e.g. Dream Pop, Lo-fi, Jazz" />
+                                        </div>
+                                        <div>
+                                            <label className="block text-[10px] font-bold tracking-[0.15em] uppercase text-text-muted mb-3">Top Artists <span className="text-text-muted font-normal normal-case tracking-normal">(Comma Separated)</span></label>
+                                            <input type="text" value={formData.favoriteArtists} onChange={e => setFormData({ ...formData, favoriteArtists: e.target.value })} className="w-full bg-transparent border-b border-divider text-lg font-light pb-2 focus:outline-none focus:border-text transition-colors placeholder-text-muted" placeholder="e.g. Beach House, Chet Baker" />
+                                        </div>
+                                    </div>
+
+                                    <div className="space-y-4">
+                                        <label className="block text-[10px] font-bold tracking-[0.15em] uppercase text-text-muted mb-3">Favorite Tracks</label>
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                            {formData.favoriteTracks.map((track, idx) => (
+                                                <div key={idx} className="p-4 bg-soft-surface border border-divider rounded-xl relative group">
+                                                    <button 
+                                                        type="button" 
+                                                        onClick={() => {
+                                                            const newTracks = formData.favoriteTracks.filter((_, i) => i !== idx);
+                                                            setFormData({ ...formData, favoriteTracks: newTracks });
+                                                        }}
+                                                        className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity text-red-500 hover:text-red-700"
+                                                    >
+                                                        Delete
+                                                    </button>
+                                                    <p className="text-sm font-bold text-text truncate">{track.title || 'Untitled'}</p>
+                                                    <p className="text-[10px] text-text-muted italic truncate">{track.artist || 'Unknown'}</p>
+                                                </div>
+                                            ))}
+                                            {formData.favoriteTracks.length < 5 && (
+                                                <button 
+                                                    type="button"
+                                                    onClick={() => {
+                                                        const title = prompt('Enter track title:');
+                                                        const artist = prompt('Enter artist name:');
+                                                        const url = prompt('Enter external URL (Spotify/YouTube):');
+                                                        if (title && artist && url) {
+                                                            setFormData({ 
+                                                                ...formData, 
+                                                                favoriteTracks: [...formData.favoriteTracks, { title, artist, url }] 
+                                                            });
+                                                        }
+                                                    }}
+                                                    className="p-4 border border-dashed border-divider rounded-xl flex flex-col items-center justify-center hover:border-primary transition-colors text-text-muted hover:text-primary"
+                                                >
+                                                    <span className="text-xl">+</span>
+                                                    <span className="text-[10px] font-bold tracking-widest uppercase">Add Track</span>
+                                                </button>
+                                            )}
+                                        </div>
+                                    </div>
                                 </div>
+
 
                                 <div className="space-y-8 pt-6">
                                     <h3 className="font-serif text-2xl text-primary border-b border-divider pb-2">Vibe & Intentions</h3>

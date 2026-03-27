@@ -11,6 +11,12 @@ const MessageSchema = new mongoose.Schema({
     fileSize: { type: Number }, // For documents and audio
     duration: { type: Number }, // For audio messages (in seconds)
     isRead: { type: Boolean, default: false },
+    music: {
+        title: String,
+        artist: String,
+        url: String,
+        addedByUserId: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }
+    },
     reactions: [{
         userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
         emoji: { type: String, required: true },

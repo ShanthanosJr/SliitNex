@@ -18,9 +18,24 @@ const ConversationList = ({
     onSelectConversation,
     suggestedProfiles = [],
     onStartChatFromSuggestion,
+    onPinConversation,
+    onFavoriteConversation,
+    onDeleteConversation,
 }) => {
     const { user }  = useSelector((state) => state.auth);
     const navigate  = useNavigate();
+    const [openMenuId, setOpenMenuId] = React.useState(null);
+
+    const toggleMenu = (e, id) => {
+        e.stopPropagation();
+        setOpenMenuId(openMenuId === id ? null : id);
+    };
+
+    React.useEffect(() => {
+        const handleClickOutside = () => setOpenMenuId(null);
+        window.addEventListener('click', handleClickOutside);
+        return () => window.removeEventListener('click', handleClickOutside);
+    }, []);
 
     const formatTimeAgo = (date) => {
         const now     = new Date();
@@ -111,9 +126,21 @@ const ConversationList = ({
                             {/* Text */}
                             <div className="flex-1 overflow-hidden">
                                 <div className="flex justify-between items-center">
-                                    <p className="font-serif text-lg text-text truncate leading-tight">
-                                        {partner.firstName} {partner.lastName}
-                                    </p>
+                                    <div className="flex items-center space-x-2 overflow-hidden">
+                                        <p className="font-serif text-lg text-text truncate leading-tight">
+                                            {partner.firstName} {partner.lastName}
+                                        </p>
+                                        {conv.isPinned && (
+                                            <span className="text-primary" title="Pinned">
+                                                <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="17" x2="12" y2="22"></line><path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.79-.9A2 2 0 0 1 15 10.76V6a3 3 0 0 0-3-3 3 3 0 0 0-3 3v4.76a2 2 0 0 1-1.11 1.79l-1.79.9A2 2 0 0 0 5 15.24Z"></path></svg>
+                                            </span>
+                                        )}
+                                        {conv.isFavorite && (
+                                            <span className="text-accent" title="Favorite">
+                                                <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"></path></svg>
+                                            </span>
+                                        )}
+                                    </div>
                                     <span className="text-[10px] text-text-muted font-light shrink-0 ml-2">
                                         {formatTimeAgo(conv.lastUpdated)}
                                     </span>
@@ -138,6 +165,51 @@ const ConversationList = ({
                                         })()}
                                     </span>
                                 </div>
+                            </div>
+
+                            {/* Menu Button */}
+                            <div className="relative">
+                                <button
+                                    onClick={(e) => toggleMenu(e, conv._id)}
+                                    className="p-2 hover:bg-surface rounded-full transition-colors text-text-muted hover:text-text"
+                                >
+                                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="1"/><circle cx="12" cy="5" r="1"/><circle cx="12" cy="19" r="1"/></svg>
+                                </button>
+
+                                <AnimatePresence>
+                                    {openMenuId === conv._id && (
+                                        <motion.div
+                                            initial={{ opacity: 0, scale: 0.95, y: -10 }}
+                                            animate={{ opacity: 1, scale: 1, y: 0 }}
+                                            exit={{ opacity: 0, scale: 0.95, y: -10 }}
+                                            className="absolute right-0 mt-2 w-48 bg-soft-surface border border-divider rounded-xl shadow-xl z-50 overflow-hidden"
+                                            onClick={(e) => e.stopPropagation()}
+                                        >
+                                            <button
+                                                onClick={(e) => { e.stopPropagation(); onPinConversation(conv._id); setOpenMenuId(null); }}
+                                                className="w-full text-left px-4 py-3 text-sm hover:bg-surface transition-colors flex items-center space-x-3"
+                                            >
+                                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="17" x2="12" y2="22"></line><path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.79-.9A2 2 0 0 1 15 10.76V6a3 3 0 0 0-3-3 3 3 0 0 0-3 3v4.76a2 2 0 0 1-1.11 1.79l-1.79.9A2 2 0 0 0 5 15.24Z"></path></svg>
+                                                <span>{conv.isPinned ? 'Unpin Chat' : 'Pin Chat'}</span>
+                                            </button>
+                                            <button
+                                                onClick={(e) => { e.stopPropagation(); onFavoriteConversation(conv._id); setOpenMenuId(null); }}
+                                                className="w-full text-left px-4 py-3 text-sm hover:bg-surface transition-colors flex items-center space-x-3"
+                                            >
+                                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"></path></svg>
+                                                <span>{conv.isFavorite ? 'Remove Favorite' : 'Add to Favorites'}</span>
+                                            </button>
+                                            <div className="border-t border-divider"></div>
+                                            <button
+                                                onClick={(e) => { e.stopPropagation(); onDeleteConversation(conv._id); setOpenMenuId(null); }}
+                                                className="w-full text-left px-4 py-3 text-sm hover:bg-error/10 text-error transition-colors flex items-center space-x-3"
+                                            >
+                                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18"></path><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"></path><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"></path></svg>
+                                                <span>Delete Chat</span>
+                                            </button>
+                                        </motion.div>
+                                    )}
+                                </AnimatePresence>
                             </div>
                         </motion.div>
                     );

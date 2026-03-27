@@ -427,7 +427,90 @@ const SoulSyncProfilePage = () => {
 
                     {/* Sidebar */}
                     <div className="space-y-8">
+                        {/* Music & Vibe Section */}
+                        <motion.div
+                            className="bg-surface border border-divider p-8 rounded-xl"
+                            variants={fadeUp}
+                            custom={0}
+                            initial="hidden"
+                            whileInView="show"
+                            viewport={{ once: true }}
+                        >
+                            <span className="text-[10px] font-bold tracking-[0.2em] uppercase text-text-muted mb-6 block">Music & Vibe</span>
+
+                            {/* Genres */}
+                            {profile.favoriteGenres && profile.favoriteGenres.length > 0 && (
+                                <div className="mb-6">
+                                    <span className="text-[10px] font-bold uppercase text-text-muted mb-3 block opacity-70">Genres</span>
+                                    <div className="flex flex-wrap gap-2">
+                                        {profile.favoriteGenres.map((genre, idx) => (
+                                            <span key={idx} className="text-[10px] bg-primary/5 text-primary border border-primary/20 px-2 py-1 rounded">
+                                                {genre}
+                                            </span>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
+
+                            {/* Top Artists */}
+                            {profile.favoriteArtists && profile.favoriteArtists.length > 0 && (
+                                <div className="mb-6">
+                                    <span className="text-[10px] font-bold uppercase text-text-muted mb-3 block opacity-70">Top Artists</span>
+                                    <div className="space-y-1">
+                                        {profile.favoriteArtists.slice(0, 3).map((artist, idx) => (
+                                            <p key={idx} className="text-sm text-text-secondary font-serif italic">
+                                                {artist}
+                                            </p>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
+
+                            {/* Favorite Tracks */}
+                            {profile.favoriteTracks && profile.favoriteTracks.length > 0 && (
+                                <div>
+                                    <span className="text-[10px] font-bold uppercase text-text-muted mb-3 block opacity-70">Favorite Tracks</span>
+                                    <div className="space-y-3">
+                                        {profile.favoriteTracks.map((track, idx) => (
+                                            <div key={idx} className="flex items-center justify-between gap-3 p-2 bg-soft-surface rounded-lg border border-divider hover:border-primary/30 transition-colors">
+                                                <div className="overflow-hidden">
+                                                    <p className="text-xs font-bold text-text truncate">{track.title}</p>
+                                                    <p className="text-[10px] text-text-muted truncate">{track.artist}</p>
+                                                </div>
+                                                <a
+                                                    href={track.url}
+                                                    target="_blank"
+                                                    rel="noopener noreferrer"
+                                                    className="px-2 py-1 bg-surface border border-divider rounded text-[9px] font-bold uppercase tracking-widest hover:bg-primary hover:text-background transition-all whitespace-nowrap"
+                                                >
+                                                    Open
+                                                </a>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
+
+                            {(!profile.favoriteGenres?.length && !profile.favoriteArtists?.length && !profile.favoriteTracks?.length) && (
+                                <p className="text-xs text-text-muted italic">Music taste not shared yet</p>
+                            )}
+
+                            {profile.musicProfileUrl && (
+                                <div className="mt-6 pt-6 border-t border-divider">
+                                    <a
+                                        href={profile.musicProfileUrl}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="text-[10px] font-bold uppercase tracking-widest text-primary hover:underline flex items-center gap-2"
+                                    >
+                                        Visit Music Profile <span className="text-lg">↗</span>
+                                    </a>
+                                </div>
+                            )}
+                        </motion.div>
+
                         {/* Vibe Tags */}
+
                         {profile.vibeTags && profile.vibeTags.length > 0 && (
                             <motion.div
                                 className="bg-surface border border-divider p-8 rounded-xl"
