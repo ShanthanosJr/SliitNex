@@ -72,8 +72,11 @@ const ConversationList = ({
             {/* ── Active conversations ── */}
             <AnimatePresence initial={false}>
                 {hasConversations && conversations.map((conv, i) => {
-                    const partner  = conv.participants.find(p => p._id !== user._id) || conv.participants[0];
+                    const isGroup = conv.type === 'group';
+                    const isCommunity = conv.type === 'community';
+                    const partner  = !isGroup && !isCommunity ? conv.participants.find(p => p._id !== user._id) || conv.participants[0] : null;
                     const isActive = activeConversationId === conv._id;
+                    const displayName = isGroup || isCommunity ? conv.name : `${partner?.firstName} ${partner?.lastName}`;
 
                     return (
                         <motion.div
@@ -99,10 +102,12 @@ const ConversationList = ({
                                     className="w-12 h-12 bg-surface rounded-full flex items-center justify-center
                                                font-serif text-2xl text-primary shadow-sm overflow-hidden"
                                 >
-                                    {partner.profilePicture ? (
+                                     {isGroup || isCommunity ? (
+                                        <span className="text-2xl">{conv.groupIcon || (isCommunity ? '🏛️' : '👥')}</span>
+                                    ) : partner?.profilePicture ? (
                                         <img src={partner.profilePicture} alt="avatar" className="w-full h-full object-cover rounded-full" />
                                     ) : (
-                                        partner.firstName[0]
+                                        partner?.firstName?.[0] || '?'
                                     )}
                                 </motion.div>
 
@@ -128,8 +133,13 @@ const ConversationList = ({
                                 <div className="flex justify-between items-center">
                                     <div className="flex items-center space-x-2 overflow-hidden">
                                         <p className="font-serif text-lg text-text truncate leading-tight">
-                                            {partner.firstName} {partner.lastName}
+                                            {displayName}
                                         </p>
+                                        {(isGroup || isCommunity) && (
+                                            <span className={`text-[8px] font-bold uppercase tracking-widest px-1.5 py-0.5 rounded border ${isCommunity ? 'border-primary text-primary' : 'border-text-muted text-text-muted'}`}>
+                                                {conv.type}
+                                            </span>
+                                        )}
                                         {conv.isPinned && (
                                             <span className="text-primary" title="Pinned">
                                                 <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="17" x2="12" y2="22"></line><path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.79-.9A2 2 0 0 1 15 10.76V6a3 3 0 0 0-3-3 3 3 0 0 0-3 3v4.76a2 2 0 0 1-1.11 1.79l-1.79.9A2 2 0 0 0 5 15.24Z"></path></svg>

@@ -61,7 +61,7 @@ export const fetchConnections = createAsyncThunk(
 
 const initialState = {
     feed: [],
-    connections: { accepted: [], pending: [], saved: [] },
+    connections: { accepted: [], pending: [], saved: [], groups: [], communities: [] },
     loadingFeed: false,
     loadingConnections: false,
     error: null,

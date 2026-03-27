@@ -23,6 +23,16 @@ router.post('/save', protect, soulsyncController.saveProfile);
 router.post('/connect', protect, soulsyncController.connectUser);
 router.get('/connection-status/:targetUserId', protect, soulsyncController.checkConnectionStatus);
 router.get('/connections', protect, soulsyncController.getConnections);
+router.delete('/connections/:targetUserId', protect, soulsyncController.removeConnection);
+
+// Group & Community Routes
+router.post('/groups', protect, soulsyncController.createGroup);
+router.get('/groups', protect, soulsyncController.getGroups);
+router.get('/communities', protect, soulsyncController.getCommunities);
+router.get('/communities/discover', protect, soulsyncController.getDiscoverableCommunities);
+router.post('/communities/:communityId/join', protect, soulsyncController.joinCommunity);
+router.post('/communities/:communityId/leave', protect, soulsyncController.leaveCommunity);
+
 router.get('/music/feed', protect, soulsyncController.getMusicFeed);
 
 
