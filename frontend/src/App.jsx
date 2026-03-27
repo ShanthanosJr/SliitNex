@@ -15,6 +15,8 @@ import ConnectionListPage from './pages/soulsync/ConnectionListPage';
 import SoulSyncProfilePage from './pages/soulsync/SoulSyncProfilePage';
 import ChatPage from './pages/soulsync/ChatPage';
 import ProfileEditPage from './pages/soulsync/ProfileEditPage';
+import SoulSyncMusicPage from './pages/soulsync/SoulSyncMusicPage';
+
 
 const ProtectedRoute = ({ children }) => {
   const { isAuthenticated } = useSelector((state) => state.auth);
@@ -43,6 +45,8 @@ function App() {
           <Route path="/soulsync/chat" element={<ProtectedRoute><ChatPage /></ProtectedRoute>} />
           <Route path="/soulsync/chat/:conversationId" element={<ProtectedRoute><ChatPage /></ProtectedRoute>} />
           <Route path="/soulsync/profile" element={<ProtectedRoute><ProfileEditPage /></ProtectedRoute>} />
+          <Route path="/soulsync/music" element={<ProtectedRoute><SoulSyncMusicPage /></ProtectedRoute>} />
+
         </Routes>
       </main>
     </ThemeProvider>

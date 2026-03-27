@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useSoulSync } from '../../hooks/useSoulSync';
 import { useDispatch, useSelector } from 'react-redux';
@@ -14,6 +14,8 @@ const MatchesPage = () => {
     const { feed: matches, loadingFeed: loading, filters, needsRefresh } = useSelector(state => state.soulSync);
     
     const [isFilterDrawerOpen, setIsFilterDrawerOpen] = useState(false);
+    const [goalFilter, setGoalFilter] = useState('any');
+
 
     useEffect(() => {
         if (needsRefresh || matches.length === 0) {
@@ -118,12 +120,14 @@ const MatchesPage = () => {
                         <div className="text-center py-32 font-serif text-2xl text-text-muted italic">Scanning for connections...</div>
                     ) : matches.length > 0 ? (
                         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-12">
-                            {matches.map(({ profile, score, commonInterests }, i) => (
+                            {matches.map(({ profile, score, commonInterests, commonGenres, commonArtists }, i) => (
                                 <MatchCard
                                     key={profile._id}
                                     profile={profile}
                                     score={score}
                                     commonInterests={commonInterests}
+                                    commonGenres={commonGenres}
+                                    commonArtists={commonArtists}
                                     onOpenChat={handleOpenChat}
                                     index={i}
                                 />

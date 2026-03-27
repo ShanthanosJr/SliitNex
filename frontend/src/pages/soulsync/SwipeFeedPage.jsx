@@ -158,7 +158,9 @@ const SwipeFeedPage = () => {
                     <AnimatePresence>
                         {stack.map((match, index) => {
                             const isTop = index === 0;
-                            const { profile, score } = match;
+                            const { profile, score, commonGenres, commonArtists } = match;
+                            const hasMusicOverlap = (commonGenres?.length > 0) || (commonArtists?.length > 0);
+
 
                             // Resolve photo with fallback
                             const photos = Array.isArray(profile.profilePictures) ? profile.profilePictures.filter(Boolean) : [];
@@ -206,6 +208,20 @@ const SwipeFeedPage = () => {
                                             <div className="absolute top-3 right-3 bg-background/90 backdrop-blur-md px-3 py-1.5 rounded-full border border-divider shadow-sm">
                                                 <span className="text-[10px] font-bold tracking-widest uppercase text-text-secondary">Trust: {profile.trustScore || 50}</span>
                                             </div>
+
+                                            {hasMusicOverlap && (
+                                                <div className="absolute bottom-3 left-3 bg-primary/20 backdrop-blur-md px-3 py-1.5 rounded-full border border-primary/30 shadow-sm">
+                                                    <span className="text-[10px] font-bold tracking-widest uppercase text-primary flex items-center gap-1">
+                                                        <svg className="w-3 h-3" fill="currentColor" viewBox="0 0 24 24">
+                                                            <path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z" />
+                                                        </svg>
+                                                        Music vibe: {[
+                                                            commonGenres?.length > 0 ? `${commonGenres.length} shared genre${commonGenres.length > 1 ? 's' : ''}` : null,
+                                                            commonArtists?.length > 0 ? `${commonArtists.length} shared artist${commonArtists.length > 1 ? 's' : ''}` : null
+                                                        ].filter(Boolean).join(' · ')}
+                                                    </span>
+                                                </div>
+                                            )}
                                         </div>
 
                                         {/* Content Section */}

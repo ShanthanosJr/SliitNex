@@ -80,7 +80,8 @@ exports.updateProfile = async (req, res) => {
     try {
         const {
             interests, hobbies, funActivities, relationshipGoals, bio, vibeTags,
-            incognitoAlias, incognitoAvatar, profilePicture
+            incognitoAlias, incognitoAvatar, profilePicture,
+            favoriteGenres, favoriteArtists, favoriteTracks, musicProfileUrl
         } = req.body;
 
         // Validation
@@ -116,6 +117,24 @@ exports.updateProfile = async (req, res) => {
         if (vibeTags !== undefined) updates.vibeTags = Array.isArray(vibeTags) ? vibeTags : (vibeTags ? vibeTags.split(',').map(v => v.trim()).filter(v => v) : []);
         if (incognitoAlias !== undefined) updates.incognitoAlias = incognitoAlias;
         if (incognitoAvatar !== undefined) updates.incognitoAvatar = incognitoAvatar;
+
+        // Music fields
+        if (favoriteGenres !== undefined) {
+            updates.favoriteGenres = Array.isArray(favoriteGenres) ? favoriteGenres : (favoriteGenres ? favoriteGenres.split(',').map(g => g.trim()).filter(Boolean) : []);
+        }
+        if (favoriteArtists !== undefined) {
+            updates.favoriteArtists = Array.isArray(favoriteArtists) ? favoriteArtists : (favoriteArtists ? favoriteArtists.split(',').map(a => a.trim()).filter(Boolean) : []);
+        }
+        if (favoriteTracks !== undefined) {
+            try {
+                updates.favoriteTracks = typeof favoriteTracks === 'string' ? JSON.parse(favoriteTracks) : favoriteTracks;
+            } catch (e) {
+                updates.favoriteTracks = Array.isArray(favoriteTracks) ? favoriteTracks : [];
+            }
+        }
+        if (musicProfileUrl !== undefined) updates.musicProfileUrl = musicProfileUrl;
+
+
 
         const user = await User.findByIdAndUpdate(req.user._id, updates, { new: true });
         console.log('[SoulSync] updateProfile took', Date.now() - start, 'ms');
@@ -176,7 +195,13 @@ exports.getConversationByParticipant = async (req, res) => {
 exports.getConversations = async (req, res) => {
     const start = Date.now();
     try {
-        const conversations = await Conversation.find({ participants: req.user._id })
+        const userId = req.user._id;
+        
+        // Find conversations where user is a participant AND NOT hidden
+        const conversations = await Conversation.find({ 
+            participants: userId,
+            hiddenFor: { $ne: userId }
+        })
             .populate('participants', 'firstName lastName profilePicture isIncognito incognitoAlias incognitoAvatar')
             .sort({ lastUpdated: -1 });
 
@@ -186,13 +211,13 @@ exports.getConversations = async (req, res) => {
         }
 
         // Get user's last read times
-        const user = await User.findById(req.user._id).select('lastReadTimes');
+        const user = await User.findById(userId).select('lastReadTimes');
 
         // Build clean conversations array applying incognito filter for other participant
         const responseList = await Promise.all(conversations.map(async c => {
-            const doc = c._doc;
+            const doc = c.toObject(); // Use toObject to allow adding properties
             doc.participants = doc.participants.map(p => {
-                if (p._id.toString() === req.user._id.toString()) return p; // Show my own reality
+                if (p._id.toString() === userId.toString()) return p;
                 return sanitizeUser(p);
             });
 
@@ -201,13 +226,25 @@ exports.getConversations = async (req, res) => {
             const lastRead = lastReadEntry ? lastReadEntry.timestamp : new Date(0);
             const unreadCount = await Message.countDocuments({
                 conversationId: c._id,
-                sender: { $ne: req.user._id },
+                sender: { $ne: userId },
                 createdAt: { $gt: lastRead }
             });
 
             doc.unreadCount = unreadCount;
+            
+            // Add feature flags
+            doc.isPinned = c.pinnedBy.some(id => id.toString() === userId.toString());
+            doc.isFavorite = c.favoritedBy.some(id => id.toString() === userId.toString());
+            
             return doc;
         }));
+
+        // Sort by isPinned first, then lastUpdated
+        responseList.sort((a, b) => {
+            if (a.isPinned && !b.isPinned) return -1;
+            if (!a.isPinned && b.isPinned) return 1;
+            return new Date(b.lastUpdated) - new Date(a.lastUpdated);
+        });
 
         console.log('[SoulSync] getConversations took', Date.now() - start, 'ms');
         res.json({ success: true, conversations: responseList });
@@ -215,6 +252,73 @@ exports.getConversations = async (req, res) => {
         res.status(500).json({ success: false, message: error.message });
     }
 };
+
+exports.togglePinConversation = async (req, res) => {
+    try {
+        const { id } = req.params;
+        const userId = req.user._id;
+        const conversation = await Conversation.findById(id);
+        
+        if (!conversation) return res.status(404).json({ success: false, message: 'Conversation not found' });
+        
+        const isPinned = conversation.pinnedBy.some(pid => pid.toString() === userId.toString());
+        
+        if (isPinned) {
+            conversation.pinnedBy = conversation.pinnedBy.filter(pid => pid.toString() !== userId.toString());
+        } else {
+            conversation.pinnedBy.push(userId);
+        }
+        
+        await conversation.save();
+        res.json({ success: true, isPinned: !isPinned });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+exports.toggleFavoriteConversation = async (req, res) => {
+    try {
+        const { id } = req.params;
+        const userId = req.user._id;
+        const conversation = await Conversation.findById(id);
+        
+        if (!conversation) return res.status(404).json({ success: false, message: 'Conversation not found' });
+        
+        const isFavorite = conversation.favoritedBy.some(fid => fid.toString() === userId.toString());
+        
+        if (isFavorite) {
+            conversation.favoritedBy = conversation.favoritedBy.filter(fid => fid.toString() !== userId.toString());
+        } else {
+            conversation.favoritedBy.push(userId);
+        }
+        
+        await conversation.save();
+        res.json({ success: true, isFavorite: !isFavorite });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+exports.deleteConversation = async (req, res) => {
+    try {
+        const { id } = req.params;
+        const userId = req.user._id;
+        const conversation = await Conversation.findById(id);
+        
+        if (!conversation) return res.status(404).json({ success: false, message: 'Conversation not found' });
+        
+        // Soft delete for this user
+        if (!conversation.hiddenFor.some(hid => hid.toString() === userId.toString())) {
+            conversation.hiddenFor.push(userId);
+        }
+        
+        await conversation.save();
+        res.json({ success: true, message: 'Conversation deleted' });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
 
 exports.getConversationById = async (req, res) => {
     const start = Date.now();
@@ -225,7 +329,7 @@ exports.getConversationById = async (req, res) => {
         if (!conversation) return res.status(404).json({ success: false, message: 'Conversation not found' });
 
         const messages = await Message.find({ conversationId: conversation._id })
-            .populate('sender', 'firstName lastName _id')
+            .populate('sender', 'firstName lastName _id profilePicture isIncognito incognitoAlias incognitoAvatar')
             .populate('reactions.userId', 'firstName lastName _id')
             .sort({ createdAt: 1 });
 
@@ -262,6 +366,49 @@ exports.getConversationById = async (req, res) => {
     }
 };
 
+exports.getMusicFeed = async (req, res) => {
+    try {
+        const user = await User.findById(req.user._id).select('connections');
+        const acceptedConnections = user.connections
+            .filter(c => c.status === 'accepted')
+            .map(c => c.userId);
+
+        if (acceptedConnections.length === 0) {
+            return res.json({ success: true, tracks: [] });
+        }
+
+        const connections = await User.find({ _id: { $in: acceptedConnections } })
+            .select('firstName lastName profilePicture isIncognito incognitoAlias incognitoAvatar favoriteTracks');
+
+        const allTracks = [];
+        connections.forEach(conn => {
+            if (conn.favoriteTracks && conn.favoriteTracks.length > 0) {
+                conn.favoriteTracks.forEach(track => {
+                    allTracks.push({
+                        ...track.toObject(),
+                        addedBy: sanitizeUser(conn)
+                    });
+                });
+            }
+        });
+
+        // Deduplicate tracks by URL
+        const uniqueTracks = [];
+        const seenUrls = new Set();
+        allTracks.forEach(t => {
+            if (!seenUrls.has(t.url)) {
+                seenUrls.add(t.url);
+                uniqueTracks.push(t);
+            }
+        });
+
+        res.json({ success: true, tracks: uniqueTracks });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+
 // Start or Send Msg
 exports.sendMessage = async (req, res) => {
     const start = Date.now();
@@ -297,7 +444,8 @@ exports.sendMessage = async (req, res) => {
             mediaUrl,
             fileName,
             fileSize,
-            duration
+            duration,
+            music: type === 'music' ? req.body.music : undefined
         });
 
         // Update conversation last updated

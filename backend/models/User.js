@@ -139,7 +139,17 @@ const UserSchema = new mongoose.Schema({
             conversationId: { type: mongoose.Schema.Types.ObjectId, ref: 'Conversation' },
             timestamp: { type: Date, default: Date.now }
         }
-    ]
+    ],
+    favoriteGenres: { type: [String], default: [] },
+    favoriteArtists: { type: [String], default: [] },
+    favoriteTracks: [
+        {
+            title: String,
+            artist: String,
+            url: String
+        }
+    ],
+    musicProfileUrl: { type: String, default: '' }
 }, { timestamps: true });
 
 UserSchema.pre('save', async function() {
@@ -165,5 +175,7 @@ UserSchema.index({ incognitoAlias: 1 });
 UserSchema.index({ 'connections.userId': 1 });
 UserSchema.index({ 'swipes.targetUserId': 1 });
 UserSchema.index({ savedProfiles: 1 });
+UserSchema.index({ favoriteGenres: 1 });
+UserSchema.index({ favoriteArtists: 1 });
 
 module.exports = mongoose.model('User', UserSchema);

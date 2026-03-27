@@ -1,7 +1,9 @@
 import React from 'react';
 import { motion } from 'framer-motion';
 
-const MatchCard = ({ profile, score, commonInterests, onOpenChat, index = 0 }) => {
+const MatchCard = ({ profile, score, commonInterests, commonGenres, commonArtists, onOpenChat, index = 0 }) => {
+    const hasMusicOverlap = (commonGenres?.length > 0) || (commonArtists?.length > 0);
+
     return (
         <motion.div
             initial={{ opacity: 0, y: 32 }}
@@ -40,6 +42,17 @@ const MatchCard = ({ profile, score, commonInterests, onOpenChat, index = 0 }) =
                     <p className="text-xs font-bold uppercase tracking-widest text-text-secondary">
                         {profile.gender} • Yr {profile.year} S{profile.semester}
                     </p>
+                    {hasMusicOverlap && (
+                        <p className="text-[10px] font-medium text-primary mt-1 flex items-center gap-1">
+                            <svg className="w-3 h-3" fill="currentColor" viewBox="0 0 24 24">
+                                <path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z" />
+                            </svg>
+                            Music vibe: {[
+                                commonGenres?.length > 0 ? `${commonGenres.length} genre${commonGenres.length > 1 ? 's' : ''}` : null,
+                                commonArtists?.length > 0 ? `${commonArtists.length} artist${commonArtists.length > 1 ? 's' : ''}` : null
+                            ].filter(Boolean).join(' · ')}
+                        </p>
+                    )}
                 </div>
                 <motion.div
                     className="bg-soft-surface px-3 py-1 rounded border border-divider"

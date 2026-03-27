@@ -137,6 +137,33 @@ const ChatPage = () => {
                                     onSelectConversation={handleSelectConversation}
                                     suggestedProfiles={suggestedProfiles}
                                     onStartChatFromSuggestion={handleStartChatFromSuggestion}
+                                    onPinConversation={async (id) => {
+                                        try {
+                                            await apiCall(`/conversations/${id}/pin`, 'PATCH');
+                                            fetchConversations();
+                                        } catch (err) {
+                                            console.error('Failed to pin conversation', err);
+                                        }
+                                    }}
+                                    onFavoriteConversation={async (id) => {
+                                        try {
+                                            await apiCall(`/conversations/${id}/favorite`, 'PATCH');
+                                            fetchConversations();
+                                        } catch (err) {
+                                            console.error('Failed to favorite conversation', err);
+                                        }
+                                    }}
+                                    onDeleteConversation={async (id) => {
+                                        if (window.confirm('Are you sure you want to delete this chat?')) {
+                                            try {
+                                                await apiCall(`/conversations/${id}`, 'DELETE');
+                                                if (conversationId === id) navigate('/soulsync/chat');
+                                                fetchConversations();
+                                            } catch (err) {
+                                                console.error('Failed to delete conversation', err);
+                                            }
+                                        }
+                                    }}
                                 />
                             </div>
                         </motion.div>
