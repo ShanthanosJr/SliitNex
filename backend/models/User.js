@@ -7,6 +7,13 @@ const themePrefferenceSchema = new mongoose.Schema({
 }, { _id: false });
 
 const UserSchema = new mongoose.Schema({
+    username: {
+        type: String,
+        required: true,
+        unique: true,
+        trim: true,
+        minlength: 3
+    },
     sliitId: {
         type: String,
         required: true,
@@ -139,7 +146,17 @@ const UserSchema = new mongoose.Schema({
             conversationId: { type: mongoose.Schema.Types.ObjectId, ref: 'Conversation' },
             timestamp: { type: Date, default: Date.now }
         }
-    ]
+    ],
+    favoriteGenres: { type: [String], default: [] },
+    favoriteArtists: { type: [String], default: [] },
+    favoriteTracks: [
+        {
+            title: String,
+            artist: String,
+            url: String
+        }
+    ],
+    musicProfileUrl: { type: String, default: '' }
 }, { timestamps: true });
 
 UserSchema.pre('save', async function() {
@@ -152,5 +169,20 @@ UserSchema.pre('save', async function() {
 UserSchema.methods.matchPassword = async function (enteredPassword) {
     return await bcrypt.compare(enteredPassword, this.password);
 };
+
+// Database indexes for performance
+UserSchema.index({ year: 1, semester: 1 });
+UserSchema.index({ relationshipGoals: 1 });
+UserSchema.index({ interests: 1 });
+UserSchema.index({ hobbies: 1 });
+UserSchema.index({ vibeTags: 1 });
+UserSchema.index({ trustScore: -1 });
+UserSchema.index({ firstName: 1, lastName: 1 });
+UserSchema.index({ incognitoAlias: 1 });
+UserSchema.index({ 'connections.userId': 1 });
+UserSchema.index({ 'swipes.targetUserId': 1 });
+UserSchema.index({ savedProfiles: 1 });
+UserSchema.index({ favoriteGenres: 1 });
+UserSchema.index({ favoriteArtists: 1 });
 
 module.exports = mongoose.model('User', UserSchema);

@@ -11,6 +11,12 @@ const MessageSchema = new mongoose.Schema({
     fileSize: { type: Number }, // For documents and audio
     duration: { type: Number }, // For audio messages (in seconds)
     isRead: { type: Boolean, default: false },
+    music: {
+        title: String,
+        artist: String,
+        url: String,
+        addedByUserId: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }
+    },
     reactions: [{
         userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
         emoji: { type: String, required: true },
@@ -37,5 +43,8 @@ MessageSchema.post(['find', 'findOne'], function (docs) {
         docs.content = decryptMessage(docs.content);
     }
 });
+
+MessageSchema.index({ conversationId: 1, createdAt: -1 });
+MessageSchema.index({ sender: 1 });
 
 module.exports = mongoose.model('Message', MessageSchema);

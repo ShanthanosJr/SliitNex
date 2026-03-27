@@ -42,9 +42,9 @@ const Navbar = () => {
             path: '/unimart',
             dropdown: [
                 { label: 'Overview', path: '/unimart', description: 'Browse all services' },
-                { label: 'Canteen & Food', path: '/unimart', description: 'Order meals & snacks' },
-                { label: 'Stationery & Essentials', path: '/unimart', description: 'Study materials & supplies' },
-                { label: 'Urgent Print Requests', path: '/unimart', description: 'Quick printing services' }
+                { label: 'Canteen & Food', path: '/unimart/food', description: 'Order meals & snacks' },
+                { label: 'Stationery & Essentials', path: '/unimart/stationery', description: 'Study materials & supplies' },
+                { label: 'Urgent Print Requests', path: '/unimart/print', description: 'Quick printing services' }
             ]
         },
         {
@@ -73,7 +73,7 @@ const Navbar = () => {
             dropdown: [
                 { label: 'Find Matches', path: '/soulsync/discover', description: 'Discover new connections' },
                 { label: 'Connections', path: '/soulsync/connections', description: 'Manage your network' },
-                { label: 'Swipe Feed', path: '/soulsync/discover', description: 'Browse profiles' },
+                { label: 'Chat Feed', path: '/soulsync/chat', description: 'View your chats' },
                 { label: 'Profile', path: '/soulsync/profile', description: 'Edit your profile' }
             ]
         }
@@ -150,11 +150,10 @@ const Navbar = () => {
                                 >
                                     <Link
                                         to={module.path}
-                                        className={`font-serif text-base font-medium tracking-wide uppercase transition-all duration-300 ${
-                                            location.pathname.startsWith(module.path)
+                                        className={`font-serif text-base font-medium tracking-wide uppercase transition-all duration-300 ${location.pathname.startsWith(module.path)
                                                 ? 'text-primary'
                                                 : 'text-text-secondary hover:text-text'
-                                        }`}
+                                            }`}
                                     >
                                         {module.name}
                                     </Link>
@@ -220,7 +219,7 @@ const Navbar = () => {
                             {/* Trust Score */}
                             {isAuthenticated && (
                                 <div className="hidden sm:flex items-center px-4 py-2 border border-divider/50 rounded-full text-sm font-medium text-text-secondary hover:border-primary/50 hover:text-primary transition-all duration-300 cursor-help bg-surface/50 backdrop-blur-sm"
-                                     title="Your trust score is calculated based on your activity and community feedback">
+                                    title="Your trust score is calculated based on your activity and community feedback">
                                     <span className="font-serif text-primary mr-2 text-lg">T</span>
                                     <span className="font-semibold">{score || 50}</span>
                                 </div>

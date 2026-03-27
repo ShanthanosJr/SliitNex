@@ -11,11 +11,13 @@ const LoginRegister = () => {
     
     // Core Form State
     const [formData, setFormData] = useState({
-        sliitId: '', password: '', firstName: '', lastName: '', email: '',
+        sliitId: '', username: '', password: '', firstName: '', lastName: '', email: '',
         phone: '', year: 1, semester: 1, gender: 'Prefer not to say', age: 20,
-        interests: '', hobbies: '', funActivities: '', relationshipGoals: '',
-        bio: '', vibeTags: '', profilePictures: []
+        interests: [], hobbies: '', funActivities: '', relationshipGoals: '',
+        bio: '', vibeTags: [], profilePictures: [], identity: ''
     });
+    
+    const [errors, setErrors] = useState({});
     
     const [error, setError] = useState('');
     const [loading, setLoading] = useState(false);
@@ -23,7 +25,82 @@ const LoginRegister = () => {
     const dispatch = useDispatch();
     const navigate = useNavigate();
 
-    const handleChange = (e) => setFormData({ ...formData, [e.target.name]: e.target.value });
+    const validateField = (name, value) => {
+        let newErrors = { ...errors };
+        
+        if (name === 'firstName' || name === 'lastName') {
+            if (/[0-9!@#$%^&*(),.?":{}|<>]/.test(value)) {
+                newErrors[name] = 'Names cannot contain numbers or symbols';
+            } else {
+                delete newErrors[name];
+            }
+        }
+
+        if (name === 'email') {
+            if (value && !/^[a-zA-Z0-9._%+-]+@(my\.)?sliit\.lk$/.test(value)) {
+                newErrors.email = 'Please use a valid SLIIT email';
+            } else {
+                delete newErrors.email;
+                // Auto-extract SLIIT ID
+                const match = value.match(/^([a-z]{2}\d{8})@/i);
+                if (match) {
+                    const extractedId = match[1].toUpperCase();
+                    setFormData(prev => ({ ...prev, sliitId: extractedId }));
+                }
+            }
+        }
+
+        if (name === 'phone') {
+            if (value && !/^(\+94|0)7[0-9]{8}$/.test(value)) {
+                newErrors.phone = 'Use +94XXXXXXXXX or 07XXXXXXXX format';
+            } else {
+                delete newErrors.phone;
+            }
+        }
+
+        if (name === 'username') {
+            if (value && value.length < 3) {
+                newErrors.username = 'Username must be at least 3 characters';
+            } else {
+                delete newErrors.username;
+            }
+        }
+
+        if (name === 'age') {
+            if (value && value < 18) {
+                newErrors.age = 'You must be at least 18 years old to join SoulSync';
+            } else if (value && value > 100) {
+                newErrors.age = 'Please enter a valid age';
+            } else {
+                delete newErrors.age;
+            }
+        }
+
+        setErrors(newErrors);
+    };
+
+    const handleChange = (e) => {
+        const { name, value } = e.target;
+        setFormData(prev => {
+            const updated = { ...prev, [name]: value };
+            
+            // Auto-generate username if not manually edited and names change
+            if ((name === 'firstName' || name === 'lastName') && !updated.usernameManual) {
+                const first = (name === 'firstName' ? value : updated.firstName).toLowerCase().replace(/[^a-z]/g, '');
+                const last = (name === 'lastName' ? value : updated.lastName).toLowerCase().replace(/[^a-z]/g, '');
+                if (first || last) {
+                    updated.username = `${first}${last}_${Math.floor(1000 + Math.random() * 9000)}`;
+                }
+            }
+
+            if (name === 'username') {
+                updated.usernameManual = true;
+            }
+
+            return updated;
+        });
+        validateField(name, value);
+    };
 
     const handleFileChange = (e) => {
         const files = Array.from(e.target.files);
@@ -71,6 +148,8 @@ const LoginRegister = () => {
 
         try {
             const endpoint = isLogin ? '/api/auth/login' : '/api/auth/register';
+            // Declare data in outer scope so it's accessible after the if/else
+            let data;
 
             if (isLogin) {
                 const payload = { ...formData };
@@ -79,23 +158,23 @@ const LoginRegister = () => {
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(payload)
                 });
-                const data = await res.json();
+                data = await res.json();
                 if (!res.ok || !data.success) {
                     throw new Error(data.message || 'Authentication failed');
                 }
             } else {
                 // Registration with file upload
                 const formDataToSend = new FormData();
-                
-                // Add all form fields
+
                 Object.keys(formData).forEach(key => {
                     if (key === 'profilePictures') {
-                        formData[key].forEach((file, index) => {
+                        formData[key].forEach((file) => {
                             formDataToSend.append('profilePictures', file);
                         });
-                    } else if (key === 'interests' || key === 'hobbies' || key === 'vibeTags') {
-                        formDataToSend.append(key, formData[key].split(',').map(item => item.trim()).filter(item => item));
-                    } else {
+                    } else if (key === 'interests' || key === 'vibeTags') {
+                        // interests and vibeTags are now arrays
+                        formData[key].forEach(item => formDataToSend.append(key, item));
+                    } else if (key !== 'usernameManual') {
                         formDataToSend.append(key, formData[key]);
                     }
                 });
@@ -104,27 +183,122 @@ const LoginRegister = () => {
                     method: 'POST',
                     body: formDataToSend
                 });
-                const data = await res.json();
+                data = await res.json();
                 if (!res.ok || !data.success) {
                     throw new Error(data.message || 'Registration failed');
                 }
             }
 
+            // data is now in scope for both login and register paths
             localStorage.setItem('token', data.token);
             localStorage.setItem('userToken', data.token);
             localStorage.setItem('userInfo', JSON.stringify(data.user));
 
             dispatch(setCredentials({ user: data.user, token: data.token }));
-            if (data.user.themePrefs) dispatch(setTheme(data.user.themePrefs));
+            if (data.user?.themePrefs) dispatch(setTheme(data.user.themePrefs));
 
             navigate('/');
         } catch (err) {
             setError(err.message);
-            // If registering and error occurs, maybe throw them to step 1
-            if (!isLogin) setStep(1);
+            // Only reset to step 1 for server-side validation errors (not network errors)
+            // Keep user on the last step if it was a generic failure
         } finally {
             setLoading(false);
         }
+    };
+
+    
+    // Tag Input Sub-component
+    const TagInput = ({ name, placeholder, tags, setTags }) => {
+        const [inputValue, setInputValue] = useState('');
+        const [suggestions, setSuggestions] = useState([]);
+        
+        const allSuggestions = name === 'interests' 
+            ? ['Graphic Design', 'Tennis', 'Coffee', 'Photography', 'Coding', 'Music Production', 'Hiking', 'Gaming', 'Reading', 'Travel']
+            : ['Quiet', 'Night Owl', 'Creative', 'Extrovert', 'Introvert', 'Minimalist', 'Ambitious', 'Chill', 'Energetic', 'Thoughtful'];
+
+        const handleKeyDown = (e) => {
+            if ((e.key === ',' || e.key === 'Enter') && inputValue.trim()) {
+                e.preventDefault();
+                const newTag = inputValue.trim().replace(/,$/, '');
+                if (!tags.includes(newTag)) {
+                    setTags([...tags, newTag]);
+                }
+                setInputValue('');
+                setSuggestions([]);
+            } else if (e.key === 'Backspace' && !inputValue && tags.length > 0) {
+                setTags(tags.slice(0, -1));
+            }
+        };
+
+        const handleInputChange = (e) => {
+            const val = e.target.value;
+            setInputValue(val);
+            if (val.trim()) {
+                const filtered = allSuggestions.filter(s => 
+                    s.toLowerCase().includes(val.toLowerCase()) && !tags.includes(s)
+                );
+                setSuggestions(filtered);
+            } else {
+                setSuggestions([]);
+            }
+        };
+
+        const addTag = (tag) => {
+            if (!tags.includes(tag)) {
+                setTags([...tags, tag]);
+            }
+            setInputValue('');
+            setSuggestions([]);
+        };
+
+        const removeTag = (index) => {
+            setTags(tags.filter((_, i) => i !== index));
+        };
+
+        return (
+            <div className="relative">
+                <div className="flex flex-wrap gap-2 min-h-[40px] p-2 border-b border-divider bg-transparent focus-within:border-primary transition-colors">
+                    {tags.map((tag, index) => (
+                        <motion.span 
+                            initial={{ scale: 0.8, opacity: 0 }} 
+                            animate={{ scale: 1, opacity: 1 }}
+                            key={index} 
+                            className="flex items-center gap-1 px-3 py-1 bg-primary/10 text-primary text-xs font-bold uppercase tracking-widest rounded-full border border-primary/20"
+                        >
+                            {tag}
+                            <button type="button" onClick={() => removeTag(index)} className="hover:text-red-500 transition-colors">×</button>
+                        </motion.span>
+                    ))}
+                    <input 
+                        type="text" 
+                        value={inputValue} 
+                        onChange={handleInputChange} 
+                        onKeyDown={handleKeyDown}
+                        placeholder={tags.length === 0 ? placeholder : ''}
+                        className="flex-1 bg-transparent text-lg font-light focus:outline-none min-w-[120px]"
+                    />
+                </div>
+                {suggestions.length > 0 && (
+                    <motion.div 
+                        initial={{ opacity: 0, y: 10 }} 
+                        animate={{ opacity: 1, y: 0 }}
+                        className="absolute z-50 w-full mt-1 bg-background border border-divider shadow-strong max-h-40 overflow-y-auto"
+                    >
+                        {suggestions.map((s, i) => (
+                            <button 
+                                key={i} 
+                                type="button" 
+                                onClick={() => addTag(s)} 
+                                className="w-full text-left px-4 py-2 text-sm hover:bg-primary hover:text-background transition-colors uppercase tracking-widest font-bold"
+                            >
+                                {s}
+                            </button>
+                        ))}
+                    </motion.div>
+                )}
+            </div>
+        );
     };
 
     // Animation Variants
@@ -191,7 +365,7 @@ const LoginRegister = () => {
                         </motion.div>
                     )}
 
-                    <form onSubmit={isLogin ? handleSubmit : (e) => e.preventDefault()} className="relative">
+                    <form onSubmit={handleSubmit} className="relative">
                         <AnimatePresence mode="wait" custom={step}>
                             {/* ================= LOGIN ================= */}
                             {isLogin && (
@@ -200,13 +374,10 @@ const LoginRegister = () => {
                                     <p className="text-sm text-text-secondary font-light mb-8">Please enter your credentials to continue.</p>
                                     
                                     <div>
-                                        <label className="block text-xs font-bold tracking-widest uppercase text-text-secondary mb-3">Identity (SLIIT ID or Email)</label>
-                                        <input type="text" placeholder="IT21xxx or ...." required className="w-full bg-transparent border-b border-divider text-lg font-light pb-2 focus:outline-none focus:border-primary transition-colors placeholder-text-muted" 
-                                            onChange={(e) => {
-                                                const val = e.target.value;
-                                                if (val.includes('@')) setFormData({ ...formData, email: val, sliitId: '' });
-                                                else setFormData({ ...formData, sliitId: val, email: '' });
-                                            }}
+                                        <label className="block text-xs font-bold tracking-widest uppercase text-text-secondary mb-3">Identity (Username, SLIIT ID or Email)</label>
+                                        <input type="text" name="identity" placeholder="Username, IT21xxx or ...." required className="w-full bg-transparent border-b border-divider text-lg font-light pb-2 focus:outline-none focus:border-primary transition-colors placeholder-text-muted" 
+                                            value={formData.identity}
+                                            onChange={handleChange}
                                         />
                                     </div>
                                     <div>
@@ -233,19 +404,29 @@ const LoginRegister = () => {
                                     </div>
 
                                     <div className="grid grid-cols-2 gap-6">
-                                        <div>
+                                        <div className="relative">
                                             <label className="block text-xs font-bold tracking-widest uppercase text-text-secondary mb-3">First Name</label>
-                                            <input type="text" name="firstName" required className="w-full bg-transparent border-b border-divider text-lg font-light pb-2 focus:outline-none focus:border-primary transition-colors" value={formData.firstName} onChange={handleChange} />
+                                            <input type="text" name="firstName" required className={`w-full bg-transparent border-b ${errors.firstName ? 'border-red-500' : 'border-divider'} text-lg font-light pb-2 focus:outline-none focus:border-primary transition-colors`} value={formData.firstName} onChange={handleChange} />
+                                            {errors.firstName && <p className="text-[10px] text-red-500 mt-1 absolute">{errors.firstName}</p>}
                                         </div>
-                                        <div>
+                                        <div className="relative">
                                             <label className="block text-xs font-bold tracking-widest uppercase text-text-secondary mb-3">Last Name</label>
-                                            <input type="text" name="lastName" required className="w-full bg-transparent border-b border-divider text-lg font-light pb-2 focus:outline-none focus:border-primary transition-colors" value={formData.lastName} onChange={handleChange} />
+                                            <input type="text" name="lastName" required className={`w-full bg-transparent border-b ${errors.lastName ? 'border-red-500' : 'border-divider'} text-lg font-light pb-2 focus:outline-none focus:border-primary transition-colors`} value={formData.lastName} onChange={handleChange} />
+                                            {errors.lastName && <p className="text-[10px] text-red-500 mt-1 absolute">{errors.lastName}</p>}
                                         </div>
                                     </div>
 
-                                    <div>
+                                    <div className="relative">
+                                        <label className="block text-xs font-bold tracking-widest uppercase text-text-secondary mb-3">Username</label>
+                                        <input type="text" name="username" required placeholder="Pick a unique handle" className={`w-full bg-transparent border-b ${errors.username ? 'border-red-500' : 'border-divider'} text-lg font-light pb-2 focus:outline-none focus:border-primary transition-colors placeholder-text-muted`} value={formData.username} onChange={handleChange} />
+                                        {errors.username && <p className="text-[10px] text-red-500 mt-1 absolute">{errors.username}</p>}
+                                        <p className="text-[9px] text-text-muted mt-1 uppercase tracking-tighter">Enter a custom handle or use the generated one</p>
+                                    </div>
+
+                                    <div className="relative">
                                         <label className="block text-xs font-bold tracking-widest uppercase text-text-secondary mb-3">SLIIT Email</label>
-                                        <input type="email" name="email" required placeholder="name@my.sliit.lk" className="w-full bg-transparent border-b border-divider text-lg font-light pb-2 focus:outline-none focus:border-primary transition-colors placeholder-text-muted" value={formData.email} onChange={handleChange} />
+                                        <input type="email" name="email" required placeholder="it21xxxxxx@my.sliit.lk" className={`w-full bg-transparent border-b ${errors.email ? 'border-red-500' : 'border-divider'} text-lg font-light pb-2 focus:outline-none focus:border-primary transition-colors placeholder-text-muted`} value={formData.email} onChange={handleChange} />
+                                        {errors.email && <p className="text-[10px] text-red-500 mt-1 absolute">{errors.email}</p>}
                                     </div>
 
                                     <div>
@@ -253,7 +434,7 @@ const LoginRegister = () => {
                                         <input type="password" name="password" required className="w-full bg-transparent border-b border-divider text-lg font-light pb-2 focus:outline-none focus:border-primary transition-colors" value={formData.password} onChange={handleChange} />
                                     </div>
 
-                                    <button type="button" onClick={handleNext} disabled={!formData.firstName || !formData.lastName || !formData.email || !formData.password} className="w-full mt-10 px-8 py-4 border border-divider text-text-secondary text-sm font-bold uppercase tracking-widest hover:border-text transition-all duration-300 disabled:opacity-50">
+                                    <button type="button" onClick={handleNext} disabled={!formData.firstName || !formData.lastName || !formData.email || !formData.password || !formData.username || Object.keys(errors).length > 0} className="w-full mt-10 px-8 py-4 border border-divider text-text-secondary text-sm font-bold uppercase tracking-widest hover:border-text transition-all duration-300 disabled:opacity-50">
                                         Continue
                                     </button>
                                 </motion.div>
@@ -268,13 +449,15 @@ const LoginRegister = () => {
                                     </div>
 
                                     <div className="grid grid-cols-2 gap-6">
-                                        <div>
+                                        <div className="relative">
                                             <label className="block text-xs font-bold tracking-widest uppercase text-text-secondary mb-3">SLIIT ID</label>
-                                            <input type="text" name="sliitId" placeholder="IT21000000" required className="w-full bg-transparent border-b border-divider text-lg font-light pb-2 focus:outline-none focus:border-primary transition-colors placeholder-text-muted uppercase" value={formData.sliitId} onChange={handleChange} />
+                                            <input type="text" name="sliitId" placeholder="IT21000000" readOnly required className="w-full bg-transparent border-b border-divider text-lg font-light pb-2 focus:outline-none text-text-muted uppercase cursor-not-allowed" value={formData.sliitId} />
+                                            <p className="text-[9px] text-text-muted mt-1 uppercase">Extracted from email</p>
                                         </div>
                                         <div>
                                             <label className="block text-xs font-bold tracking-widest uppercase text-text-secondary mb-3">Age</label>
-                                            <input type="number" name="age" min="16" max="100" required className="w-full bg-transparent border-b border-divider text-lg font-light pb-2 focus:outline-none focus:border-primary transition-colors" value={formData.age} onChange={handleChange} />
+                                            <input type="number" name="age" min="18" max="100" required className={`w-full bg-transparent border-b ${errors.age ? 'border-red-500' : 'border-divider'} text-lg font-light pb-2 focus:outline-none focus:border-primary transition-colors`} value={formData.age} onChange={handleChange} />
+                                            {errors.age && <p className="text-[10px] text-red-500 mt-1 absolute">{errors.age}</p>}
                                         </div>
                                     </div>
                                     
@@ -300,9 +483,10 @@ const LoginRegister = () => {
                                                 <option>Male</option><option>Female</option><option>Other</option><option>Prefer not to say</option>
                                             </select>
                                         </div>
-                                        <div>
+                                        <div className="relative">
                                             <label className="block text-xs font-bold tracking-widest uppercase text-text-secondary mb-3">Phone</label>
-                                            <input type="text" name="phone" placeholder="+94..." className="w-full bg-transparent border-b border-divider text-lg font-light pb-2 focus:outline-none focus:border-primary transition-colors placeholder-text-muted" value={formData.phone} onChange={handleChange} />
+                                            <input type="text" name="phone" placeholder="+94..." className={`w-full bg-transparent border-b ${errors.phone ? 'border-red-500' : 'border-divider'} text-lg font-light pb-2 focus:outline-none focus:border-primary transition-colors placeholder-text-muted`} value={formData.phone} onChange={handleChange} />
+                                            {errors.phone && <p className="text-[10px] text-red-500 mt-1 absolute">{errors.phone}</p>}
                                         </div>
                                     </div>
 
@@ -310,7 +494,7 @@ const LoginRegister = () => {
                                         <button type="button" onClick={handlePrev} className="px-8 py-4 bg-transparent text-text-muted text-sm font-bold uppercase tracking-widest hover:text-text transition-colors">
                                             Back
                                         </button>
-                                        <button type="button" onClick={handleNext} disabled={!formData.sliitId} className="flex-1 px-8 py-4 border border-divider text-text-secondary text-sm font-bold uppercase tracking-widest hover:border-text transition-all duration-300 disabled:opacity-50">
+                                        <button type="button" onClick={handleNext} disabled={!formData.sliitId || Object.keys(errors).length > 0} className="flex-1 px-8 py-4 border border-divider text-text-secondary text-sm font-bold uppercase tracking-widest hover:border-text transition-all duration-300 disabled:opacity-50">
                                             Continue
                                         </button>
                                     </div>
@@ -326,13 +510,23 @@ const LoginRegister = () => {
                                     </div>
 
                                     <div>
-                                        <label className="block text-xs font-bold tracking-widest uppercase text-text-secondary mb-3">Interests <span className="text-text-muted font-normal normal-case">(Comma Separated)</span></label>
-                                        <input type="text" name="interests" placeholder="e.g. Graphic Design, Tennis, Coffee" className="w-full bg-transparent border-b border-divider text-lg font-light pb-2 focus:outline-none focus:border-primary transition-colors placeholder-text-muted" value={formData.interests} onChange={handleChange} />
+                                        <label className="block text-xs font-bold tracking-widest uppercase text-text-secondary mb-3">Interests <span className="text-text-muted font-normal normal-case">(Type and press Enter or Comma)</span></label>
+                                        <TagInput 
+                                            name="interests" 
+                                            placeholder="e.g. Graphic Design, Tennis, Coffee" 
+                                            tags={formData.interests} 
+                                            setTags={(newTags) => setFormData({ ...formData, interests: newTags })} 
+                                        />
                                     </div>
 
                                     <div>
-                                        <label className="block text-xs font-bold tracking-widest uppercase text-text-secondary mb-3">Vibe Tags <span className="text-text-muted font-normal normal-case">(Comma Separated)</span></label>
-                                        <input type="text" name="vibeTags" placeholder="e.g. Quiet, Night Owl, Creative" className="w-full bg-transparent border-b border-divider text-lg font-light pb-2 focus:outline-none focus:border-primary transition-colors placeholder-text-muted" value={formData.vibeTags} onChange={handleChange} />
+                                        <label className="block text-xs font-bold tracking-widest uppercase text-text-secondary mb-3">Vibe Tags <span className="text-text-muted font-normal normal-case">(Type and press Enter or Comma)</span></label>
+                                        <TagInput 
+                                            name="vibeTags" 
+                                            placeholder="e.g. Quiet, Night Owl, Creative" 
+                                            tags={formData.vibeTags} 
+                                            setTags={(newTags) => setFormData({ ...formData, vibeTags: newTags })} 
+                                        />
                                     </div>
 
                                     <div>
@@ -416,6 +610,7 @@ const LoginRegister = () => {
                                     <div className="bg-soft-surface p-6 border border-divider border-l-4 border-l-primary mt-8">
                                         <h4 className="font-serif text-xl text-primary mb-2">Review Summary</h4>
                                         <p className="text-sm text-text-secondary font-light mb-1"><strong className="text-text font-medium">Name:</strong> {formData.firstName} {formData.lastName}</p>
+                                        <p className="text-sm text-text-secondary font-light mb-1"><strong className="text-text font-medium">Username:</strong> @{formData.username}</p>
                                         <p className="text-sm text-text-secondary font-light mb-1"><strong className="text-text font-medium">ID:</strong> {formData.sliitId}</p>
                                         <p className="text-sm text-text-secondary font-light"><strong className="text-text font-medium">Goals:</strong> {formData.relationshipGoals || 'Undisclosed'}</p>
                                     </div>

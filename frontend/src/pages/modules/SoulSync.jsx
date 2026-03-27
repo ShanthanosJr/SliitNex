@@ -170,7 +170,7 @@ const SoulSync = () => {
                 </div>
                 <button
                     onClick={() => setIncognito(!incognito)}
-                    className={`mt-4 md:mt-0 px-4 py-2 font-bold rounded flex items-center space-x-2 transition-colors ${incognito ? 'bg-primary text-background' : 'border border-border bg-background hover:bg-hover'}`}
+                    className={`cursor-pointer mt-4 md:mt-0 px-4 py-2 font-bold rounded flex items-center space-x-2 transition-colors ${incognito ? 'bg-primary text-background' : 'border border-border bg-background hover:bg-hover'}`}
                 >
                     <span>{incognito ? '🕵️‍♂️' : '👁️'}</span>
                     <span>{incognito ? 'Incognito Mode' : 'Go Incognito'}</span>
@@ -181,13 +181,13 @@ const SoulSync = () => {
             <div className="flex space-x-4 border-b border-border mb-6">
                 <button
                     onClick={() => setActiveTab('explore')}
-                    className={`pb-2 px-2 font-bold ${activeTab === 'explore' ? 'text-primary border-b-2 border-primary' : 'opacity-60 hover:opacity-100'}`}
+                    className={`cursor-pointer pb-2 px-2 font-bold ${activeTab === 'explore' ? 'text-primary border-b-2 border-primary' : 'opacity-60 hover:opacity-100'}`}
                 >
                     ✨ Discover
                 </button>
                 <button
                     onClick={() => setActiveTab('chat')}
-                    className={`pb-2 px-2 font-bold ${activeTab === 'chat' ? 'text-primary border-b-2 border-primary' : 'opacity-60 hover:opacity-100'}`}
+                    className={`cursor-pointer pb-2 px-2 font-bold ${activeTab === 'chat' ? 'text-primary border-b-2 border-primary' : 'opacity-60 hover:opacity-100'}`}
                 >
                     💬 My Chats
                 </button>
@@ -214,7 +214,7 @@ const SoulSync = () => {
                                 </div>
                                 <button
                                     onClick={() => actionMatch(profile._id, 'request')}
-                                    className="w-full py-2 bg-primary text-white font-bold rounded hover:opacity-90 transition-opacity mt-auto"
+                                    className="cursor-pointer w-full py-2 bg-primary text-white font-bold rounded hover:opacity-90 transition-opacity mt-auto"
                                 >
                                     👋 Match Request
                                 </button>
@@ -265,7 +265,7 @@ const SoulSync = () => {
                                             placeholder="Type a message..."
                                             className="flex-1 p-3 bg-surface border border-border rounded-l focus:outline-none focus:border-primary transition-colors text-text"
                                         />
-                                        <button type="submit" className="px-6 bg-primary text-white font-bold rounded-r hover:opacity-90">Send</button>
+                                        <button type="submit" className="cursor-pointer px-6 bg-primary text-white font-bold rounded-r hover:opacity-90">Send</button>
                                     </form>
                                 </>
                             ) : (

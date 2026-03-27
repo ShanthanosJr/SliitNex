@@ -61,7 +61,7 @@ export const fetchConnections = createAsyncThunk(
 
 const initialState = {
     feed: [],
-    connections: { accepted: [], pending: [], saved: [] },
+    connections: { accepted: [], pending: [], saved: [], groups: [], communities: [] },
     loadingFeed: false,
     loadingConnections: false,
     error: null,
@@ -107,7 +107,11 @@ const soulSyncSlice = createSlice({
             state.filters = initialState.filters;
             state.needsRefresh = true;
         },
-        resetSoulSyncState: () => initialState
+        resetSoulSyncState: () => initialState,
+        clearFeed: (state) => {
+            state.feed = [];
+            state.needsRefresh = true;
+        }
     },
     extraReducers: (builder) => {
         builder
@@ -118,6 +122,7 @@ const soulSyncSlice = createSlice({
             .addCase(fetchMatches.fulfilled, (state, action) => {
                 state.loadingFeed = false;
                 state.feed = action.payload;
+                state.needsRefresh = false; // Reset refresh flag when successfully fetched
             })
             .addCase(fetchMatches.rejected, (state, action) => {
                 state.loadingFeed = false;

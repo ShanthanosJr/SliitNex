@@ -23,10 +23,28 @@ router.post('/save', protect, soulsyncController.saveProfile);
 router.post('/connect', protect, soulsyncController.connectUser);
 router.get('/connection-status/:targetUserId', protect, soulsyncController.checkConnectionStatus);
 router.get('/connections', protect, soulsyncController.getConnections);
+router.delete('/connections/:targetUserId', protect, soulsyncController.removeConnection);
+
+// Group & Community Routes
+router.post('/groups', protect, soulsyncController.createGroup);
+router.get('/groups', protect, soulsyncController.getGroups);
+router.get('/communities', protect, soulsyncController.getCommunities);
+router.get('/communities/discover', protect, soulsyncController.getDiscoverableCommunities);
+router.post('/communities/:communityId/join', protect, soulsyncController.joinCommunity);
+router.post('/communities/:communityId/leave', protect, soulsyncController.leaveCommunity);
+
+router.get('/music/feed', protect, soulsyncController.getMusicFeed);
+
 
 // Conversations & Chat Routes
 router.get('/conversations', protect, soulsyncController.getConversations);
+// Must be before /:id to avoid param conflict
+router.get('/conversations/with/:userId', protect, soulsyncController.getConversationByParticipant);
 router.get('/conversations/:id', protect, soulsyncController.getConversationById);
+router.patch('/conversations/:id/pin', protect, soulsyncController.togglePinConversation);
+router.patch('/conversations/:id/favorite', protect, soulsyncController.toggleFavoriteConversation);
+router.delete('/conversations/:id', protect, soulsyncController.deleteConversation);
+
 // Start chat from scratch (discovery route payload)
 router.post('/conversations/message', protect, soulsyncController.sendMessage);
 

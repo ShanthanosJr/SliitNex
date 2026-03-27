@@ -15,6 +15,8 @@ import ConnectionListPage from './pages/soulsync/ConnectionListPage';
 import SoulSyncProfilePage from './pages/soulsync/SoulSyncProfilePage';
 import ChatPage from './pages/soulsync/ChatPage';
 import ProfileEditPage from './pages/soulsync/ProfileEditPage';
+import SoulSyncMusicPage from './pages/soulsync/SoulSyncMusicPage';
+
 
 import ProjectDetails from './pages/modules/ProjectDetails';
 import BountyDetails from './pages/modules/synergy/BountyDetails';
@@ -31,7 +33,7 @@ const ProtectedRoute = ({ children }) => {
 
 function App() {
   const location = useLocation();
-  const isFullWidthTheme = location.pathname.startsWith('/soulsync') || location.pathname === '/' || location.pathname === '/login';
+  const isFullWidthTheme = location.pathname.startsWith('/soulsync') || location.pathname.startsWith('/unimart') || location.pathname === '/' || location.pathname === '/login';
 
   return (
     <ThemeProvider>
@@ -40,7 +42,7 @@ function App() {
         <Routes>
           <Route path="/login" element={<LoginRegister />} />
           <Route path="/" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
-          <Route path="/unimart" element={<ProtectedRoute><UniMart /></ProtectedRoute>} />
+          <Route path="/unimart/*" element={<ProtectedRoute><UniMart /></ProtectedRoute>} />
           <Route path="/marketplace" element={<ProtectedRoute><Marketplace /></ProtectedRoute>} />
           <Route path="/synergy" element={<ProtectedRoute><Synergy /></ProtectedRoute>} />
           <Route path="/synergy/project/:id" element={<ProtectedRoute><ProjectDetails /></ProtectedRoute>} />
@@ -57,6 +59,8 @@ function App() {
           <Route path="/soulsync/chat" element={<ProtectedRoute><ChatPage /></ProtectedRoute>} />
           <Route path="/soulsync/chat/:conversationId" element={<ProtectedRoute><ChatPage /></ProtectedRoute>} />
           <Route path="/soulsync/profile" element={<ProtectedRoute><ProfileEditPage /></ProtectedRoute>} />
+          <Route path="/soulsync/music" element={<ProtectedRoute><SoulSyncMusicPage /></ProtectedRoute>} />
+
         </Routes>
       </main>
     </ThemeProvider>
