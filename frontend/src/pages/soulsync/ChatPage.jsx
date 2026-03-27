@@ -14,6 +14,8 @@ const ChatPage = () => {
 
     const queryParams = new URLSearchParams(location.search);
     const targetUserId = queryParams.get('userId');
+    const communityId = queryParams.get('communityId');
+    const groupId = queryParams.get('groupId');
 
     // Default suggested profiles for empty state
     const [suggestedProfiles, setSuggestedProfiles] = useState([]);
@@ -56,16 +58,38 @@ const ChatPage = () => {
     }, []);
 
     useEffect(() => {
-        if (!targetUserId || resolving) return;
+        if (resolving) return;
 
-        // Before showing the draft chat, check if a convo already exists → redirect to it
         const resolveExistingConversation = async () => {
             setResolving(true);
             try {
-                const data = await apiCall(`/conversations/with/${targetUserId}`);
-                if (data.conversationId) {
-                    // Existing conversation found – navigate straight there
+                let url = '';
+                if (targetUserId) {
+                    url = `/conversations/with/${targetUserId}`;
+                } else if (communityId) {
+                    url = `/conversations?communityId=${communityId}`;
+                } else if (groupId) {
+                    url = `/conversations?groupId=${groupId}`;
+                }
+
+                if (!url) {
+                    setResolving(false);
+                    return;
+                }
+
+                const data = await apiCall(url);
+                
+                if (targetUserId && data.conversationId) {
                     navigate(`/soulsync/chat/${data.conversationId}`, { replace: true });
+                } else if ((communityId || groupId) && data.conversations) {
+                    // For community/group, find the matching one in the list
+                    const match = data.conversations.find(c => 
+                        (communityId && c.communityId?._id === communityId) || 
+                        (groupId && c.groupId?._id === groupId)
+                    );
+                    if (match) {
+                        navigate(`/soulsync/chat/${match._id}`, { replace: true });
+                    }
                 }
             } catch (err) {
                 console.error('Failed to resolve existing conversation', err);
@@ -76,7 +100,7 @@ const ChatPage = () => {
 
         resolveExistingConversation();
         // eslint-disable-next-line
-    }, [targetUserId]);
+    }, [targetUserId, communityId, groupId]);
 
     useEffect(() => {
         if (conversations.length === 0) {
@@ -121,6 +145,7 @@ const ChatPage = () => {
                                 onSelectConversation={handleSelectConversation}
                                 suggestedProfiles={suggestedProfiles}
                                 onStartChatFromSuggestion={handleStartChatFromSuggestion}
+                                onRefresh={fetchConversations}
                             />
                         </div>
                     </div>

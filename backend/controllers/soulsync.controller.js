@@ -1,6 +1,8 @@
 const User = require('../models/User');
 const Conversation = require('../models/Conversation');
 const Message = require('../models/Message');
+const Group = require('../models/Group');
+const Community = require('../models/Community');
 const mongoose = require('mongoose');
 const { getSuggestedMatches } = require('../services/soulsyncMatching.service');
 const { decryptMessage } = require('../utils/crypto');
@@ -176,38 +178,93 @@ exports.getConversationByParticipant = async (req, res) => {
 exports.getConversations = async (req, res) => {
     const start = Date.now();
     try {
-        const conversations = await Conversation.find({ participants: req.user._id })
-            .populate('participants', 'firstName lastName profilePicture isIncognito incognitoAlias incognitoAvatar')
-            .sort({ lastUpdated: -1 });
+        const userId = req.user._id;
+        
+        // Get communities user is a member of
+        const userCommunities = await Community.find({ members: userId }).select('_id');
+        const communityIds = userCommunities.map(c => c._id);
+        
+        // Get groups user is a member of
+        const userGroups = await Group.find({ members: userId }).select('_id');
+        const groupIds = userGroups.map(g => g._id);
+
+        const conversations = await Conversation.find({ 
+            $or: [
+                { participants: userId },
+                { communityId: { $in: communityIds } },
+                { groupId: { $in: groupIds } }
+            ],
+            deletedBy: { $ne: userId }
+        })
+        .populate('participants', 'firstName lastName profilePicture isIncognito incognitoAlias incognitoAvatar')
+        .populate('communityId', 'name avatar description')
+        .populate('groupId', 'name avatar description')
+        .sort({ lastUpdated: -1 });
 
         if (conversations.length === 0) {
-            console.log('[SoulSync] getConversations early exit (0 conversations)');
             return res.json({ success: true, conversations: [] });
         }
 
         // Get user's last read times
-        const user = await User.findById(req.user._id).select('lastReadTimes');
+        const user = await User.findById(userId).select('lastReadTimes');
 
-        // Build clean conversations array applying incognito filter for other participant
+        // Build clean conversations array
         const responseList = await Promise.all(conversations.map(async c => {
-            const doc = c._doc;
-            doc.participants = doc.participants.map(p => {
-                if (p._id.toString() === req.user._id.toString()) return p; // Show my own reality
-                return sanitizeUser(p);
-            });
+            const doc = c.toObject();
+            
+            const conversationType = doc.type || 'private';
+            doc.type = conversationType;
+
+            if (conversationType === 'private') {
+                const currentUserIdStr = userId.toString();
+                // Find other participant before sanitization to ensure we have the data
+                const otherParticipantRaw = doc.participants.find(p => p._id.toString() !== currentUserIdStr);
+                
+                if (otherParticipantRaw) {
+                    doc.displayName = `${otherParticipantRaw.firstName || ''} ${otherParticipantRaw.lastName || ''}`.trim();
+                    doc.displayAvatar = otherParticipantRaw.profilePicture;
+                    
+                    // Fallback if name is empty
+                    if (!doc.displayName) doc.displayName = 'SoulSync Connection';
+                }
+
+                // Now sanitize participants for the response
+                doc.participants = doc.participants.map(p => {
+                    if (p._id.toString() === currentUserIdStr) return p; 
+                    return sanitizeUser(p);
+                });
+            } else if (conversationType === 'community' && doc.communityId) {
+                doc.displayName = doc.communityId.name;
+                doc.displayAvatar = doc.communityId.avatar;
+            } else if (conversationType === 'group' && doc.groupId) {
+                doc.displayName = doc.groupId.name;
+                doc.displayAvatar = doc.groupId.avatar;
+            }
 
             // Calculate unread count
             const lastReadEntry = user.lastReadTimes.find(lrt => lrt.conversationId.toString() === c._id.toString());
             const lastRead = lastReadEntry ? lastReadEntry.timestamp : new Date(0);
             const unreadCount = await Message.countDocuments({
                 conversationId: c._id,
-                sender: { $ne: req.user._id },
+                sender: { $ne: userId },
                 createdAt: { $gt: lastRead }
             });
 
             doc.unreadCount = unreadCount;
+            
+            // Add boolean flags for UI convenience
+            doc.isPinned = (c.pinnedBy || []).some(id => id.toString() === userId.toString());
+            doc.isFavorite = (c.favoriteBy || []).some(id => id.toString() === userId.toString());
+            
             return doc;
         }));
+
+        // Sort by Pinned first, then by Last Updated (already handled by DB sort but Pinned should override)
+        responseList.sort((a, b) => {
+            if (a.isPinned && !b.isPinned) return -1;
+            if (!a.isPinned && b.isPinned) return 1;
+            return new Date(b.lastUpdated) - new Date(a.lastUpdated);
+        });
 
         console.log('[SoulSync] getConversations took', Date.now() - start, 'ms');
         res.json({ success: true, conversations: responseList });
@@ -216,13 +273,92 @@ exports.getConversations = async (req, res) => {
     }
 };
 
+exports.togglePinConversation = async (req, res) => {
+    try {
+        const { id } = req.params;
+        const userId = req.user._id;
+        const conversation = await Conversation.findById(id);
+
+        if (!conversation) return res.status(404).json({ success: false, message: 'Conversation not found' });
+
+        const isPinned = conversation.pinnedBy.includes(userId);
+        if (isPinned) {
+            conversation.pinnedBy = conversation.pinnedBy.filter(uid => uid.toString() !== userId.toString());
+        } else {
+            conversation.pinnedBy.push(userId);
+        }
+
+        await conversation.save();
+        res.json({ success: true, isPinned: !isPinned });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+exports.toggleFavoriteConversation = async (req, res) => {
+    try {
+        const { id } = req.params;
+        const userId = req.user._id;
+        const conversation = await Conversation.findById(id);
+
+        if (!conversation) return res.status(404).json({ success: false, message: 'Conversation not found' });
+
+        const isFavorite = conversation.favoriteBy.includes(userId);
+        if (isFavorite) {
+            conversation.favoriteBy = conversation.favoriteBy.filter(uid => uid.toString() !== userId.toString());
+        } else {
+            conversation.favoriteBy.push(userId);
+        }
+
+        await conversation.save();
+        res.json({ success: true, isFavorite: !isFavorite });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+exports.deleteConversation = async (req, res) => {
+    try {
+        const { id } = req.params;
+        const userId = req.user._id;
+        const conversation = await Conversation.findById(id);
+
+        if (!conversation) return res.status(404).json({ success: false, message: 'Conversation not found' });
+
+        if (!conversation.deletedBy.includes(userId)) {
+            conversation.deletedBy.push(userId);
+        }
+
+        await conversation.save();
+        res.json({ success: true, message: 'Conversation deleted' });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
 exports.getConversationById = async (req, res) => {
     const start = Date.now();
     try {
-        const conversation = await Conversation.findOne({ _id: req.params.id, participants: req.user._id })
-            .populate('participants', 'firstName lastName profilePicture isIncognito incognitoAlias incognitoAvatar');
+        const userId = req.user._id;
+        
+        // Find conversation where user is either a participant OR a member of the community/group
+        const conversation = await Conversation.findById(req.params.id)
+            .populate('participants', 'firstName lastName profilePicture isIncognito incognitoAlias incognitoAvatar')
+            .populate('communityId')
+            .populate('groupId');
 
         if (!conversation) return res.status(404).json({ success: false, message: 'Conversation not found' });
+
+        // Authorization check
+        let isAuthorized = conversation.participants.some(p => p._id.toString() === userId.toString());
+        if (!isAuthorized && conversation.type === 'community' && conversation.communityId) {
+            isAuthorized = conversation.communityId.members.some(m => m.toString() === userId.toString());
+        }
+        if (!isAuthorized && conversation.type === 'group' && conversation.groupId) {
+            isAuthorized = conversation.groupId.members.some(m => m.toString() === userId.toString());
+        }
+
+        if (!isAuthorized) return res.status(403).json({ success: false, message: 'Not authorized to view this conversation' });
 
         const messages = await Message.find({ conversationId: conversation._id })
             .populate('sender', 'firstName lastName _id')
@@ -239,11 +375,36 @@ exports.getConversationById = async (req, res) => {
         });
 
         // Ensure incognito sanitization
-        const doc = conversation._doc;
+        const doc = conversation.toObject();
+        const conversationType = doc.type || 'private';
+        doc.type = conversationType;
+
+        const currentUserIdStr = req.user._id.toString();
+
+        // Set a display name and avatar for the response BEFORE sanitizing
+        if (conversationType === 'private') {
+            const otherParticipantRaw = doc.participants.find(p => p._id.toString() !== currentUserIdStr);
+            if (otherParticipantRaw) {
+                doc.displayName = `${otherParticipantRaw.firstName || ''} ${otherParticipantRaw.lastName || ''}`.trim();
+                doc.displayAvatar = otherParticipantRaw.profilePicture;
+            }
+        } else if (conversationType === 'community' && doc.communityId) {
+            doc.displayName = doc.communityId.name;
+            doc.displayAvatar = doc.communityId.avatar;
+        } else if (conversationType === 'group' && doc.groupId) {
+            doc.displayName = doc.groupId.name;
+            doc.displayAvatar = doc.groupId.avatar;
+        }
+
+        // Now sanitize participants for the response
         doc.participants = doc.participants.map(p => {
-            if (p._id.toString() === req.user._id.toString()) return p;
+            if (p._id.toString() === currentUserIdStr) return p;
             return sanitizeUser(p);
         });
+
+        // Add boolean flags for UI convenience
+        doc.isPinned = (conversation.pinnedBy || []).some(id => id.toString() === currentUserIdStr);
+        doc.isFavorite = (conversation.favoriteBy || []).some(id => id.toString() === currentUserIdStr);
 
         // Update last read time efficiently
         await User.updateOne(
@@ -266,24 +427,54 @@ exports.getConversationById = async (req, res) => {
 exports.sendMessage = async (req, res) => {
     const start = Date.now();
     try {
-        const { conversationId, receiverId, content, type = 'text', mediaUrl, fileName, fileSize, duration } = req.body;
+        const { conversationId, receiverId, communityId, groupId, content, type = 'text', mediaUrl, fileName, fileSize, duration } = req.body;
 
         let convId = conversationId;
 
-        // If no conversationId, we are starting a chat, need to create Conversation
-        if (!convId && receiverId) {
-            // Check if conversation already exists (cast receiverId to ObjectId for $all query to match properly)
-            let existing = await Conversation.findOne({
-                participants: { $all: [req.user._id, new mongoose.Types.ObjectId(receiverId)] }
-            });
-            if (existing) {
-                convId = existing._id;
-            } else {
-                const newConv = await Conversation.create({
-                    participants: [req.user._id, receiverId],
-                    lastMessage: type === 'text' ? content : `[${type}]`
+        // If no conversationId, check for other identifiers
+        if (!convId) {
+            if (receiverId) {
+                // Private chat
+                let existing = await Conversation.findOne({
+                    type: 'private',
+                    participants: { $all: [req.user._id, new mongoose.Types.ObjectId(receiverId)] }
                 });
-                convId = newConv._id;
+                if (existing) {
+                    convId = existing._id;
+                } else {
+                    const newConv = await Conversation.create({
+                        type: 'private',
+                        participants: [req.user._id, receiverId],
+                        lastMessage: type === 'text' ? content : `[${type}]`
+                    });
+                    convId = newConv._id;
+                }
+            } else if (communityId) {
+                // Community chat
+                let existing = await Conversation.findOne({ type: 'community', communityId });
+                if (existing) {
+                    convId = existing._id;
+                } else {
+                    const newConv = await Conversation.create({
+                        type: 'community',
+                        communityId,
+                        lastMessage: type === 'text' ? content : `[${type}]`
+                    });
+                    convId = newConv._id;
+                }
+            } else if (groupId) {
+                // Group chat
+                let existing = await Conversation.findOne({ type: 'group', groupId });
+                if (existing) {
+                    convId = existing._id;
+                } else {
+                    const newConv = await Conversation.create({
+                        type: 'group',
+                        groupId,
+                        lastMessage: type === 'text' ? content : `[${type}]`
+                    });
+                    convId = newConv._id;
+                }
             }
         }
 
@@ -347,86 +538,67 @@ exports.swipeProfile = async (req, res) => {
 
         if (!targetUser) return res.status(404).json({ success: false, message: 'User not found' });
 
-        console.log('Current user swipes count:', currentUser.swipes.length);
-        
         // Check if already swiped
-        const existingSwipe = currentUser.swipes.find(s => {
-            const match = s.targetUserId.toString() === targetUserId.toString();
-            console.log('Checking swipe:', s.targetUserId, 'vs', targetUserId, '- Match:', match);
-            return match;
-        });
-        
+        const existingSwipe = currentUser.swipes.find(s => s.targetUserId.toString() === targetUserId.toString());
         if (existingSwipe) {
             console.log('Already swiped this user');
             return res.json({ success: true, isMatch: false, targetUserId, message: 'Already swiped' });
         }
 
         // Record the swipe on current user
-        console.log('Adding new swipe:', { targetUserId, action });
         currentUser.swipes.push({ targetUserId, action });
         await currentUser.save();
-        console.log('Swipe saved successfully');
 
         let isMatch = false;
         let connectionStatus = 'none';
 
-        // If 'like' or 'superlike', check if mutual and add connections
+        // If 'like' or 'superlike', handle connection logic
         if (action === 'like' || action === 'superlike') {
-            console.log('Checking for mutual swipe...');
-            const mutualSwipe = (targetUser.swipes || []).find(
-                s => {
-                    const match = s.targetUserId.toString() === currentUser._id.toString() && (s.action === 'like' || s.action === 'superlike');
-                    console.log('Target swiped current user?', s.targetUserId, 'vs', currentUser._id, '- Action:', s.action, '- Match:', match);
-                    return match;
-                }
-            );
+            console.log('Processing like/superlike...');
             
-            // Always add accepted for current user (their like)
-            const cHasAcc = currentUser.connections.find(c => c.userId.toString() === targetUserId && c.status === 'accepted');
+            const mutualSwipe = (targetUser.swipes || []).find(
+                s => s.targetUserId.toString() === currentUser._id.toString() && (s.action === 'like' || s.action === 'superlike')
+            );
+
+            // 1. Ensure current user has an 'accepted' entry for this swipe
+            const cHasAcc = currentUser.connections.some(c => c.userId.toString() === targetUserId.toString() && c.status === 'accepted');
             if (!cHasAcc) {
                 currentUser.connections.push({ userId: new mongoose.Types.ObjectId(targetUserId), status: 'accepted' });
-                console.log('Added accepted connection for current user');
             }
-            
+
             if (mutualSwipe) {
                 console.log('IT\'S A MATCH!');
                 isMatch = true;
                 connectionStatus = 'accepted';
                 
-                // Clear any pending statuses before accepting
-                currentUser.connections = currentUser.connections.filter(c => !(c.userId.toString() === targetUser._id.toString() && c.status === 'pending'));
+                // Clear any pending statuses for current user
+                currentUser.connections = currentUser.connections.filter(c => !(c.userId.toString() === targetUserId.toString() && c.status === 'pending'));
 
-                // Add accepted connections for target user
-                const tHasAcc = targetUser.connections.find(c => c.userId.toString() === currentUser._id.toString() && c.status === 'accepted');
+                // 2. Ensure target user has an 'accepted' entry
+                const tHasAcc = targetUser.connections.some(c => c.userId.toString() === currentUser._id.toString() && c.status === 'accepted');
                 if (!tHasAcc) {
+                    // Remove pending if it exists before adding accepted
+                    targetUser.connections = targetUser.connections.filter(c => !(c.userId.toString() === currentUser._id.toString() && c.status === 'pending'));
                     targetUser.connections.push({ userId: new mongoose.Types.ObjectId(currentUser._id), status: 'accepted' });
-                    console.log('Added accepted connection for target user');
                 }
                 
-                // Bump trust scores slightly for mutual connection
+                // Bump trust scores
                 currentUser.trustScore = Math.min(100, (currentUser.trustScore || 50) + 2);
                 targetUser.trustScore = Math.min(100, (targetUser.trustScore || 50) + 2);
             } else {
-                console.log('Not a match yet - adding pending connection');
-                // Store a pending connection alert for the target user
-                const alreadyPending = targetUser.connections.find(c => c.userId.toString() === currentUser._id.toString());
-                if (!alreadyPending) {
-                    targetUser.connections.push({ userId: currentUser._id, status: 'pending' });
-                    console.log('Pending connection added to target user');
-                }
+                console.log('Not a match yet - ensuring pending for target user');
                 connectionStatus = 'pending';
+                // 3. Ensure target user has a 'pending' entry if they haven't liked back yet
+                const alreadyHasConnection = targetUser.connections.some(c => c.userId.toString() === currentUser._id.toString());
+                if (!alreadyHasConnection) {
+                    targetUser.connections.push({ userId: currentUser._id, status: 'pending' });
+                }
             }
 
             await currentUser.save();
             await targetUser.save();
-            console.log('Users saved with connections');
-        } else {
-            console.log('Action was pass - no connection changes');
         }
 
-        console.log('Response:', { success: true, isMatch, targetUserId, connectionStatus });
-        console.log('====================');
-        
         console.log('[SoulSync] swipeProfile took', Date.now() - start, 'ms');
         res.json({ success: true, isMatch, targetUserId, connectionStatus });
     } catch (error) {
@@ -564,12 +736,20 @@ exports.getConnections = async (req, res) => {
             pending = pending.filter(u => u.relationshipGoals === relationshipGoals);
         }
 
-        // console.log('Final counts - Accepted:', accepted.length, 'Pending:', pending.length, 'Saved:', saved.length);
+        // Fetch groups and communities
+        const groups = await Group.find({ members: req.user._id }).populate('members', 'firstName lastName profilePicture');
+        
+        // Return all public communities so users can discover and join them
+        const communities = await Community.find({ 
+            $or: [
+                { isPublic: true },
+                { members: req.user._id }
+            ]
+        }).populate('members', 'firstName lastName profilePicture');
 
         console.log('[SoulSync] getConnections took', Date.now() - start, 'ms');
-        res.json({ success: true, connections: { accepted, pending, saved } });
+        res.json({ success: true, connections: { accepted, pending, saved, groups, communities } });
     } catch (error) {
-        console.error('Get connections error:', error);
         res.status(500).json({ success: false, message: error.message });
     }
 };
@@ -687,6 +867,109 @@ exports.connectUser = async (req, res) => {
     }
 };
 
+// Decline connection request
+exports.declineConnection = async (req, res) => {
+    try {
+        const { targetUserId } = req.body;
+        const userId = req.user._id;
+
+        const currentUser = await User.findById(userId);
+        const targetUser = await User.findById(targetUserId);
+
+        if (!targetUser) return res.status(404).json({ success: false, message: 'User not found' });
+
+        // Remove from connections (pending/accepted)
+        currentUser.connections = currentUser.connections.filter(c => c.userId.toString() !== targetUserId.toString());
+        targetUser.connections = targetUser.connections.filter(c => c.userId.toString() !== userId.toString());
+
+        // Remove swipes to allow them to show up in discovery again (optional)
+        currentUser.swipes = currentUser.swipes.filter(s => s.targetUserId.toString() !== targetUserId.toString());
+        targetUser.swipes = targetUser.swipes.filter(s => s.targetUserId.toString() !== userId.toString());
+
+        await currentUser.save();
+        await targetUser.save();
+
+        res.json({ success: true, message: 'Connection request declined' });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+// Unconnect with user
+exports.unconnectUser = async (req, res) => {
+    try {
+        const { targetUserId } = req.body;
+        const userId = req.user._id;
+
+        const currentUser = await User.findById(userId);
+        const targetUser = await User.findById(targetUserId);
+
+        if (!targetUser) return res.status(404).json({ success: false, message: 'User not found' });
+
+        // Remove from connections
+        currentUser.connections = currentUser.connections.filter(c => c.userId.toString() !== targetUserId.toString());
+        targetUser.connections = targetUser.connections.filter(c => c.userId.toString() !== userId.toString());
+
+        // Also remove from swipes to allow them to show up in discovery again later (optional, but cleaner)
+        currentUser.swipes = currentUser.swipes.filter(s => s.targetUserId.toString() !== targetUserId.toString());
+        targetUser.swipes = targetUser.swipes.filter(s => s.targetUserId.toString() !== userId.toString());
+
+        await currentUser.save();
+        await targetUser.save();
+
+        res.json({ success: true, message: 'Successfully unconnected' });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+// Create a new group
+exports.createGroup = async (req, res) => {
+    try {
+        const { name, description, members } = req.body;
+        const newGroup = await Group.create({
+            name,
+            description,
+            members: [...new Set([...members, req.user._id])],
+            createdBy: req.user._id
+        });
+        res.status(201).json({ success: true, group: newGroup });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+// Join a community
+exports.joinCommunity = async (req, res) => {
+    try {
+        const { id } = req.params;
+        const community = await Community.findById(id);
+        if (!community) return res.status(404).json({ success: false, message: 'Community not found' });
+
+        if (!community.members.includes(req.user._id)) {
+            community.members.push(req.user._id);
+            // First member to join (or creator) becomes admin by default if no admins exist
+            if (!community.admins || community.admins.length === 0) {
+                community.admins = [req.user._id];
+            }
+            await community.save();
+            
+            // Ensure community conversation exists
+            const existingConv = await Conversation.findOne({ type: 'community', communityId: id });
+            if (!existingConv) {
+                await Conversation.create({
+                    type: 'community',
+                    communityId: id,
+                    lastMessage: 'Community created'
+                });
+            }
+        }
+        res.json({ success: true, message: 'Joined community' });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
 // Add reaction to message
 exports.addReaction = async (req, res) => {
     try {
@@ -787,6 +1070,64 @@ exports.uploadMedia = async (req, res) => {
         }
 
         res.json({ success: true, files: uploadedFiles });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+// Get detailed community info
+exports.getCommunityById = async (req, res) => {
+    try {
+        const { id } = req.params;
+        const community = await Community.findById(id)
+            .populate('members', 'firstName lastName profilePicture incognitoAlias incognitoAvatar isIncognito')
+            .populate('admins', 'firstName lastName profilePicture')
+            .populate('subgroups', 'name avatar description');
+        
+        if (!community) return res.status(404).json({ success: false, message: 'Community not found' });
+        
+        // Sanitize members for privacy
+        const sanitizedMembers = community.members.map(m => sanitizeUser(m));
+        
+        const communityObj = community.toObject();
+        communityObj.members = sanitizedMembers;
+        
+        res.json({ success: true, community: communityObj });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+// Create a subgroup within a community
+exports.createSubgroup = async (req, res) => {
+    try {
+        const { communityId, name, description, members } = req.body;
+        
+        // Check if requester is admin of the community
+        const community = await Community.findById(communityId);
+        if (!community) return res.status(404).json({ success: false, message: 'Community not found' });
+        
+        const isAdmin = community.admins.some(adminId => adminId.toString() === req.user._id.toString());
+        if (!isAdmin) return res.status(403).json({ success: false, message: 'Only community admins can create subgroups' });
+        
+        const newGroup = await Group.create({
+            name,
+            description,
+            members: [...new Set([...(members || []), req.user._id])],
+            createdBy: req.user._id
+        });
+        
+        community.subgroups.push(newGroup._id);
+        await community.save();
+        
+        // Create conversation for subgroup
+        await Conversation.create({
+            type: 'group',
+            groupId: newGroup._id,
+            lastMessage: `Subgroup ${name} created`
+        });
+        
+        res.status(201).json({ success: true, group: newGroup });
     } catch (error) {
         res.status(500).json({ success: false, message: error.message });
     }

@@ -9,6 +9,8 @@ import MediaUpload from './MediaUpload';
 import VoiceRecorder from './VoiceRecorder';
 import MediaMessage from './MediaMessage';
 import MessageReactions from './MessageReactions';
+import CommunityProfile from './CommunityProfile';
+import SubgroupManager from './SubgroupManager';
 
 // Normalise sender field: can be a string ID or a populated { _id, ... } object
 const getSenderId = (sender) => {
@@ -28,6 +30,9 @@ const ChatWindow = ({ conversationId, targetUserId, onConversationCreated }) => 
     const [showEmojiPicker, setShowEmojiPicker] = useState(false);
     const [showMediaUpload, setShowMediaUpload] = useState(false);
     const [showVoiceRecorder, setShowVoiceRecorder] = useState(false);
+    const [showHeaderMenu, setShowHeaderMenu] = useState(false);
+    const [showCommunityProfile, setShowCommunityProfile] = useState(false);
+    const [showSubgroupManager, setShowSubgroupManager] = useState(false);
     const messagesEndRef = useRef(null);
 
     const { messages, loadInitialMessages, typingUsers, emitTyping } = useChatSocket(conversationId);
@@ -99,9 +104,9 @@ const ChatWindow = ({ conversationId, targetUserId, onConversationCreated }) => 
     };
 
     const sendMessage = async (messageData) => {
-        // Determine partner ID
+        // Determine partner ID for private chats
         let partnerId = targetUserId;
-        if (!partnerId && conversation?.participants) {
+        if (!partnerId && conversation?.type === 'private' && conversation?.participants) {
             const partner = conversation.participants.find(p => String(p._id) !== String(user?._id));
             partnerId = partner?._realId || partner?._id;
         }
@@ -113,12 +118,13 @@ const ChatWindow = ({ conversationId, targetUserId, onConversationCreated }) => 
 
             const res = await apiCall(apiEndpoint, 'POST', {
                 ...messageData,
-                receiverId: partnerId
+                receiverId: partnerId,
+                communityId: conversation?.communityId?._id || conversation?.communityId,
+                groupId: conversation?.groupId?._id || conversation?.groupId
             });
 
             if (!conversationId && res.conversationId) {
                 // First message in a new chat — navigate without hard reload
-                // Notify parent to refresh conversations list
                 if (onConversationCreated) onConversationCreated(res.conversationId);
                 navigate(`/soulsync/chat/${res.conversationId}`, { replace: true });
             }
@@ -175,7 +181,44 @@ const ChatWindow = ({ conversationId, targetUserId, onConversationCreated }) => 
         return <div className="flex-1 flex items-center justify-center font-serif text-xl italic text-text-muted">Loading...</div>;
     }
 
-    const partner = conversation.participants.find(p => String(p._id) !== String(user._id)) || conversation.participants[0];
+    const isPrivate = !conversation.type || conversation.type === 'private';
+    const partner = isPrivate ? (conversation.participants.find(p => String(p._id) !== String(user._id)) || conversation.participants[0]) : null;
+    
+    const displayName = isPrivate 
+        ? `${partner?.firstName || ''} ${partner?.lastName || ''}`.trim()
+        : (conversation.communityId?.name || conversation.groupId?.name || 'Group Chat');
+        
+    const displayAvatar = isPrivate
+        ? partner?.profilePicture
+        : (conversation.communityId?.avatar || conversation.groupId?.avatar);
+
+    const getInitials = (name) => {
+        if (!name) return '?';
+        const parts = name.split(' ');
+        if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+        return parts[0][0].toUpperCase();
+    };
+
+    const getAvatarColor = (name) => {
+        if (!name) return 'bg-primary/10';
+        const colors = [
+            'bg-blue-100 text-blue-600',
+            'bg-purple-100 text-purple-600',
+            'bg-emerald-100 text-emerald-600',
+            'bg-rose-100 text-rose-600',
+            'bg-amber-100 text-amber-600',
+            'bg-indigo-100 text-indigo-600'
+        ];
+        let hash = 0;
+        for (let i = 0; i < name.length; i++) {
+            hash = name.charCodeAt(i) + ((hash << 5) - hash);
+        }
+        return colors[Math.abs(hash) % colors.length];
+    };
+
+    const isUrl = displayAvatar && (displayAvatar.startsWith('http') || displayAvatar.startsWith('/') || displayAvatar.startsWith('data:image'));
+    const initials = getInitials(displayName);
+    const avatarColor = getAvatarColor(displayName);
 
     return (
         <div className="flex-1 flex flex-col h-full relative">
@@ -183,26 +226,115 @@ const ChatWindow = ({ conversationId, targetUserId, onConversationCreated }) => 
             <div className="p-8 border-b border-divider bg-surface flex items-center justify-between shrink-0">
                 <div className="flex items-center space-x-4">
                     <div
-                        className="w-12 h-12 rounded-full bg-soft-surface shadow-sm flex items-center justify-center font-serif text-accent text-2xl overflow-hidden cursor-pointer"
-                        onClick={() => navigate(`/soulsync/profile/view/${partner?._id}`)}
+                        className={`w-12 h-12 rounded-full shadow-sm flex items-center justify-center font-serif text-2xl overflow-hidden cursor-pointer ${isUrl ? 'bg-soft-surface' : avatarColor}`}
+                        onClick={() => {
+                            if (isPrivate && partner) {
+                                navigate(`/soulsync/profile/view/${partner._id}`);
+                            } else if (conversation.communityId) {
+                                setShowCommunityProfile(true);
+                            }
+                        }}
                     >
-                        {partner?.profilePicture ? <img src={partner.profilePicture} alt="Avatar" className="w-full h-full object-cover rounded-full" /> : partner?.firstName[0]}
+                        {isUrl ? (
+                            <img src={displayAvatar} alt="Avatar" className="w-full h-full object-cover rounded-full" />
+                        ) : (
+                            <span className="font-bold tracking-tighter">{displayAvatar && !displayAvatar.startsWith('http') ? displayAvatar : initials}</span>
+                        )}
                     </div>
                     <div className="flex flex-col">
-                        <span className="font-serif text-2xl text-primary">{partner?.firstName} {partner?.lastName}</span>
+                        <div className="flex items-center gap-2 cursor-pointer" onClick={() => (conversation.communityId || conversation.groupId) && setShowCommunityProfile(true)}>
+                            <span className="font-serif text-2xl text-primary">{displayName}</span>
+                            {!isPrivate && (
+                                <span className="text-[10px] bg-primary/10 text-primary px-2 py-0.5 rounded uppercase font-bold tracking-tighter">
+                                    {conversation.type}
+                                </span>
+                            )}
+                        </div>
                         <div className="flex flex-col text-xs text-text-muted font-light space-y-1">
                             <span>{formatTimeAgo(conversation?.lastUpdated)}</span>
-                            {partner && (
+                            {isPrivate && partner && (
                                 <span>
                                     Goal: {partner.relationshipGoals || 'Networking'}
+                                </span>
+                            )}
+                            {!isPrivate && (
+                                <span>
+                                    {conversation.communityId?.description || conversation.groupId?.description || 'Community hub'}
                                 </span>
                             )}
                         </div>
                     </div>
                 </div>
-                {user.isIncognito && (
-                    <span className="text-[10px] uppercase tracking-widest bg-transparent border border-divider text-text-secondary px-3 py-1 rounded-full">Incognito</span>
-                )}
+                <div className="flex items-center space-x-4">
+                    {user.isIncognito && (
+                        <span className="text-[10px] uppercase tracking-widest bg-transparent border border-divider text-text-secondary px-3 py-1 rounded-full">Incognito</span>
+                    )}
+
+                    {/* Chat Management Menu */}
+                    <div className="relative">
+                        <button
+                            onClick={() => setShowHeaderMenu(!showHeaderMenu)}
+                            className="p-2 hover:bg-soft-surface rounded-full text-text-muted hover:text-primary transition-colors"
+                        >
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                <circle cx="12" cy="12" r="1" /><circle cx="12" cy="5" r="1" /><circle cx="12" cy="19" r="1" />
+                            </svg>
+                        </button>
+
+                        {showHeaderMenu && (
+                            <div className="absolute right-0 mt-2 w-48 bg-surface border border-divider rounded-xl shadow-strong py-2 z-50 animate-scale-in">
+                                <button
+                                    onClick={async () => {
+                                        setShowHeaderMenu(false);
+                                        await apiCall(`/conversations/${conversationId}/pin`, 'PATCH');
+                                        if (onConversationCreated) onConversationCreated(); // Use this to refresh sidebar
+                                    }}
+                                    className="w-full text-left px-4 py-2 text-sm hover:bg-soft-surface transition-colors flex items-center gap-2"
+                                >
+                                    <span>{conversation?.isPinned ? '📌 Unpin Chat' : '📌 Pin Chat'}</span>
+                                </button>
+                                <button
+                                    onClick={async () => {
+                                        setShowHeaderMenu(false);
+                                        await apiCall(`/conversations/${conversationId}/favorite`, 'PATCH');
+                                        if (onConversationCreated) onConversationCreated();
+                                    }}
+                                    className="w-full text-left px-4 py-2 text-sm hover:bg-soft-surface transition-colors flex items-center gap-2"
+                                >
+                                    <span>{conversation?.isFavorite ? '❤️ Remove Favorite' : '❤️ Add to Favorites'}</span>
+                                </button>
+                                <div className="border-t border-divider my-1"></div>
+                                <button
+                                    onClick={async () => {
+                                        setShowHeaderMenu(false);
+                                        if (window.confirm('Are you sure you want to delete this chat?')) {
+                                            await apiCall(`/conversations/${conversationId}`, 'DELETE');
+                                            navigate('/soulsync/chat', { replace: true });
+                                            if (onConversationCreated) onConversationCreated();
+                                        }
+                                    }}
+                                    className="w-full text-left px-4 py-2 text-sm hover:bg-red-50 text-red-500 transition-colors flex items-center gap-2"
+                                >
+                                    <span>🗑️ Delete Chat</span>
+                                </button>
+                                {conversation.type === 'community' && conversation.communityId?.admins?.includes(user._id) && (
+                                    <>
+                                        <div className="border-t border-divider my-1"></div>
+                                        <button
+                                            onClick={() => {
+                                                setShowHeaderMenu(false);
+                                                setShowSubgroupManager(true);
+                                            }}
+                                            className="w-full text-left px-4 py-2 text-sm hover:bg-soft-surface transition-colors flex items-center gap-2 text-primary"
+                                        >
+                                            <span>➕ Create Subgroup</span>
+                                        </button>
+                                    </>
+                                )}
+                            </div>
+                        )}
+                    </div>
+                </div>
             </div>
 
             {/* Messages Area */}
@@ -222,6 +354,11 @@ const ChatWindow = ({ conversationId, targetUserId, onConversationCreated }) => 
                             return (
                                 <div key={msg._id || i} className={`flex ${isMe ? 'justify-end' : 'justify-start'} group`}>
                                     <div className="relative max-w-[75%]">
+                                        {!isMe && !isPrivate && msg.sender && (
+                                            <span className="text-[10px] text-text-muted mb-1 block ml-2">
+                                                {typeof msg.sender === 'object' ? `${msg.sender.firstName} ${msg.sender.lastName}` : 'User'}
+                                            </span>
+                                        )}
                                         <div className={`px-6 py-4 rounded-[20px] shadow-sm ${isMe ? 'bg-primary text-background rounded-tr-sm' : 'bg-soft-surface text-text rounded-tl-sm'}`}>
                                             {(!msg.type || msg.type === 'text') && msg.content ? (
                                                 <p className="text-sm font-light leading-relaxed">{msg.content}</p>
@@ -351,6 +488,31 @@ const ChatWindow = ({ conversationId, targetUserId, onConversationCreated }) => 
                     </div>
                 )}
             </div>
+
+            {/* Community Profile Modal */}
+            {showCommunityProfile && (conversation.communityId || conversation.groupId) && (
+                <CommunityProfile
+                    communityId={conversation.communityId?._id || conversation.communityId || conversation.groupId?._id || conversation.groupId}
+                    onClose={() => setShowCommunityProfile(false)}
+                    onEnterSubgroup={(subgroupId) => {
+                        navigate(`/soulsync/chat?groupId=${subgroupId}`);
+                        setShowCommunityProfile(false);
+                    }}
+                    onShowSubgroupManager={() => setShowSubgroupManager(true)}
+                />
+            )}
+
+            {/* Subgroup Manager Modal */}
+            {showSubgroupManager && conversation.communityId && (
+                <SubgroupManager
+                    communityId={conversation.communityId?._id || conversation.communityId}
+                    onClose={() => setShowSubgroupManager(false)}
+                    onCreated={() => {
+                        setShowSubgroupManager(false);
+                        if (onConversationCreated) onConversationCreated();
+                    }}
+                />
+            )}
         </div>
     );
 };

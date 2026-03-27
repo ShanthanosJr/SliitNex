@@ -118,13 +118,20 @@ const SoulSyncProfilePage = () => {
 
     return (
         <motion.div
-            className="theme-soulsync min-h-screen bg-background text-text font-sans"
+            className="theme-soulsync min-h-screen bg-background text-text font-sans pb-32 pt-8 px-4 sm:px-8 md:px-12 lg:px-20 overflow-x-hidden"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             transition={{ duration: 0.4 }}
         >
-            {/* Hero Section with Gallery */}
-            <div className="bg-gradient-to-b from-primary/10 via-transparent to-background border-b border-divider">
+            <div className="max-w-7xl mx-auto">
+                <header className="flex justify-between items-center mb-12 border-b border-divider pb-6">
+                    <Link to="/soulsync" className="text-xs font-bold tracking-[0.2em] uppercase text-text-muted hover:text-primary transition-colors">
+                        &larr; Back to Hub
+                    </Link>
+                </header>
+
+                {/* Hero Section with Gallery */}
+                <div className="bg-gradient-to-b from-primary/10 via-transparent to-background border border-divider rounded-3xl overflow-hidden mb-12">
                 <div className="max-w-6xl mx-auto px-6 py-10">
                     <div className="grid grid-cols-1 lg:grid-cols-5 gap-8 items-start">
                         {/* Main Photo & Gallery */}
@@ -478,6 +485,7 @@ const SoulSyncProfilePage = () => {
 
             {/* Footer spacer */}
             <div className="h-20" />
+            </div> {/* Closing max-w-7xl */}
         </motion.div>
     );
 };
