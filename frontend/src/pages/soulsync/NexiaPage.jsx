@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { useSelector } from 'react-redux';
 import { Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useNexia } from '../../hooks/useNexia';
@@ -10,6 +11,7 @@ const msgVariants = {
 };
 
 const NexiaPage = () => {
+    const { user } = useSelector(state => state.auth);
     const {
         sessions,
         currentSessionId,
@@ -109,7 +111,7 @@ const NexiaPage = () => {
                             </div>
 
                             <div className="p-6 border-t border-divider/40">
-                                <Link to="/soulsync" className="text-[10px] font-bold uppercase tracking-[0.18em] text-text-muted/80 hover:text-primary transition-colors">
+                                <Link to="/soulsync" className="text-[10px] font-bold uppercase tracking-[0.18em] text-text hover:text-primary transition-colors">
                                     ← Back to Hub
                                 </Link>
                             </div>
@@ -133,15 +135,19 @@ const NexiaPage = () => {
                                         <div className="w-9 h-9 lg:w-10 lg:h-10 rounded-2xl bg-surface border border-divider/70 flex items-center justify-center text-primary font-serif text-xl shadow-sm select-none">✦</div>
                                         <div className="flex flex-col">
                                             <h1 className="text-lg lg:text-xl font-serif text-primary leading-none tracking-tight">Nexia AI</h1>
-                                            <p className="text-[10px] text-text-muted/70 uppercase tracking-[0.18em] mt-1 font-medium">Soul-Sync AI Companion</p>
+                                            <p className="text-[10px] text-text-muted uppercase tracking-[0.18em] mt-1 font-bold">Soul-Sync AI Companion</p>
                                         </div>
                                     </div>
                                 </div>
 
-                                <div className="hidden sm:flex items-center gap-3">
-                                    <button onClick={createNewSession} className="text-[10px] items-center gap-2 font-bold uppercase tracking-widest text-text-muted/80 hover:text-primary py-2 px-3 border border-divider/40 rounded-xl transition-all">
-                                        New Thread
-                                    </button>
+                                <div className="flex items-center gap-3">
+                                    <div className="flex flex-col items-end mr-2 text-right">
+                                        <p className="text-[10px] font-bold text-primary uppercase tracking-widest">{user?.firstName}</p>
+                                        <p className="text-[8px] text-text-muted font-bold opacity-80 uppercase tracking-tighter">Authorized User</p>
+                                    </div>
+                                    <div className="w-9 h-9 rounded-full bg-soft-surface border border-divider/40 overflow-hidden shadow-sm flex items-center justify-center font-serif text-primary text-sm">
+                                        {user?.profilePicture ? <img src={user.profilePicture} alt="User" className="w-full h-full object-cover" /> : user?.firstName?.[0]}
+                                    </div>
                                 </div>
                             </header>
 
@@ -160,9 +166,9 @@ const NexiaPage = () => {
                                                     className={`flex gap-4 lg:gap-5 ${isNexia ? '' : 'flex-row-reverse'}`}
                                                 >
                                                     {/* Avatar / Point Indicator */}
-                                                    <div className={`shrink-0 w-9 h-9 lg:w-10 lg:h-10 rounded-2xl flex items-center justify-center font-serif text-lg select-none shadow-sm transition-all
+                                                    <div className={`shrink-0 w-9 h-9 lg:w-10 lg:h-10 rounded-2xl flex items-center justify-center font-serif text-lg select-none shadow-sm transition-all overflow-hidden
                                                         ${isNexia ? 'bg-surface border border-divider/70 text-primary' : 'bg-primary text-background'}`}>
-                                                        {isNexia ? '✦' : 'U'}
+                                                        {isNexia ? '✦' : (user?.profilePicture ? <img src={user.profilePicture} alt="U" className="w-full h-full object-cover" /> : user?.firstName?.[0] || 'U')}
                                                     </div>
 
                                                     {/* Content Bubble (Solid Contrast) */}
@@ -173,10 +179,10 @@ const NexiaPage = () => {
                                                                 : 'bg-primary text-background rounded-2xl lg:rounded-3xl rounded-tr-sm lg:rounded-tr-sm shadow-md'}`}>
                                                             {msg.content}
                                                         </div>
-                                                        <div className="flex items-center gap-2 px-1 opacity-60">
-                                                            <span className="text-[11px] font-bold text-text-muted/70 uppercase tracking-widest">{isNexia ? 'Nexia' : 'You'}</span>
-                                                            <span className="w-0.5 h-0.5 rounded-full bg-text-muted/70" />
-                                                            <span className="text-[11px] text-text-muted/70 font-medium">
+                                                        <div className="flex items-center gap-2 px-1">
+                                                            <span className="text-[11px] font-bold text-text-muted uppercase tracking-widest leading-none">{isNexia ? 'Nexia' : 'You'}</span>
+                                                            <span className="w-0.5 h-0.5 rounded-full bg-divider" />
+                                                            <span className="text-[11px] text-text-muted font-bold">
                                                                 {new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                                                             </span>
                                                         </div>
@@ -210,7 +216,7 @@ const NexiaPage = () => {
                                             placeholder="Message Nexia..."
                                             rows={1}
                                             disabled={loading}
-                                            className="flex-1 bg-transparent px-2 py-2.5 text-[15px] lg:text-[16px] text-text placeholder-text-muted/60 resize-none outline-none font-normal leading-relaxed max-h-40 scrollbar-hide"
+                                            className="flex-1 bg-transparent px-2 py-2.5 text-[15px] lg:text-[16px] text-text placeholder-text-muted/90 resize-none outline-none font-normal leading-relaxed max-h-40 scrollbar-hide"
                                         />
                                         <button
                                             onClick={handleSend}
@@ -222,7 +228,7 @@ const NexiaPage = () => {
                                             </svg>
                                         </button>
                                     </div>
-                                    <p className="mt-3 text-[11px] text-text-muted/60 text-center tracking-[0.18em] uppercase select-none">
+                                    <p className="mt-3 text-[11px] text-text-muted font-bold text-center tracking-[0.18em] uppercase select-none">
                                         Nexia can make mistakes. Check important details.
                                     </p>
                                 </div>
@@ -233,9 +239,9 @@ const NexiaPage = () => {
                         <div className="hidden xl:flex flex-col w-64 border-l border-divider/40 bg-background/30 px-6 py-8">
                             <div className="space-y-6">
                                 <div>
-                                    <h3 className="text-[10px] font-bold uppercase tracking-[0.2em] text-text-muted/70 mb-4 px-1">Context Insight</h3>
+                                    <h3 className="text-[10px] font-bold uppercase tracking-[0.2em] text-primary mb-4 px-1">Context Insight</h3>
                                     <div className="p-4 rounded-2xl bg-surface border border-divider/50">
-                                        <p className="text-[12px] leading-relaxed text-text-muted italic opacity-60">Nexia is analyzing our conversation to provide smarter, campus-aware assistance.</p>
+                                        <p className="text-[12px] leading-relaxed text-text font-medium italic opacity-90">Nexia is analyzing our conversation to provide smarter, campus-aware assistance.</p>
                                     </div>
                                 </div>
                             </div>
@@ -305,7 +311,7 @@ const SessionLink = ({ session, active, onSelect, onPin, onDelete }) => (
                 ${active ? 'text-primary' : 'text-text/80 group-hover:text-text'}`}>
                 {session.title}
             </h3>
-            <p className="text-[10px] text-text-muted truncate opacity-50 font-normal mt-1 uppercase tracking-tight">
+            <p className="text-[10px] text-text-muted font-bold truncate opacity-80 mt-1 uppercase tracking-tight">
                 {new Date(session.updatedAt).toLocaleDateString([], { month: 'short', day: 'numeric' })}
             </p>
         </div>
