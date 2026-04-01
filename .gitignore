@@ -48,3 +48,8 @@ Thumbs.db
 UNIMART_*.md
 POSTMAN_*.md
 *.pdf
+
+# Scratch / Test scripts
+test_*.js
+*.scratch.js
+scratch_*.js
