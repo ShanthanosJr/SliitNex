@@ -3,6 +3,8 @@ const User = require('../models/User');
 const Conversation = require('../models/Conversation');
 const Message = require('../models/Message');
 const Community = require('../models/Community');
+const { createNotification } = require('../utils/notification');
+const { addReputation } = require('../utils/reputation');
 const { encryptMessage, decryptMessage } = require('../utils/crypto');
 const { getSuggestedMatches } = require('../services/soulsyncMatching.service');
 
@@ -518,6 +520,19 @@ exports.sendMessage = async (req, res) => {
             // For new conversations, we might want to tell the user they've been added
             if (receiverId) {
                 req.io.to(receiverId.toString()).emit('new_conversation_refresh');
+                
+                // Also trigger a real-time notification for the message
+                await createNotification(
+                    receiverId,
+                    `New message from ${req.user.firstName}`,
+                    type === 'text' ? content.slice(0, 50) + (content.length > 50 ? '...' : '') : `Sent you a ${type}`,
+                    'Soul-Sync',
+                    req.io
+                );
+                
+                // Add minor reputation for active interaction (+5 for the sender for the first message today?)
+                // For simplicity, just add +1 for every message sent
+                await addReputation(req.user._id, 1, 'Sent a message in Soul-Sync', 'Soul-Sync');
             }
         }
 
@@ -606,6 +621,26 @@ exports.swipeProfile = async (req, res) => {
                 // Bump trust scores slightly for mutual connection
                 currentUser.trustScore = Math.min(100, (currentUser.trustScore || 50) + 2);
                 targetUser.trustScore = Math.min(100, (targetUser.trustScore || 50) + 2);
+
+                // Add Reputation points (+25 for mutual match)
+                await addReputation(currentUser._id, 25, `New match with ${targetUser.firstName}`, 'Soul-Sync');
+                await addReputation(targetUser._id, 25, `New match with ${currentUser.firstName}`, 'Soul-Sync');
+
+                // Trigger Notifications
+                await createNotification(
+                    currentUser._id,
+                    "It's a Match! ✦",
+                    `You and ${targetUser.firstName} liked each other. Start a conversation!`,
+                    'Soul-Sync',
+                    req.io
+                );
+                await createNotification(
+                    targetUser._id,
+                    "It's a Match! ✦",
+                    `You and ${currentUser.firstName} liked each other. Start a conversation!`,
+                    'Soul-Sync',
+                    req.io
+                );
             } else {
                 console.log('Not a match yet - adding pending connection');
                 // Store a pending connection alert for the target user
@@ -787,21 +822,41 @@ exports.getConnections = async (req, res) => {
             pending = pending.filter(u => u.relationshipGoals === relationshipGoals);
         }
 
-        // Fetch Groups and Communities
-        const groups = await Conversation.find({
+        // Fetch Groups and Communities with search filtering
+        const groupQuery = {
             participants: req.user._id,
             type: 'group'
-        }).populate('participants', 'firstName lastName profilePicture');
+        };
+        if (name) groupQuery.name = { $regex: name, $options: 'i' };
 
-        const communityConvs = await Conversation.find({
+        const groups = await Conversation.find(groupQuery)
+            .populate('participants', 'firstName lastName profilePicture');
+
+        const communityConvQuery = {
             participants: req.user._id,
             type: 'community'
+        };
+        const communityConvs = await Conversation.find(communityConvQuery);
+        const joinedCommunityNames = communityConvs.map(c => c.name);
+
+        const communityMatchQuery = {};
+        if (name) communityMatchQuery.name = { $regex: name, $options: 'i' };
+        
+        const allCommunities = await Community.find(communityMatchQuery);
+        
+        const communities = [];
+        const discoverableCommunities = [];
+        
+        allCommunities.forEach(comm => {
+            if (joinedCommunityNames.includes(comm.name)) {
+                communities.push(comm);
+            } else {
+                discoverableCommunities.push(comm);
+            }
         });
-        const communityNames = communityConvs.map(c => c.name);
-        const communities = await Community.find({ name: { $in: communityNames } });
 
         console.log('[SoulSync] getConnections took', Date.now() - start, 'ms');
-        res.json({ success: true, connections: { accepted, pending, saved, groups, communities } });
+        res.json({ success: true, connections: { accepted, pending, saved, groups, communities, discoverableCommunities } });
     } catch (error) {
         console.error('Get connections error:', error);
         res.status(500).json({ success: false, message: error.message });
@@ -1090,6 +1145,30 @@ exports.createGroup = async (req, res) => {
             lastMessage: `Group "${name}" created`
         });
 
+        // Add Reputation points for creator (+50 for creating a group/community)
+        await addReputation(userId, 50, `Created group: ${name}`, 'Soul-Sync');
+
+        // Trigger Notification for creator
+        await createNotification(
+            userId,
+            "Group Created Successfully! ✦",
+            `Your new group "${name}" is ready. Start chatting!`,
+            'Soul-Sync',
+            req.io
+        );
+
+        // Notify other participants
+        const otherParticipants = participants.filter(id => id.toString() !== userId.toString());
+        for (const pId of otherParticipants) {
+            await createNotification(
+                pId,
+                "You joined a new group!",
+                `${req.user.firstName} added you to the group "${name}".`,
+                'Soul-Sync',
+                req.io
+            );
+        }
+
         res.status(201).json({ success: true, conversation });
     } catch (error) {
         res.status(500).json({ success: false, message: error.message });
@@ -1104,6 +1183,26 @@ exports.getGroups = async (req, res) => {
         }).populate('participants', 'firstName lastName profilePicture');
 
         res.json({ success: true, groups });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+exports.leaveGroup = async (req, res) => {
+    try {
+        const { groupId } = req.params;
+        const userId = req.user._id;
+
+        const conversation = await Conversation.findById(groupId);
+        if (!conversation || conversation.type !== 'group') {
+            return res.status(404).json({ success: false, message: 'Group not found' });
+        }
+
+        // Remove the user from the participants
+        conversation.participants = conversation.participants.filter(p => p.toString() !== userId.toString());
+        await conversation.save();
+
+        res.json({ success: true, message: 'Left group successfully' });
     } catch (error) {
         res.status(500).json({ success: false, message: error.message });
     }
@@ -1164,6 +1263,18 @@ exports.joinCommunity = async (req, res) => {
 
         community.memberCount = conversation.participants.length;
         await community.save();
+
+        // Add Reputation points (+20 for joining community)
+        await addReputation(userId, 20, `Joined community: ${community.name}`, 'Soul-Sync');
+
+        // Trigger Notification
+        await createNotification(
+            userId,
+            "Welcome to the Community!",
+            `You are now a member of ${community.name}. Start exploring!`,
+            'Soul-Sync',
+            req.io
+        );
 
         res.json({ success: true, message: `Joined ${community.name}` });
     } catch (error) {

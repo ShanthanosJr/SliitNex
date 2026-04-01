@@ -62,8 +62,8 @@ const SoulSyncHomePage = () => {
             offset: 'lg:translate-y-6',
             num: '02',
             label: 'Network',
-            title: 'Connections',
-            desc: 'Manage your accepted matches, pending requests, and bookmarks.',
+            title: 'Connect',
+            desc: 'Manage your accepted matches, pending requests, bookmarks and groups with your friends.',
             cta: 'View Base',
         },
         {
@@ -85,6 +85,16 @@ const SoulSyncHomePage = () => {
             title: 'Your Identity',
             desc: 'Refine your digital presence. Update your aesthetic, hobbies, and the goals you seek.',
             cta: 'Update Details',
+        },
+        {
+            to: '/soulsync/nexia',
+            bg: 'bg-surface',
+            offset: 'lg:translate-y-20',
+            num: '05',
+            label: 'Companion',
+            title: 'Nexia Chatbot',
+            desc: 'Your AI campus companion. your Study partner, social guide, and thoughtful presence — always will be available.',
+            cta: 'Talk to Nexia',
         },
     ];
 
@@ -144,7 +154,7 @@ const SoulSyncHomePage = () => {
                 </motion.div>
 
                 {/* Feature Cards Grid */}
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-8">
                     {cards.map((card, i) => (
                         <motion.div
                             key={card.to}

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -168,21 +168,15 @@ const ConnectionListPage = () => {
     const [showCreateGroupModal, setShowCreateGroupModal] = useState(false);
 
     useEffect(() => {
-        if (
-            needsRefresh ||
-            ((!connections?.accepted || connections.accepted.length === 0) &&
-                (!connections?.pending || connections.pending.length === 0) &&
-                (!connections?.saved || connections.saved.length === 0))
-        ) {
+        if (needsRefresh) {
             dispatch(fetchConnections());
         }
-        // eslint-disable-next-line
-    }, [needsRefresh]);
+    }, [dispatch, needsRefresh]);
 
-    const handleChat = (id) => navigate(`/soulsync/chat?userId=${id}`);
-    const handleProfileClick = (id) => navigate(`/soulsync/profile/view/${id}`);
+    const handleChat = useCallback((id) => navigate(`/soulsync/chat?userId=${id}`), [navigate]);
+    const handleProfileClick = useCallback((id) => navigate(`/soulsync/profile/view/${id}`), [navigate]);
 
-    const handleAccept = async (targetId) => {
+    const handleAccept = useCallback(async (targetId) => {
         try {
             const data = await apiCall('/connect', 'POST', { targetUserId: targetId });
             if (data.success) {
@@ -191,11 +185,10 @@ const ConnectionListPage = () => {
         } catch (err) {
             console.error('Accept connection error:', err);
         }
-    };
+    }, [apiCall, dispatch]);
 
-    const handleCreateGroup = async (groupData) => {
+    const handleCreateGroup = useCallback(async (groupData) => {
         try {
-            // Fix: rename 'participants' to 'participantIds' for the backend
             const payload = {
                 name: groupData.name,
                 description: groupData.description,
@@ -206,17 +199,18 @@ const ConnectionListPage = () => {
             if (data.success) {
                 setShowCreateGroupModal(false);
                 dispatch(triggerRefresh());
-                // Fix: use URL parameter /soulsync/chat/:id
                 navigate(`/soulsync/chat/${data.conversation._id}`);
             }
         } catch (err) {
             console.error('Create group error:', err);
         }
-    };
+    }, [apiCall, dispatch, navigate]);
 
-    const handleSearch = (query) => dispatch(updateFilters({ searchQuery: query }));
+    const handleSearch = useCallback((query) => {
+        dispatch(updateFilters({ searchQuery: query }));
+    }, [dispatch]);
 
-    const handleUnconnect = async (id) => {
+    const handleUnconnect = useCallback(async (id) => {
         if (!window.confirm('Are you sure you want to unconnect from this student?')) return;
         try {
             const res = await apiCall(`/connections/${id}`, 'DELETE');
@@ -224,16 +218,45 @@ const ConnectionListPage = () => {
         } catch (err) {
             console.error('Unconnect error:', err);
         }
-    };
+    }, [apiCall, dispatch]);
 
-    const handleRemoveBookmark = async (id) => {
+    const handleRemoveBookmark = useCallback(async (id) => {
         try {
             const res = await apiCall('/save', 'POST', { targetUserId: id });
             if (res.success) dispatch(triggerRefresh());
         } catch (err) {
             console.error('Remove bookmark error:', err);
         }
-    };
+    }, [apiCall, dispatch]);
+
+    const handleLeaveCommunity = useCallback(async (communityId) => {
+        if (!window.confirm('Are you sure you want to leave this community?')) return;
+        try {
+            const res = await apiCall(`/communities/${communityId}/leave`, 'POST');
+            if (res.success) dispatch(triggerRefresh());
+        } catch (err) {
+            console.error('Leave community error:', err);
+        }
+    }, [apiCall, dispatch]);
+
+    const handleJoinCommunity = useCallback(async (communityId) => {
+        try {
+            const res = await apiCall(`/communities/${communityId}/join`, 'POST');
+            if (res.success) dispatch(triggerRefresh());
+        } catch (err) {
+            console.error('Join community error:', err);
+        }
+    }, [apiCall, dispatch]);
+
+    const handleLeaveGroup = useCallback(async (groupId) => {
+        if (!window.confirm('Are you sure you want to leave this group?')) return;
+        try {
+            const res = await apiCall(`/groups/${groupId}/leave`, 'POST');
+            if (res.success) dispatch(triggerRefresh());
+        } catch (err) {
+            console.error('Leave group error:', err);
+        }
+    }, [apiCall, dispatch]);
 
     const tabs = [
         { key: 'accepted', label: 'Mutual', count: connections?.accepted?.length || 0 },
@@ -246,8 +269,13 @@ const ConnectionListPage = () => {
     const activeList = connections?.[activeTab] ?? [];
 
     // ── Render list ──────────────────────────────────────────────────────────
-    const renderList = (list) => {
-        if (loading && list.length === 0) {
+    const renderList = () => {
+        const isGroup = activeTab === 'groups';
+        const isCommunity = activeTab === 'communities';
+        const list = connections?.[activeTab] ?? [];
+        const discoverable = isCommunity ? (connections?.discoverableCommunities || []) : [];
+
+        if (loading && list.length === 0 && discoverable.length === 0) {
             return (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
                     {[...Array(3)].map((_, i) => (
@@ -263,7 +291,7 @@ const ConnectionListPage = () => {
             );
         }
 
-        if (list.length === 0) {
+        if (list.length === 0 && discoverable.length === 0) {
             return (
                 <motion.div
                     variants={emptyVariants}
@@ -272,207 +300,248 @@ const ConnectionListPage = () => {
                     className="py-24 flex flex-col items-center text-center border border-dashed border-divider rounded-xl bg-surface/40"
                 >
                     <span className="text-5xl mb-5 opacity-40 select-none">
-                        {activeTab === 'accepted' ? '🤝' : activeTab === 'pending' ? '⏳' : '🔖'}
+                        {activeTab === 'accepted' ? '🤝' :
+                            activeTab === 'pending' ? '⏳' :
+                                activeTab === 'saved' ? '🔖' :
+                                    activeTab === 'groups' ? '👥' : '🌍'}
                     </span>
-                    <p className="font-serif text-2xl text-primary mb-3">Nothing here yet</p>
-                    <p className="text-sm text-text-muted font-light max-w-xs leading-relaxed">
+                    <p className="font-serif text-2xl text-primary mb-3">
+                        {activeTab === 'groups' ? 'No groups found' :
+                            activeTab === 'communities' ? 'No communities found' : 'Nothing here yet'}
+                    </p>
+                    <p className="text-sm text-text-muted font-light max-w-xs leading-relaxed mb-6">
                         {activeTab === 'accepted'
                             ? 'Your mutual connections will appear once someone accepts your match.'
                             : activeTab === 'pending'
                                 ? 'No Pendings! You are all caught up with your requests.'
-                                : 'Profiles you bookmark on the discovery feed will appear here.'}
+                                : activeTab === 'saved'
+                                    ? 'Profiles you bookmark on the discovery feed will appear here.'
+                                    : activeTab === 'groups'
+                                        ? 'You haven\'t joined any student groups yet. Start one with your mutuals!'
+                                        : 'Discover and join student communities to meet like-minded people.'}
                     </p>
+                    {(activeTab === 'groups' || activeTab === 'communities') && (
+                        <button
+                            onClick={() => activeTab === 'groups' ? setShowCreateGroupModal(true) : navigate('/soulsync')}
+                            className="px-6 py-2 bg-primary text-background text-[10px] font-bold tracking-widest uppercase rounded-lg hover:shadow-strong transition-all"
+                        >
+                            {activeTab === 'groups' ? 'Create First Group' : 'Explore Communities'}
+                        </button>
+                    )}
                 </motion.div>
             );
         }
 
-        return (
-            <motion.div
-                key={activeTab}
-                className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8"
-                variants={gridVariants}
-                initial="hidden"
-                animate="show"
-            >
-                {list.map((item, idx) => {
-                    if (!item) return null;
-                    const isGroup = activeTab === 'groups';
-                    const isCommunity = activeTab === 'communities';
+        const renderCard = (item, isDiscoverable = false) => {
+            if (!item) return null;
+            const photoSrc = (item.profilePicture || item.groupIcon || item.icon) || null;
+            const displayName = isGroup || isCommunity ? item.name : `${item.firstName} ${item.lastName}`;
 
-                    const photoSrc = (item.profilePicture || item.groupIcon || item.icon) || null;
-                    const displayName = isGroup || isCommunity ? item.name : `${item.firstName} ${item.lastName}`;
-
-                    return (
-                        <motion.div
-                            key={item._id}
-                            variants={cardVariants}
-                            whileHover={{ y: -6, boxShadow: '0 16px 40px rgba(0,0,0,0.10)' }}
-                            onClick={() => (isCommunity || isGroup) ? null : handleProfileClick(item._id)}
-                            className="group bg-surface border border-divider hover:border-transparent
-                                       transition-colors duration-300 overflow-hidden flex flex-col cursor-pointer rounded-xl"
-                        >
-                            {/* Photo / Icon */}
-                            <div className="h-52 bg-soft-surface relative overflow-hidden border-b border-divider">
-                                {isCommunity || isGroup ? (
-                                    <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-soft-surface to-background p-6">
-                                        <span className="text-6xl mb-4">{item.icon || item.groupIcon || '👥'}</span>
-                                        {isCommunity && <span className="text-[10px] font-bold tracking-widest text-primary uppercase">{item.category}</span>}
-                                    </div>
-                                ) : photoSrc ? (
-                                    <motion.img
-                                        src={photoSrc}
-                                        alt="Profile"
-                                        className="w-full h-full object-cover"
-                                        whileHover={{ scale: 1.06 }}
-                                        transition={{ duration: 0.6 }}
-                                        onError={(e) => { e.target.style.display = 'none'; e.target.nextSibling.style.display = 'flex'; }}
-                                    />
-                                ) : (
-                                    <div className="w-full h-full flex items-center justify-center text-5xl select-none">
-                                        {item.incognitoAvatar || '✨'}
-                                    </div>
-                                )}
-
-                                {/* Badges */}
-                                {!isGroup && !isCommunity && (
-                                    <motion.div
-                                        initial={{ opacity: 0, y: 8 }}
-                                        animate={{ opacity: 1, y: 0 }}
-                                        transition={{ delay: 0.2 }}
-                                        className="absolute bottom-3 left-3 bg-background/90 backdrop-blur-sm
-                                                   px-2.5 py-1.5 flex items-center gap-2 border border-divider rounded-md"
-                                    >
-                                        <motion.span
-                                            className="w-2 h-2 rounded-full bg-primary"
-                                            animate={{ opacity: [1, 0.3, 1] }}
-                                            transition={{ duration: 2, repeat: Infinity }}
-                                        />
-                                        <span className="text-[10px] font-bold tracking-widest uppercase text-text-secondary">
-                                            T-Score: {item.trustScore || 50}
-                                        </span>
-                                    </motion.div>
-                                )}
-
-                                {activeTab === 'pending' && (
-                                    <div className="absolute top-3 right-3 bg-primary/90 text-background
-                                                    text-[9px] font-bold tracking-widest uppercase px-2 py-1 rounded">
-                                        Pending
-                                    </div>
-                                )}
-
-                                {isGroup && (
-                                    <div className="absolute top-3 right-3 bg-primary/90 text-background
-                                                    text-[9px] font-bold tracking-widest uppercase px-2 py-1 rounded">
-                                        {item.participants?.length || 0} Members
-                                    </div>
-                                )}
+            return (
+                <motion.div
+                    key={item._id}
+                    variants={cardVariants}
+                    whileHover={{ y: -6, boxShadow: '0 16px 40px rgba(0,0,0,0.10)' }}
+                    onClick={() => {
+                        if (isDiscoverable) return;
+                        if (isCommunity || isGroup) {
+                            navigate(`/soulsync/chat/${item.conversationId || item._id}`);
+                        } else {
+                            handleProfileClick(item._id);
+                        }
+                    }}
+                    className={`group bg-surface border border-divider hover:border-transparent
+                               transition-colors duration-300 overflow-hidden flex flex-col rounded-xl 
+                               ${isDiscoverable ? 'cursor-default' : 'cursor-pointer'}`}
+                >
+                    {/* Photo / Icon */}
+                    <div className="h-52 bg-soft-surface relative overflow-hidden border-b border-divider">
+                        {isCommunity || isGroup ? (
+                            <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-soft-surface to-background p-6">
+                                <span className="text-6xl mb-4">{item.icon || item.groupIcon || '👥'}</span>
+                                {isCommunity && <span className="text-[10px] font-bold tracking-widest text-primary uppercase">{item.category}</span>}
                             </div>
+                        ) : photoSrc ? (
+                            <motion.img
+                                src={photoSrc}
+                                alt="Profile"
+                                className="w-full h-full object-cover"
+                                whileHover={{ scale: 1.06 }}
+                                transition={{ duration: 0.6 }}
+                                onError={(e) => { e.target.style.display = 'none'; e.target.nextSibling.style.display = 'flex'; }}
+                            />
+                        ) : (
+                            <div className="w-full h-full flex items-center justify-center text-5xl select-none">
+                                {item.incognitoAvatar || '✨'}
+                            </div>
+                        )}
 
-                            {/* Info */}
-                            <div className="p-6 flex flex-col flex-1">
-                                <h3 className="font-serif text-2xl text-primary mb-1 line-clamp-1">
-                                    {displayName}
-                                </h3>
-                                <span className="text-xs uppercase tracking-widest text-text-muted mb-4 block min-h-[1rem]">
-                                    {isCommunity ? `${item.memberCount || 0} active students` :
-                                        isGroup ? (item.description || 'Student Group Chat') :
-                                            `${item.year ? `Year ${item.year}` : 'Student'}${item.relationshipGoals ? ` • ${item.relationshipGoals}` : ''}`}
+                        {/* Badges */}
+                        {!isGroup && !isCommunity && (
+                            <motion.div
+                                initial={{ opacity: 0, y: 8 }}
+                                animate={{ opacity: 1, y: 0 }}
+                                transition={{ delay: 0.2 }}
+                                className="absolute bottom-3 left-3 bg-background/90 backdrop-blur-sm
+                                           px-2.5 py-1.5 flex items-center gap-2 border border-divider rounded-md"
+                            >
+                                <motion.span
+                                    className="w-2 h-2 rounded-full bg-primary"
+                                    animate={{ opacity: [1, 0.3, 1] }}
+                                    transition={{ duration: 2, repeat: Infinity }}
+                                />
+                                <span className="text-[10px] font-bold tracking-widest uppercase text-text-secondary">
+                                    T-Score: {item.trustScore || 50}
                                 </span>
+                            </motion.div>
+                        )}
 
-                                <div className="mt-auto pt-4 flex flex-wrap gap-3">
-                                    {(activeTab === 'accepted' || activeTab === 'groups' || activeTab === 'communities') && (
+                        {activeTab === 'pending' && (
+                            <div className="absolute top-3 right-3 bg-primary/90 text-background
+                                            text-[9px] font-bold tracking-widest uppercase px-2 py-1 rounded">
+                                Pending
+                            </div>
+                        )}
+
+                        {isGroup && (
+                            <div className="absolute top-3 right-3 bg-primary/90 text-background
+                                            text-[9px] font-bold tracking-widest uppercase px-2 py-1 rounded">
+                                {item.participants?.length || 0} Members
+                            </div>
+                        )}
+                    </div>
+
+                    {/* Info */}
+                    <div className="p-6 flex flex-col flex-1">
+                        <h3 className="font-serif text-2xl text-primary mb-1 line-clamp-1">
+                            {displayName}
+                        </h3>
+                        <span className="text-xs uppercase tracking-widest text-text-muted mb-4 block min-h-[1rem]">
+                            {isCommunity ? `${item.memberCount || 0} active students` :
+                                isGroup ? (item.description || 'Student Group Chat') :
+                                    `${item.year ? `Year ${item.year}` : 'Student'}${item.relationshipGoals ? ` • ${item.relationshipGoals}` : ''}`}
+                        </span>
+
+                        <div className="mt-auto pt-4 flex flex-wrap gap-3">
+                            {activeTab === 'pending' ? (
+                                item.isOutgoingRequest ? (
+                                    <div className="flex-1 py-2.5 bg-background text-text-secondary border border-divider text-center text-[10px] font-bold tracking-widest uppercase rounded-lg">
+                                        Requested
+                                    </div>
+                                ) : (
+                                    <motion.button
+                                        whileHover={{ scale: 1.03 }}
+                                        whileTap={{ scale: 0.96 }}
+                                        onClick={(e) => { e.stopPropagation(); handleAccept(item._id); }}
+                                        className="flex-1 py-2.5 bg-primary text-background text-[10px]
+                                                   font-bold tracking-widest uppercase hover:shadow-strong transition-all rounded-lg"
+                                    >
+                                        Accept Match
+                                    </motion.button>
+                                )
+                            ) : (
+                                <>
+                                    <div className="flex items-center space-x-3 w-full">
+                                        {isDiscoverable ? (
+                                            <motion.button
+                                                whileHover={{ scale: 1.03 }}
+                                                whileTap={{ scale: 0.96 }}
+                                                onClick={(e) => { e.stopPropagation(); handleJoinCommunity(item._id); }}
+                                                className="w-full py-2.5 bg-primary text-background text-[10px]
+                                                           font-bold tracking-widest uppercase rounded-lg hover:shadow-strong transition-all"
+                                            >
+                                                Join Community
+                                            </motion.button>
+                                        ) : (
+                                            <motion.button
+                                                whileHover={{ scale: 1.03 }}
+                                                whileTap={{ scale: 0.96 }}
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    if (isCommunity || isGroup) {
+                                                        navigate(`/soulsync/chat/${item.conversationId || item._id}`);
+                                                    } else {
+                                                        handleChat(item._id);
+                                                    }
+                                                }}
+                                                className="flex-1 min-w-[100px] py-2.5 bg-primary text-background text-[10px]
+                                                           font-bold tracking-widest uppercase hover:bg-text transition-colors rounded-lg"
+                                            >
+                                                {(isCommunity || isGroup) ? 'Open Chat' : 'Message'}
+                                            </motion.button>
+                                        )}
+
+                                        {!isDiscoverable && !isCommunity && !isGroup && (
+                                            <motion.button
+                                                whileHover={{ scale: 1.03 }}
+                                                whileTap={{ scale: 0.96 }}
+                                                onClick={(e) => { e.stopPropagation(); handleProfileClick(item._id); }}
+                                                className="flex-1 py-2.5 border border-divider text-text-secondary text-[10px]
+                                                           font-bold tracking-widest uppercase hover:border-text transition-colors rounded-lg"
+                                            >
+                                                View Profile
+                                            </motion.button>
+                                        )}
+                                    </div>
+
+                                    {!isDiscoverable && (isCommunity || isGroup || activeTab === 'accepted' || activeTab === 'saved') && (
                                         <motion.button
                                             whileHover={{ scale: 1.03 }}
                                             whileTap={{ scale: 0.96 }}
                                             onClick={(e) => {
                                                 e.stopPropagation();
-                                                if (isCommunity || isGroup) {
-                                                    navigate(`/soulsync/chat/${item.conversationId || item._id}`);
-                                                } else {
-                                                    handleChat(item._id);
-                                                }
+                                                if (isCommunity) handleLeaveCommunity(item._id);
+                                                else if (isGroup) handleLeaveGroup(item._id);
+                                                else if (activeTab === 'saved') handleRemoveBookmark(item._id);
+                                                else handleUnconnect(item._id);
                                             }}
-                                            className="flex-1 min-w-[100px] py-2.5 bg-primary text-background text-[10px]
-                                                       font-bold tracking-widest uppercase hover:bg-text transition-colors rounded-lg"
+                                            className="px-4 py-2.5 border border-red-200 text-red-500 text-[10px] w-full
+                                                       font-bold tracking-widest uppercase hover:bg-red-50 transition-colors rounded-lg mt-3"
                                         >
-                                            Open Chat
+                                            {(isCommunity || isGroup) ? 'Leave' : 'Remove'}
                                         </motion.button>
                                     )}
+                                </>
+                            )}
+                        </div>
+                    </div>
+                </motion.div>
+            );
+        };
 
-                                    {activeTab === 'accepted' && (
-                                        <motion.button
-                                            whileHover={{ scale: 1.03 }}
-                                            whileTap={{ scale: 0.96 }}
-                                            onClick={(e) => { e.stopPropagation(); handleUnconnect(item._id); }}
-                                            className="px-4 py-2.5 border border-red-200 text-red-500 text-[10px]
-                                                       font-bold tracking-widest uppercase hover:bg-red-50 transition-colors rounded-lg"
-                                            title="Unconnect"
-                                        >
-                                            Remove
-                                        </motion.button>
-                                    )}
+        return (
+            <div className="space-y-16">
+                {list.length > 0 && (
+                    <motion.div
+                        className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8"
+                        variants={gridVariants}
+                        initial="hidden"
+                        animate="show"
+                    >
+                        {list.map(item => renderCard(item))}
+                    </motion.div>
+                )}
 
-                                    {activeTab === 'pending' && (
-                                        item.isOutgoingRequest ? (
-                                            <div className="flex-1 py-2.5 bg-background text-text-secondary border border-divider text-center text-[10px] font-bold tracking-widest uppercase rounded-lg">
-                                                Requested
-                                            </div>
-                                        ) : (
-                                            <motion.button
-                                                whileHover={{ scale: 1.03 }}
-                                                whileTap={{ scale: 0.96 }}
-                                                onClick={(e) => { e.stopPropagation(); handleAccept(item._id); }}
-                                                className="flex-1 py-2.5 bg-primary text-background text-[10px]
-                                                           font-bold tracking-widest uppercase hover:shadow-strong transition-all rounded-lg"
-                                            >
-                                                Accept Match
-                                            </motion.button>
-                                        )
-                                    )}
-
-                                    {activeTab === 'saved' && (
-                                        <motion.button
-                                            whileHover={{ scale: 1.03 }}
-                                            whileTap={{ scale: 0.96 }}
-                                            onClick={(e) => { e.stopPropagation(); handleRemoveBookmark(item._id); }}
-                                            className="flex-1 min-w-[100px] py-2.5 bg-primary text-background text-[10px]
-                                                       font-bold tracking-widest uppercase hover:bg-text transition-colors rounded-lg"
-                                        >
-                                            Remove Bookmark
-                                        </motion.button>
-                                    )}
-
-                                    {!isCommunity && !isGroup && (
-                                        <motion.button
-                                            whileHover={{ scale: 1.03 }}
-                                            whileTap={{ scale: 0.96 }}
-                                            onClick={(e) => { e.stopPropagation(); handleProfileClick(item._id); }}
-                                            className="flex-1 py-2.5 border border-divider text-text-secondary text-[10px]
-                                                       font-bold tracking-widest uppercase hover:border-text transition-colors rounded-lg"
-                                        >
-                                            View Profile
-                                        </motion.button>
-                                    )}
-
-                                    {isCommunity && (
-                                        <motion.button
-                                            whileHover={{ scale: 1.03 }}
-                                            whileTap={{ scale: 0.96 }}
-                                            onClick={(e) => { e.stopPropagation(); /* handleLeaveCommunity(item._id) */ }}
-                                            className="px-4 py-2.5 border border-red-200 text-red-500 text-[10px]
-                                                       font-bold tracking-widest uppercase hover:bg-red-50 transition-colors rounded-lg"
-                                        >
-                                            Leave
-                                        </motion.button>
-                                    )}
-                                </div>
-                            </div>
+                {isCommunity && discoverable.length > 0 && (
+                    <div className="space-y-8">
+                        <div className="flex items-center space-x-6">
+                            <h3 className="font-serif text-2xl text-primary whitespace-nowrap">Discover Communities</h3>
+                            <div className="h-px w-full bg-divider"></div>
+                        </div>
+                        <motion.div
+                            className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8"
+                            variants={gridVariants}
+                            initial="hidden"
+                            animate="show"
+                        >
+                            {discoverable.map(item => renderCard(item, true))}
                         </motion.div>
-                    );
-                })}
-            </motion.div>
+                    </div>
+                )}
+            </div>
         );
     };
+
 
     // ── Page ─────────────────────────────────────────────────────────────────
     return (
@@ -576,7 +645,7 @@ const ConnectionListPage = () => {
                         exit={{ opacity: 0, y: -8 }}
                         transition={{ duration: 0.28 }}
                     >
-                        {renderList(activeList)}
+                        {renderList()}
                     </motion.div>
                 </AnimatePresence>
 

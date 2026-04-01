@@ -153,14 +153,24 @@ const ChatPage = () => {
                                             console.error('Failed to favorite conversation', err);
                                         }
                                     }}
-                                    onDeleteConversation={async (id) => {
-                                        if (window.confirm('Are you sure you want to delete this chat?')) {
+                                    onDeleteConversation={async (id, type) => {
+                                        let message = 'Are you sure you want to delete this chat?';
+                                        if (type === 'group') message = 'Are you sure you want to leave this group?';
+                                        if (type === 'community') message = 'Are you sure you want to leave this community?';
+
+                                        if (window.confirm(message)) {
                                             try {
-                                                await apiCall(`/conversations/${id}`, 'DELETE');
+                                                if (type === 'group') {
+                                                    await apiCall(`/groups/${id}/leave`, 'POST');
+                                                } else if (type === 'community') {
+                                                    await apiCall(`/communities/${id}/leave`, 'POST');
+                                                } else {
+                                                    await apiCall(`/conversations/${id}`, 'DELETE');
+                                                }
                                                 if (conversationId === id) navigate('/soulsync/chat');
                                                 fetchConversations();
                                             } catch (err) {
-                                                console.error('Failed to delete conversation', err);
+                                                console.error('Failed to remove conversation', err);
                                             }
                                         }
                                     }}
