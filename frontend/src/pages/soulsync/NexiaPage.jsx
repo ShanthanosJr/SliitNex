@@ -10,14 +10,14 @@ const msgVariants = {
 };
 
 const NexiaPage = () => {
-    const { 
-        sessions, 
-        currentSessionId, 
-        messages, 
-        loading, 
+    const {
+        sessions,
+        currentSessionId,
+        messages,
+        loading,
         sessionsLoading,
-        error, 
-        sendMessage, 
+        error,
+        sendMessage,
         createNewSession,
         loadSession,
         togglePin,
@@ -55,17 +55,17 @@ const NexiaPage = () => {
 
     return (
         <div className="theme-soulsync bg-background text-text font-sans h-[calc(100vh-64px)] flex overflow-hidden">
-            
+
             {/* ── Root Layout: 3-Part Shelled Workspace ─────────────────────── */}
             <div className="flex-1 h-full pt-4 pb-6 px-4 lg:px-8 overflow-hidden">
                 <div className="mx-auto max-w-5xl h-full flex flex-col rounded-3xl bg-soft-surface/80 border border-divider/40 shadow-[0_24px_80px_rgba(0,0,0,0.10)] overflow-hidden backdrop-blur-2xl relative">
-                    
+
                     <div className="flex flex-1 overflow-hidden">
-                        
+
                         {/* ── Left: Internal Shell Sidebar (History) ─────────────────── */}
                         <aside className="hidden lg:flex flex-col w-72 border-r border-divider/40 bg-background/80 shrink-0">
                             <div className="p-6">
-                                <button 
+                                <button
                                     onClick={createNewSession}
                                     className="w-full py-2.5 px-4 rounded-xl bg-primary text-background text-[13px] font-bold uppercase tracking-widest hover:opacity-90 transition-all shadow-sm flex items-center justify-center gap-2"
                                 >
@@ -79,7 +79,7 @@ const NexiaPage = () => {
                                     <div className="space-y-2">
                                         <p className="px-2 text-[9px] font-bold uppercase tracking-widest text-text-muted/60">Pinned</p>
                                         {pinnedSessions.map(s => (
-                                            <SessionLink 
+                                            <SessionLink
                                                 key={s._id}
                                                 session={s}
                                                 active={currentSessionId === s._id}
@@ -93,7 +93,7 @@ const NexiaPage = () => {
                                 <div className="space-y-2">
                                     <p className="px-2 text-[9px] font-bold uppercase tracking-widest text-text-muted/60">Recent Activity</p>
                                     {recentSessions.map(s => (
-                                        <SessionLink 
+                                        <SessionLink
                                             key={s._id}
                                             session={s}
                                             active={currentSessionId === s._id}
@@ -107,7 +107,7 @@ const NexiaPage = () => {
                                     )}
                                 </div>
                             </div>
-                            
+
                             <div className="p-6 border-t border-divider/40">
                                 <Link to="/soulsync" className="text-[10px] font-bold uppercase tracking-[0.18em] text-text-muted/80 hover:text-primary transition-colors">
                                     ← Back to Hub
@@ -117,12 +117,12 @@ const NexiaPage = () => {
 
                         {/* ── Center: Conversation Workspace ─────────────────────────── */}
                         <main className="flex-1 flex flex-col relative h-full bg-transparent overflow-hidden">
-                            
+
                             {/* ── Hero Header Design ─────────────────────────────── */}
                             <header className="flex items-center justify-between px-6 lg:px-10 py-4 border-b border-divider/40 bg-background/90 backdrop-blur-xl shrink-0 z-20">
                                 <div className="flex items-center gap-5">
                                     {/* Mobile Menu Icon Toggle */}
-                                    <button 
+                                    <button
                                         onClick={() => setSidebarOpen(true)}
                                         className="lg:hidden p-2 -ml-2 text-text-muted hover:text-primary"
                                     >
@@ -132,12 +132,12 @@ const NexiaPage = () => {
                                     <div className="flex items-center gap-4">
                                         <div className="w-9 h-9 lg:w-10 lg:h-10 rounded-2xl bg-surface border border-divider/70 flex items-center justify-center text-primary font-serif text-xl shadow-sm select-none">✦</div>
                                         <div className="flex flex-col">
-                                            <h1 className="text-lg lg:text-xl font-serif text-primary leading-none tracking-tight">Nexia</h1>
+                                            <h1 className="text-lg lg:text-xl font-serif text-primary leading-none tracking-tight">Nexia AI</h1>
                                             <p className="text-[10px] text-text-muted/70 uppercase tracking-[0.18em] mt-1 font-medium">Soul-Sync AI Companion</p>
                                         </div>
                                     </div>
                                 </div>
-                                
+
                                 <div className="hidden sm:flex items-center gap-3">
                                     <button onClick={createNewSession} className="text-[10px] items-center gap-2 font-bold uppercase tracking-widest text-text-muted/80 hover:text-primary py-2 px-3 border border-divider/40 rounded-xl transition-all">
                                         New Thread
@@ -168,8 +168,8 @@ const NexiaPage = () => {
                                                     {/* Content Bubble (Solid Contrast) */}
                                                     <div className={`max-w-[85%] lg:max-w-[78%] flex flex-col gap-2 ${isNexia ? '' : 'items-end'}`}>
                                                         <div className={`px-5 lg:px-6 py-4 text-[15px] md:text-[16px] leading-relaxed font-normal whitespace-pre-wrap tracking-wide
-                                                            ${isNexia 
-                                                                ? 'bg-soft-surface text-text border border-divider/40 rounded-2xl lg:rounded-3xl rounded-tl-sm lg:rounded-tl-sm shadow-sm' 
+                                                            ${isNexia
+                                                                ? 'bg-soft-surface text-text border border-divider/40 rounded-2xl lg:rounded-3xl rounded-tl-sm lg:rounded-tl-sm shadow-sm'
                                                                 : 'bg-primary text-background rounded-2xl lg:rounded-3xl rounded-tr-sm lg:rounded-tr-sm shadow-md'}`}>
                                                             {msg.content}
                                                         </div>
@@ -247,14 +247,14 @@ const NexiaPage = () => {
                     <AnimatePresence>
                         {sidebarOpen && (
                             <>
-                                <motion.div 
+                                <motion.div
                                     initial={{ opacity: 0 }}
                                     animate={{ opacity: 1 }}
                                     exit={{ opacity: 0 }}
                                     onClick={() => setSidebarOpen(false)}
                                     className="fixed inset-0 bg-background/60 backdrop-blur-md z-[60] lg:hidden"
                                 />
-                                <motion.aside 
+                                <motion.aside
                                     initial={{ x: '-100%' }}
                                     animate={{ x: 0 }}
                                     exit={{ x: '-100%' }}
@@ -269,7 +269,7 @@ const NexiaPage = () => {
                                     </div>
                                     <div className="flex-1 overflow-y-auto px-4 space-y-6 scrollbar-hide">
                                         {recentSessions.map(s => (
-                                            <SessionLink 
+                                            <SessionLink
                                                 key={s._id}
                                                 session={s}
                                                 active={currentSessionId === s._id}
@@ -293,11 +293,11 @@ const NexiaPage = () => {
 // ─── Refined Session Link Item ───────────────────────────────────────────────
 
 const SessionLink = ({ session, active, onSelect, onPin, onDelete }) => (
-    <div 
+    <div
         onClick={onSelect}
         className={`group px-4 py-3.5 rounded-xl border transition-all cursor-pointer flex items-center justify-between gap-3
-            ${active 
-                ? 'bg-soft-surface border-divider shadow-sm' 
+            ${active
+                ? 'bg-soft-surface border-divider shadow-sm'
                 : 'border-transparent hover:bg-soft-surface/60 hover:border-divider/40'}`}
     >
         <div className="flex-1 overflow-hidden">
@@ -309,15 +309,15 @@ const SessionLink = ({ session, active, onSelect, onPin, onDelete }) => (
                 {new Date(session.updatedAt).toLocaleDateString([], { month: 'short', day: 'numeric' })}
             </p>
         </div>
-        
+
         <div className="flex gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity">
-            <button 
+            <button
                 onClick={(e) => { e.stopPropagation(); onPin(); }}
                 className={`p-1 rounded-lg ${session.isPinned ? 'text-primary' : 'text-text-muted/40 hover:text-text-muted'}`}
             >
                 <svg width="12" height="12" viewBox="0 0 24 24" fill={session.isPinned ? "currentColor" : "none"} stroke="currentColor" strokeWidth="2.5"><path d="M21 10c-3 0-4 1-4 4s1 4 4 4" /><path d="M3 10c3 0 4 1 4 4s-1 4-4 4" /><path d="M12 2v20" /><path d="M7 22h10" /><path d="M2 10h20" /></svg>
             </button>
-            <button 
+            <button
                 onClick={(e) => { e.stopPropagation(); onDelete(); }}
                 className="p-1 rounded-lg text-text-muted/40 hover:text-red-500"
             >
