@@ -401,24 +401,23 @@ const SoulSyncProfilePage = () => {
                                 whileInView="show"
                                 viewport={{ once: true }}
                             >
-                                <span className="text-[10px] font-bold tracking-[0.2em] uppercase text-text-muted mb-6 block">Leisure &amp; Hobbies</span>
-                                <div className="space-y-3">
-                                    {profile.hobbies && profile.hobbies.length > 0 ? (
-                                        profile.hobbies.map((hobby, idx) => (
-                                            <motion.div
+                                <span className="text-[10px] font-bold tracking-[0.2em] uppercase text-text-muted mb-6 block">Social Vibe</span>
+                                <div className="flex flex-wrap gap-2">
+                                    {profile.vibeTags && profile.vibeTags.length > 0 ? (
+                                        profile.vibeTags.map((tag, idx) => (
+                                            <motion.span
                                                 key={idx}
-                                                initial={{ opacity: 0, x: -10 }}
-                                                whileInView={{ opacity: 1, x: 0 }}
+                                                initial={{ opacity: 0, scale: 0.8 }}
+                                                whileInView={{ opacity: 1, scale: 1 }}
                                                 viewport={{ once: true }}
-                                                transition={{ delay: idx * 0.07, duration: 0.35 }}
-                                                className="flex items-center gap-3 group"
+                                                transition={{ delay: idx * 0.05 }}
+                                                className="text-[10px] uppercase tracking-widest border border-primary/30 px-3 py-1.5 rounded-full text-primary bg-primary/5"
                                             >
-                                                <div className="w-2 h-2 border-2 border-primary rounded-full" />
-                                                <span className="text-sm text-text-secondary group-hover:text-primary transition-colors">{hobby}</span>
-                                            </motion.div>
+                                                {tag}
+                                            </motion.span>
                                         ))
                                     ) : (
-                                        <p className="text-sm text-text-muted italic">Hobbies not shared</p>
+                                        <p className="text-sm text-text-muted italic">Vibe not shared</p>
                                     )}
                                 </div>
                             </motion.div>
@@ -511,36 +510,9 @@ const SoulSyncProfilePage = () => {
 
                         {/* Vibe Tags */}
 
-                        {profile.vibeTags && profile.vibeTags.length > 0 && (
-                            <motion.div
-                                className="bg-surface border border-divider p-8 rounded-xl"
-                                variants={fadeUp}
-                                custom={0}
-                                initial="hidden"
-                                whileInView="show"
-                                viewport={{ once: true }}
-                            >
-                                <span className="text-[10px] font-bold tracking-[0.2em] uppercase text-text-muted mb-6 block">Vibe Personality</span>
-                                <div className="flex flex-wrap gap-2">
-                                    {profile.vibeTags.map((tag, idx) => (
-                                        <motion.span
-                                            key={idx}
-                                            initial={{ opacity: 0, scale: 0.8 }}
-                                            whileInView={{ opacity: 1, scale: 1 }}
-                                            viewport={{ once: true }}
-                                            transition={{ delay: idx * 0.06 }}
-                                            whileHover={{ scale: 1.06 }}
-                                            className="text-xs uppercase tracking-widest border border-primary px-3 py-2 rounded-full text-primary bg-primary/5 hover:bg-primary/10 transition-colors cursor-default"
-                                        >
-                                            {tag}
-                                        </motion.span>
-                                    ))}
-                                </div>
-                            </motion.div>
-                        )}
 
                         {/* Fun Activities */}
-                        {profile.funActivities && (
+                        {Array.isArray(profile.funActivities) && profile.funActivities.length > 0 && (
                             <motion.div
                                 className="bg-primary/5 border border-primary/20 p-8 rounded-xl"
                                 variants={fadeUp}
@@ -549,10 +521,17 @@ const SoulSyncProfilePage = () => {
                                 whileInView="show"
                                 viewport={{ once: true }}
                             >
-                                <span className="text-[10px] font-bold tracking-[0.2em] uppercase text-text-muted mb-4 block">Ideal Hangout</span>
-                                <p className="font-serif text-lg text-primary leading-relaxed italic">
-                                    "{profile.funActivities}"
-                                </p>
+                                <span className="text-[10px] font-bold tracking-[0.2em] uppercase text-text-muted mb-4 block">Ideal Hangout Spots</span>
+                                <div className="flex flex-wrap gap-2">
+                                    {profile.funActivities.map((activity, idx) => (
+                                        <span 
+                                            key={idx} 
+                                            className="px-3 py-1.5 bg-primary/10 border border-primary/30 text-primary text-[10px] uppercase tracking-widest rounded-full font-bold"
+                                        >
+                                            {activity}
+                                        </span>
+                                    ))}
+                                </div>
                             </motion.div>
                         )}
                     </div>

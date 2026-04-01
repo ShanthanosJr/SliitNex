@@ -74,9 +74,9 @@ const ConversationList = ({
                 {hasConversations && conversations.map((conv, i) => {
                     const isGroup = conv.type === 'group';
                     const isCommunity = conv.type === 'community';
-                    const partner  = !isGroup && !isCommunity ? conv.participants.find(p => p._id !== user._id) || conv.participants[0] : null;
+                    const partner  = !isGroup && !isCommunity ? conv?.participants?.find(p => p && (p._id ? p._id : p) !== user?._id) || conv?.participants?.[0] : null;
                     const isActive = activeConversationId === conv._id;
-                    const displayName = isGroup || isCommunity ? conv.name : `${partner?.firstName} ${partner?.lastName}`;
+                    const displayName = isGroup || isCommunity ? conv.name : (partner ? `${partner.firstName || 'User'} ${partner.lastName || ''}` : 'Unknown');
 
                     return (
                         <motion.div

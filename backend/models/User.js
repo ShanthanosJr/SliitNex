@@ -74,8 +74,8 @@ const UserSchema = new mongoose.Schema({
         default: []
     },
     funActivities: {
-        type: String,
-        default: ''
+        type: [String],
+        default: []
     },
     relationshipGoals: {
         type: String,

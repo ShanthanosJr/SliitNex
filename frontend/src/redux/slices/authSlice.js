@@ -17,11 +17,15 @@ const authSlice = createSlice({
             state.user = user;
             state.token = token;
             state.isAuthenticated = true;
+            if (user) localStorage.setItem('userInfo', JSON.stringify(user));
+            if (token) localStorage.setItem('userToken', token);
         },
         logout: (state) => {
             state.user = null;
             state.token = null;
             state.isAuthenticated = false;
+            localStorage.removeItem('userInfo');
+            localStorage.removeItem('userToken');
         }
     }
 });
