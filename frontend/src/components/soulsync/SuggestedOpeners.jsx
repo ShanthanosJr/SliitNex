@@ -23,12 +23,13 @@ const SuggestedOpeners = ({ partner, onSelectOpener }) => {
         }
 
         // Activity-based openers
-        if (funActivities) {
-            openers.push(`Ask about ${funActivities.toLowerCase()}`);
+        if (funActivities && funActivities.length > 0) {
+            const activity = funActivities[0];
+            openers.push(`Ask about ${activity.toLowerCase()}`);
         }
 
         // Vibe-based openers
-        if (vibeTags.length > 0) {
+        if (vibeTags && vibeTags.length > 0) {
             const vibe = vibeTags[0].toLowerCase();
             if (vibe === 'creative') openers.push('Discuss creative ideas');
             if (vibe === 'academic') openers.push('Talk about studies');

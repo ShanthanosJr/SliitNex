@@ -14,7 +14,7 @@ const CreateGroupModal = ({ isOpen, onClose, mutuals, onCreate }) => {
     const [description, setDescription] = useState('');
 
     const toggleMember = (id) => {
-        setSelectedMembers(prev => 
+        setSelectedMembers(prev =>
             prev.includes(id) ? prev.filter(m => m !== id) : [...prev, id]
         );
     };
@@ -52,8 +52,8 @@ const CreateGroupModal = ({ isOpen, onClose, mutuals, onCreate }) => {
                         <div className="p-8 space-y-6 overflow-y-auto">
                             <div className="space-y-2">
                                 <label className="text-[10px] font-bold uppercase tracking-widest text-text-muted">Group Name</label>
-                                <input 
-                                    type="text" 
+                                <input
+                                    type="text"
                                     value={groupName}
                                     onChange={(e) => setGroupName(e.target.value)}
                                     placeholder="e.g. SLIIT Dev Squad"
@@ -63,7 +63,7 @@ const CreateGroupModal = ({ isOpen, onClose, mutuals, onCreate }) => {
 
                             <div className="space-y-2">
                                 <label className="text-[10px] font-bold uppercase tracking-widest text-text-muted">Description (Optional)</label>
-                                <textarea 
+                                <textarea
                                     value={description}
                                     onChange={(e) => setDescription(e.target.value)}
                                     placeholder="What is this group about?"
@@ -76,12 +76,12 @@ const CreateGroupModal = ({ isOpen, onClose, mutuals, onCreate }) => {
                                 <label className="text-[10px] font-bold uppercase tracking-widest text-text-muted">Select Mutuals ({selectedMembers.length})</label>
                                 <div className="grid grid-cols-1 gap-2 max-h-48 overflow-y-auto pr-2">
                                     {mutuals && mutuals.length > 0 ? mutuals.map(user => (
-                                        <div 
+                                        <div
                                             key={user._id}
                                             onClick={() => toggleMember(user._id)}
                                             className={`p-3 rounded-xl border transition-all cursor-pointer flex items-center gap-3
-                                                ${selectedMembers.includes(user._id) 
-                                                    ? 'bg-primary/5 border-primary shadow-sm' 
+                                                ${selectedMembers.includes(user._id)
+                                                    ? 'bg-primary/5 border-primary shadow-sm'
                                                     : 'bg-soft-surface border-transparent hover:border-divider'}`}
                                         >
                                             <div className="w-8 h-8 rounded-full bg-surface border border-divider flex items-center justify-center overflow-hidden">
@@ -106,13 +106,13 @@ const CreateGroupModal = ({ isOpen, onClose, mutuals, onCreate }) => {
                         </div>
 
                         <div className="p-8 bg-soft-surface flex gap-4">
-                            <button 
+                            <button
                                 onClick={onClose}
                                 className="flex-1 py-3 border border-divider text-[10px] font-bold uppercase tracking-widest text-text-muted hover:text-text transition-colors rounded-xl"
                             >
                                 Cancel
                             </button>
-                            <button 
+                            <button
                                 onClick={handleCreate}
                                 disabled={!groupName.trim() || selectedMembers.length === 0}
                                 className="flex-1 py-3 bg-primary text-background text-[10px] font-bold uppercase tracking-widest hover:shadow-strong transition-all rounded-xl disabled:opacity-50"
@@ -171,8 +171,8 @@ const ConnectionListPage = () => {
         if (
             needsRefresh ||
             ((!connections?.accepted || connections.accepted.length === 0) &&
-             (!connections?.pending  || connections.pending.length === 0) &&
-             (!connections?.saved    || connections.saved.length === 0))
+                (!connections?.pending || connections.pending.length === 0) &&
+                (!connections?.saved || connections.saved.length === 0))
         ) {
             dispatch(fetchConnections());
         }
@@ -184,7 +184,7 @@ const ConnectionListPage = () => {
 
     const handleAccept = async (targetId) => {
         try {
-            const data = await apiCall(`/connections/accept/${targetId}`, 'POST');
+            const data = await apiCall('/connect', 'POST', { targetUserId: targetId });
             if (data.success) {
                 dispatch(triggerRefresh());
             }
@@ -195,11 +195,19 @@ const ConnectionListPage = () => {
 
     const handleCreateGroup = async (groupData) => {
         try {
-            const data = await apiCall('/groups', 'POST', groupData);
+            // Fix: rename 'participants' to 'participantIds' for the backend
+            const payload = {
+                name: groupData.name,
+                description: groupData.description,
+                participantIds: groupData.participants
+            };
+
+            const data = await apiCall('/groups', 'POST', payload);
             if (data.success) {
                 setShowCreateGroupModal(false);
                 dispatch(triggerRefresh());
-                navigate(`/soulsync/chat?conversationId=${data.conversation._id}`);
+                // Fix: use URL parameter /soulsync/chat/:id
+                navigate(`/soulsync/chat/${data.conversation._id}`);
             }
         } catch (err) {
             console.error('Create group error:', err);
@@ -228,10 +236,10 @@ const ConnectionListPage = () => {
     };
 
     const tabs = [
-        { key: 'accepted',    label: 'Mutual',      count: connections?.accepted?.length || 0 },
-        { key: 'pending',     label: 'Pending',     count: connections?.pending?.length || 0  },
-        { key: 'saved',       label: 'Bookmarks',   count: connections?.saved?.length || 0    },
-        { key: 'groups',      label: 'Groups',      count: connections?.groups?.length || 0   },
+        { key: 'accepted', label: 'Mutual', count: connections?.accepted?.length || 0 },
+        { key: 'pending', label: 'Pending', count: connections?.pending?.length || 0 },
+        { key: 'saved', label: 'Bookmarks', count: connections?.saved?.length || 0 },
+        { key: 'groups', label: 'Groups', count: connections?.groups?.length || 0 },
         { key: 'communities', label: 'Communities', count: connections?.communities?.length || 0 },
     ];
 
@@ -290,7 +298,7 @@ const ConnectionListPage = () => {
                     if (!item) return null;
                     const isGroup = activeTab === 'groups';
                     const isCommunity = activeTab === 'communities';
-                    
+
                     const photoSrc = (item.profilePicture || item.groupIcon || item.icon) || null;
                     const displayName = isGroup || isCommunity ? item.name : `${item.firstName} ${item.lastName}`;
 
@@ -299,7 +307,7 @@ const ConnectionListPage = () => {
                             key={item._id}
                             variants={cardVariants}
                             whileHover={{ y: -6, boxShadow: '0 16px 40px rgba(0,0,0,0.10)' }}
-                            onClick={() => isCommunity ? null : handleProfileClick(item._id)}
+                            onClick={() => (isCommunity || isGroup) ? null : handleProfileClick(item._id)}
                             className="group bg-surface border border-divider hover:border-transparent
                                        transition-colors duration-300 overflow-hidden flex flex-col cursor-pointer rounded-xl"
                         >
@@ -366,9 +374,9 @@ const ConnectionListPage = () => {
                                     {displayName}
                                 </h3>
                                 <span className="text-xs uppercase tracking-widest text-text-muted mb-4 block min-h-[1rem]">
-                                    {isCommunity ? `${item.memberCount || 0} active students` : 
-                                     isGroup ? (item.description || 'Student Group Chat') :
-                                     `${item.year ? `Year ${item.year}` : 'Student'}${item.relationshipGoals ? ` • ${item.relationshipGoals}` : ''}`}
+                                    {isCommunity ? `${item.memberCount || 0} active students` :
+                                        isGroup ? (item.description || 'Student Group Chat') :
+                                            `${item.year ? `Year ${item.year}` : 'Student'}${item.relationshipGoals ? ` • ${item.relationshipGoals}` : ''}`}
                                 </span>
 
                                 <div className="mt-auto pt-4 flex flex-wrap gap-3">
@@ -376,10 +384,10 @@ const ConnectionListPage = () => {
                                         <motion.button
                                             whileHover={{ scale: 1.03 }}
                                             whileTap={{ scale: 0.96 }}
-                                            onClick={(e) => { 
-                                                e.stopPropagation(); 
+                                            onClick={(e) => {
+                                                e.stopPropagation();
                                                 if (isCommunity || isGroup) {
-                                                    navigate(`/soulsync/chat?conversationId=${item.conversationId || item._id}`);
+                                                    navigate(`/soulsync/chat/${item.conversationId || item._id}`);
                                                 } else {
                                                     handleChat(item._id);
                                                 }
@@ -405,15 +413,21 @@ const ConnectionListPage = () => {
                                     )}
 
                                     {activeTab === 'pending' && (
-                                        <motion.button
-                                            whileHover={{ scale: 1.03 }}
-                                            whileTap={{ scale: 0.96 }}
-                                            onClick={(e) => { e.stopPropagation(); handleAccept(item._id); }}
-                                            className="flex-1 py-2.5 bg-primary text-background text-[10px]
-                                                       font-bold tracking-widest uppercase hover:shadow-strong transition-all rounded-lg"
-                                        >
-                                            Accept Match
-                                        </motion.button>
+                                        item.isOutgoingRequest ? (
+                                            <div className="flex-1 py-2.5 bg-background text-text-secondary border border-divider text-center text-[10px] font-bold tracking-widest uppercase rounded-lg">
+                                                Requested
+                                            </div>
+                                        ) : (
+                                            <motion.button
+                                                whileHover={{ scale: 1.03 }}
+                                                whileTap={{ scale: 0.96 }}
+                                                onClick={(e) => { e.stopPropagation(); handleAccept(item._id); }}
+                                                className="flex-1 py-2.5 bg-primary text-background text-[10px]
+                                                           font-bold tracking-widest uppercase hover:shadow-strong transition-all rounded-lg"
+                                            >
+                                                Accept Match
+                                            </motion.button>
+                                        )
                                     )}
 
                                     {activeTab === 'saved' && (
@@ -428,7 +442,7 @@ const ConnectionListPage = () => {
                                         </motion.button>
                                     )}
 
-                                    {!isCommunity && (
+                                    {!isCommunity && !isGroup && (
                                         <motion.button
                                             whileHover={{ scale: 1.03 }}
                                             whileTap={{ scale: 0.96 }}
@@ -436,10 +450,10 @@ const ConnectionListPage = () => {
                                             className="flex-1 py-2.5 border border-divider text-text-secondary text-[10px]
                                                        font-bold tracking-widest uppercase hover:border-text transition-colors rounded-lg"
                                         >
-                                            View {isGroup ? 'Group' : 'Profile'}
+                                            View Profile
                                         </motion.button>
                                     )}
-                                    
+
                                     {isCommunity && (
                                         <motion.button
                                             whileHover={{ scale: 1.03 }}
@@ -565,9 +579,9 @@ const ConnectionListPage = () => {
                         {renderList(activeList)}
                     </motion.div>
                 </AnimatePresence>
-                
-                <CreateGroupModal 
-                    isOpen={showCreateGroupModal} 
+
+                <CreateGroupModal
+                    isOpen={showCreateGroupModal}
                     onClose={() => setShowCreateGroupModal(false)}
                     mutuals={connections?.accepted || []}
                     onCreate={handleCreateGroup}

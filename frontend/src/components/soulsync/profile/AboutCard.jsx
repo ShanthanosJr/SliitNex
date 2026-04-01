@@ -18,12 +18,19 @@ const AboutCard = ({ user }) => {
                 {user.bio || 'This user has not authored their story yet. Connect to discover more about their personality and aspirations.'}
             </p>
 
-            {user.funActivities && (
+            {Array.isArray(user.funActivities) && user.funActivities.length > 0 && (
                 <div className="pt-8 border-t border-divider/50">
-                    <span className="text-[10px] font-bold tracking-[0.2em] uppercase text-text-muted mb-4 block">Vibe & Activities</span>
-                    <p className="font-serif text-xl italic text-primary leading-relaxed">
-                        "{user.funActivities}"
-                    </p>
+                    <span className="text-[10px] font-bold tracking-[0.2em] uppercase text-[#B89F8B] mb-4 block">Ideal Hangout Spots</span>
+                    <div className="flex flex-wrap gap-2">
+                        {user.funActivities.map((activity, idx) => (
+                            <span 
+                                key={idx} 
+                                className="px-3 py-1.5 bg-primary/5 border border-primary/20 text-primary text-[10px] uppercase tracking-widest rounded-full font-medium"
+                            >
+                                {activity}
+                            </span>
+                        ))}
+                    </div>
                 </div>
             )}
         </motion.div>

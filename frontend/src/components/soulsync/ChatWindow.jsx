@@ -62,12 +62,15 @@ const ChatWindow = ({ conversationId, targetUserId, onConversationCreated }) => 
             const loadPartner = async () => {
                 try {
                     const data = await apiCall(`/profile/${targetUserId}`);
-                    if (data.success) {
+                    if (data?.success && data?.profile) {
                         setConversation({
                             participants: [user, data.profile]
                         });
                     }
-                } catch(e) { console.error('Failed to resolve target ID', e); }
+                } catch (e) {
+                    console.error('Failed to resolve target ID', e);
+                    // Show some error in the UI if possible, or fallback
+                }
             };
             loadPartner();
             return;
@@ -93,7 +96,7 @@ const ChatWindow = ({ conversationId, targetUserId, onConversationCreated }) => 
             }
         };
         loadChat();
-    // eslint-disable-next-line
+        // eslint-disable-next-line
     }, [conversationId, targetUserId]);
 
     useEffect(() => {
@@ -128,7 +131,7 @@ const ChatWindow = ({ conversationId, targetUserId, onConversationCreated }) => 
         // Determine partner ID
         let partnerId = targetUserId;
         if (!partnerId && conversation?.participants) {
-            const partner = conversation.participants.find(p => String(p._id) !== String(user?._id));
+            const partner = conversation.participants.find(p => p && String(p._id) !== String(user?._id));
             partnerId = partner?._realId || partner?._id;
         }
 
@@ -203,9 +206,11 @@ const ChatWindow = ({ conversationId, targetUserId, onConversationCreated }) => 
 
     const isGroup = conversation?.type === 'group';
     const isCommunity = conversation?.type === 'community';
-    const partner = !isGroup && !isCommunity ? conversation.participants.find(p => String(p._id) !== String(user._id)) || conversation.participants[0] : null;
-    const chatTitle = isGroup || isCommunity ? conversation.name : `${partner?.firstName} ${partner?.lastName}`;
-    const chatIcon = isGroup || isCommunity ? (conversation.groupIcon || (isCommunity ? '🏛️' : '👥')) : (partner?.profilePicture || partner?.firstName?.[0]);
+    const partner = !isGroup && !isCommunity
+        ? conversation?.participants?.find(p => p && (p._id ? String(p._id) : String(p)) !== String(user?._id)) || conversation?.participants?.[0]
+        : null;
+    const chatTitle = isGroup || isCommunity ? conversation?.name : (partner ? `${partner.firstName || 'User'} ${partner.lastName || ''}` : 'SoulSync Chat');
+    const chatIcon = isGroup || isCommunity ? (conversation?.groupIcon || (isCommunity ? '🏛️' : '👥')) : (partner?.profilePicture || partner?.firstName?.[0] || '🕵️');
 
     return (
         <div className="flex-1 flex flex-col h-full relative">
@@ -228,7 +233,7 @@ const ChatWindow = ({ conversationId, targetUserId, onConversationCreated }) => 
                             {isGroup || isCommunity ? (
                                 <span className="flex items-center gap-2">
                                     <span className="w-1.5 h-1.5 rounded-full bg-green-400 animate-pulse" />
-                                    {conversation.participants.length} members • {isCommunity ? 'Community Hub' : 'Group Chat'}
+                                    {conversation.participants?.length || 0} members • {isCommunity ? 'Community Hub' : 'Group Chat'}
                                 </span>
                             ) : (
                                 <>
@@ -261,7 +266,7 @@ const ChatWindow = ({ conversationId, targetUserId, onConversationCreated }) => 
                     <>
                         {messages.map((msg, i) => {
                             // ✅ Fix: sender can be a string id OR a populated object — normalise both
-                            const isMe = getSenderId(msg.sender) === String(user._id);
+                            const isMe = getSenderId(msg.sender) === String(user?._id);
                             return (
                                 <div key={msg._id || i} className={`flex ${isMe ? 'justify-end' : 'justify-start'} group items-end gap-2`}>
                                     {!isMe && (isGroup || isCommunity) && (
@@ -295,9 +300,9 @@ const ChatWindow = ({ conversationId, targetUserId, onConversationCreated }) => 
                                                             <p className="text-[10px] opacity-80 truncate">{msg.music?.artist}</p>
                                                         </div>
                                                     </div>
-                                                    <a 
-                                                        href={msg.music?.url} 
-                                                        target="_blank" 
+                                                    <a
+                                                        href={msg.music?.url}
+                                                        target="_blank"
                                                         rel="noopener noreferrer"
                                                         className={`text-center py-2 rounded-lg text-[10px] font-bold uppercase tracking-widest transition-all ${isMe ? 'bg-background text-primary hover:bg-background/90' : 'bg-primary text-background hover:bg-primary/90'}`}
                                                     >
@@ -321,7 +326,7 @@ const ChatWindow = ({ conversationId, targetUserId, onConversationCreated }) => 
                             );
                         })}
 
-                        {typingUsers.size > 0 && Array.from(typingUsers).filter(id => id !== user._id).map(id => (
+                        {typingUsers.size > 0 && Array.from(typingUsers).filter(id => id !== user?._id).map(id => (
                             <div key={id} className="flex justify-start">
                                 <div className="max-w-[75%] px-6 py-4 rounded-[20px] bg-soft-surface text-text-muted rounded-tl-sm italic text-xs font-serif">
                                     Typing...
@@ -428,7 +433,7 @@ const ChatWindow = ({ conversationId, targetUserId, onConversationCreated }) => 
                                     )}
                                 </div>
                                 <div className="p-2 bg-soft-surface border-t border-divider">
-                                    <button 
+                                    <button
                                         type="button"
                                         onClick={() => navigate('/soulsync/music')}
                                         className="w-full py-2 text-[9px] font-bold uppercase tracking-widest text-text-muted hover:text-primary transition-colors text-center"

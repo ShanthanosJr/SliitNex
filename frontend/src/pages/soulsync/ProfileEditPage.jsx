@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Link, useNavigate } from 'react-router-dom';
@@ -13,6 +13,112 @@ import TrustScoreWidget from '../../components/soulsync/profile/TrustScoreWidget
 import ConnectionsPreview from '../../components/soulsync/profile/ConnectionsPreview';
 import PrivacySettingsCard from '../../components/soulsync/profile/PrivacySettingsCard';
 import SuggestedMatchesPreview from '../../components/soulsync/profile/SuggestedMatchesPreview';
+
+// Tag Input Sub-component (copied from LoginRegister)
+const TagInput = ({ name, placeholder, tags, setTags }) => {
+    const [inputValue, setInputValue] = useState('');
+    const [suggestions, setSuggestions] = useState([]);
+    
+    const allSuggestions = name === 'interests' 
+        ? ['Graphic Design', 'Tennis', 'Coffee', 'Photography', 'Coding', 'Music Production', 'Hiking', 'Gaming', 'Reading', 'Travel']
+        : name === 'vibeTags'
+        ? ['Quiet', 'Night Owl', 'Creative', 'Extrovert', 'Introvert', 'Minimalist', 'Ambitious', 'Chill', 'Energetic', 'Thoughtful']
+        : name === 'favoriteGenres'
+        ? ['Pop', 'Rock', 'Jazz', 'Classical', 'Hip Hop', 'R&B', 'Electronic', 'Country', 'Indie', 'Alternative']
+        : name === 'funActivities'
+        ? ['Basement', 'Birdnest', 'Main Study Area', 'New Study Area', 'Library', 'Canteen', 'Gym', 'Cafeteria', 'Student Center']
+        : [];
+
+    const handleKeyDown = (e) => {
+        if ((e.key === ',' || e.key === 'Enter') && inputValue.trim()) {
+            e.preventDefault();
+            const newTag = inputValue.trim().replace(/,$/, '');
+            if (!tags.includes(newTag)) {
+                setTags([...tags, newTag]);
+            }
+            setInputValue('');
+            setSuggestions([]);
+        } else if (e.key === 'Backspace' && !inputValue && tags.length > 0) {
+            setTags(tags.slice(0, -1));
+        }
+    };
+
+    const handleInputChange = (e) => {
+        const val = e.target.value;
+        setInputValue(val);
+        if (val.trim()) {
+            const filtered = allSuggestions.filter(s => 
+                s.toLowerCase().includes(val.toLowerCase()) && !tags.includes(s)
+            );
+            setSuggestions(filtered);
+        } else {
+            setSuggestions([]);
+        }
+    };
+
+    const addTag = (tag) => {
+        if (!tags.includes(tag)) {
+            setTags([...tags, tag]);
+        }
+        setInputValue('');
+        setSuggestions([]);
+    };
+
+    const removeTag = (index) => {
+        setTags(tags.filter((_, i) => i !== index));
+    };
+
+    return (
+        <div className="relative">
+            <div className={`flex flex-wrap gap-2 p-3 bg-transparent border-b ${inputValue.trim() || tags.length > 0 ? 'border-primary' : 'border-divider'} focus-within:border-primary transition-colors min-h-[44px]`}>
+                {tags.map((tag, index) => (
+                    <motion.span 
+                        initial={{ scale: 0.8, opacity: 0 }}
+                        animate={{ scale: 1, opacity: 1 }}
+                        key={index} 
+                        className="bg-primary/10 text-primary px-2 py-1 rounded-full text-xs font-medium flex items-center gap-1 border border-primary/20"
+                    >
+                        {tag}
+                        <button type="button" onClick={() => removeTag(index)} className="hover:text-red-500 transition-colors">
+                            <span className="text-sm">×</span>
+                        </button>
+                    </motion.span>
+                ))}
+                <input
+                    type="text"
+                    value={inputValue}
+                    onChange={handleInputChange}
+                    onKeyDown={handleKeyDown}
+                    placeholder={tags.length === 0 ? placeholder : ''}
+                    className="flex-1 bg-transparent border-none outline-none text-md min-w-[120px] placeholder:text-text-muted"
+                />
+            </div>
+            
+            <AnimatePresence>
+                {suggestions.length > 0 && (
+                    <motion.div 
+                        initial={{ opacity: 0, y: -10 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -10 }}
+                        className="absolute z-10 w-full mt-1 bg-surface border border-divider shadow-xl rounded-xl overflow-hidden"
+                    >
+                        {suggestions.map((suggestion, index) => (
+                            <button
+                                key={index}
+                                type="button"
+                                onClick={() => addTag(suggestion)}
+                                className="w-full text-left px-4 py-3 hover:bg-soft-surface text-sm transition-colors border-b border-divider last:border-none"
+                            >
+                                {suggestion}
+                            </button>
+                        ))}
+                    </motion.div>
+                )}
+            </AnimatePresence>
+        </div>
+    );
+};
+
 
 const ProfileEditPage = () => {
     const { user, token } = useSelector(state => state.auth);
@@ -35,8 +141,7 @@ const ProfileEditPage = () => {
         year: user?.year || 1,
         semester: user?.semester || 1,
         interests: user?.interests || [],
-        hobbies: user?.hobbies || [],
-        funActivities: user?.funActivities || '',
+        funActivities: Array.isArray(user?.funActivities) ? user.funActivities : [],
         relationshipGoals: user?.relationshipGoals || '',
         bio: user?.bio || '',
         vibeTags: user?.vibeTags || [],
@@ -47,6 +152,33 @@ const ProfileEditPage = () => {
         favoriteArtists: user?.favoriteArtists || [],
         favoriteTracks: user?.favoriteTracks || []
     });
+
+    useEffect(() => {
+        const fetchPersonalProfile = async () => {
+            try {
+                const data = await apiCall('/profile/me');
+                if (data.success && data.profile) {
+                    dispatch(setCredentials({ user: data.profile, token }));
+                    setFormData(prev => ({
+                        ...prev,
+                        ...data.profile,
+                        // Ensure arrays are handled correctly
+                        interests: data.profile.interests || [],
+                        vibeTags: data.profile.vibeTags || [],
+                        funActivities: Array.isArray(data.profile.funActivities) ? data.profile.funActivities : [],
+                        favoriteGenres: data.profile.favoriteGenres || [],
+                        favoriteArtists: data.profile.favoriteArtists || [],
+                        favoriteTracks: data.profile.favoriteTracks || [],
+                        profilePictures: data.profile.profilePictures || []
+                    }));
+                }
+            } catch (err) {
+                console.error('Failed to sync personal profile:', err);
+            }
+        };
+
+        if (token) fetchPersonalProfile();
+    }, [token, apiCall, dispatch]);
 
     const [msg, setMsg] = useState('');
 
@@ -159,109 +291,6 @@ const ProfileEditPage = () => {
         }
     };
 
-    // Tag Input Sub-component (copied from LoginRegister)
-    const TagInput = ({ name, placeholder, tags, setTags }) => {
-        const [inputValue, setInputValue] = useState('');
-        const [suggestions, setSuggestions] = useState([]);
-        
-        const allSuggestions = name === 'interests' 
-            ? ['Graphic Design', 'Tennis', 'Coffee', 'Photography', 'Coding', 'Music Production', 'Hiking', 'Gaming', 'Reading', 'Travel']
-            : name === 'vibeTags'
-            ? ['Quiet', 'Night Owl', 'Creative', 'Extrovert', 'Introvert', 'Minimalist', 'Ambitious', 'Chill', 'Energetic', 'Thoughtful']
-            : name === 'favoriteGenres'
-            ? ['Pop', 'Rock', 'Jazz', 'Classical', 'Hip Hop', 'R&B', 'Electronic', 'Country', 'Indie', 'Alternative']
-            : [];
-
-        const handleKeyDown = (e) => {
-            if ((e.key === ',' || e.key === 'Enter') && inputValue.trim()) {
-                e.preventDefault();
-                const newTag = inputValue.trim().replace(/,$/, '');
-                if (!tags.includes(newTag)) {
-                    setTags([...tags, newTag]);
-                }
-                setInputValue('');
-                setSuggestions([]);
-            } else if (e.key === 'Backspace' && !inputValue && tags.length > 0) {
-                setTags(tags.slice(0, -1));
-            }
-        };
-
-        const handleInputChange = (e) => {
-            const val = e.target.value;
-            setInputValue(val);
-            if (val.trim()) {
-                const filtered = allSuggestions.filter(s => 
-                    s.toLowerCase().includes(val.toLowerCase()) && !tags.includes(s)
-                );
-                setSuggestions(filtered);
-            } else {
-                setSuggestions([]);
-            }
-        };
-
-        const addTag = (tag) => {
-            if (!tags.includes(tag)) {
-                setTags([...tags, tag]);
-            }
-            setInputValue('');
-            setSuggestions([]);
-        };
-
-        const removeTag = (index) => {
-            setTags(tags.filter((_, i) => i !== index));
-        };
-
-        return (
-            <div className="relative">
-                <div className={`flex flex-wrap gap-2 p-3 bg-transparent border-b ${inputValue.trim() || tags.length > 0 ? 'border-primary' : 'border-divider'} focus-within:border-primary transition-colors min-h-[44px]`}>
-                    {tags.map((tag, index) => (
-                        <motion.span 
-                            initial={{ scale: 0.8, opacity: 0 }}
-                            animate={{ scale: 1, opacity: 1 }}
-                            key={index} 
-                            className="bg-primary/10 text-primary px-2 py-1 rounded-full text-xs font-medium flex items-center gap-1 border border-primary/20"
-                        >
-                            {tag}
-                            <button type="button" onClick={() => removeTag(index)} className="hover:text-red-500 transition-colors">
-                                <span className="text-sm">×</span>
-                            </button>
-                        </motion.span>
-                    ))}
-                    <input
-                        type="text"
-                        value={inputValue}
-                        onChange={handleInputChange}
-                        onKeyDown={handleKeyDown}
-                        placeholder={tags.length === 0 ? placeholder : ''}
-                        className="flex-1 bg-transparent border-none outline-none text-md min-w-[120px] placeholder:text-text-muted"
-                    />
-                </div>
-                
-                <AnimatePresence>
-                    {suggestions.length > 0 && (
-                        <motion.div 
-                            initial={{ opacity: 0, y: -10 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            exit={{ opacity: 0, y: -10 }}
-                            className="absolute z-10 w-full mt-1 bg-surface border border-divider shadow-xl rounded-xl overflow-hidden"
-                        >
-                            {suggestions.map((suggestion, index) => (
-                                <button
-                                    key={index}
-                                    type="button"
-                                    onClick={() => addTag(suggestion)}
-                                    className="w-full text-left px-4 py-3 hover:bg-soft-surface text-sm transition-colors border-b border-divider last:border-none"
-                                >
-                                    {suggestion}
-                                </button>
-                            ))}
-                        </motion.div>
-                    )}
-                </AnimatePresence>
-            </div>
-        );
-    };
-
     const TrackModal = () => {
         if (!showTrackModal) return null;
 
@@ -342,7 +371,7 @@ const ProfileEditPage = () => {
     return (
         <div className="theme-soulsync bg-background text-text font-sans min-h-[calc(100vh-64px)] pb-32 pt-8 px-4 sm:px-8 md:px-12 lg:px-20 overflow-x-hidden">
             <AnimatePresence>
-                {showTrackModal && <TrackModal />}
+                {showTrackModal && TrackModal()}
             </AnimatePresence>
             <div className="max-w-7xl mx-auto">
                 <header className="flex justify-between items-center mb-12 border-b border-divider pb-6">
@@ -351,7 +380,15 @@ const ProfileEditPage = () => {
                     </Link>
                     <div className="flex gap-4">
                         <button 
-                            onClick={() => setIsEditing(!isEditing)}
+                            onClick={() => {
+                                if (!isEditing) {
+                                    setMsg('');
+                                    setSaveSuccess(false);
+                                    setStep(1);
+                                    setErrors({});
+                                }
+                                setIsEditing(!isEditing);
+                            }}
                             className="px-6 py-2 border border-divider text-xs font-bold tracking-[0.15em] uppercase text-text-secondary hover:border-text hover:text-text transition-colors"
                         >
                             {isEditing ? 'Cancel Edit' : 'Edit Profile'}
@@ -506,6 +543,16 @@ const ProfileEditPage = () => {
                                             </div>
 
                                             <div>
+                                                <label className="block text-[10px] font-bold tracking-[0.15em] uppercase text-text-muted mb-3">Ideal Hangout Spots</label>
+                                                <TagInput 
+                                                    name="funActivities" 
+                                                    placeholder="Add hangout spots..." 
+                                                    tags={formData.funActivities} 
+                                                    setTags={(newTags) => setFormData({ ...formData, funActivities: newTags })} 
+                                                />
+                                            </div>
+
+                                            <div>
                                                 <label className="block text-[10px] font-bold tracking-[0.15em] uppercase text-text-muted mb-3">Relationship Goals</label>
                                                 <select name="relationshipGoals" value={formData.relationshipGoals} onChange={handleChange} className="w-full bg-transparent border-b border-divider text-lg font-serif italic pb-2 focus:outline-none focus:border-text transition-colors cursor-pointer text-text-secondary">
                                                     <option value="">Undisclosed</option>
@@ -656,7 +703,7 @@ const ProfileEditPage = () => {
                                     
                                     <div className="grid grid-cols-1 md:grid-cols-2 gap-10">
                                         <InterestChips title="Interests" subtitle="Intellectual Pursuits" interests={user.interests} />
-                                        <InterestChips title="Hobbies" subtitle="Leisure Time" interests={user.hobbies} />
+                                        <InterestChips title="Social Vibe" subtitle="Aesthetic Personality" interests={user.vibeTags} />
                                     </div>
                                     
                                     <SuggestedMatchesPreview />
