@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useSoulSync } from '../../hooks/useSoulSync';
 import { fetchConnections, updateFilters, triggerRefresh } from '../../redux/slices/soulSyncSlice';
 import SoulSyncSearchBar from '../../components/soulsync/SoulSyncSearchBar';
+import SoulSyncConfirmModal from '../../components/soulsync/SoulSyncConfirmModal';
 
 // ── Components ──────────────────────────────────────────────────────────
 
@@ -166,6 +167,7 @@ const ConnectionListPage = () => {
         useSelector(state => state.soulSync);
     const [activeTab, setActiveTab] = useState('accepted');
     const [showCreateGroupModal, setShowCreateGroupModal] = useState(false);
+    const [confirmConfig, setConfirmConfig] = useState({ isOpen: false, title: '', message: '', onConfirm: () => {}, isDanger: false });
 
     useEffect(() => {
         if (needsRefresh) {
@@ -211,13 +213,23 @@ const ConnectionListPage = () => {
     }, [dispatch]);
 
     const handleUnconnect = useCallback(async (id) => {
-        if (!window.confirm('Are you sure you want to unconnect from this student?')) return;
-        try {
-            const res = await apiCall(`/connections/${id}`, 'DELETE');
-            if (res.success) dispatch(triggerRefresh());
-        } catch (err) {
-            console.error('Unconnect error:', err);
-        }
+        setConfirmConfig({
+            isOpen: true,
+            title: 'End Connection?',
+            message: 'Are you sure you want to unconnect from this student? You will no longer be able to message them directly.',
+            confirmLabel: 'Yes, Unconnect',
+            isDanger: true,
+            onConfirm: async () => {
+                try {
+                    const res = await apiCall(`/connections/${id}`, 'DELETE');
+                    if (res.success) dispatch(triggerRefresh());
+                } catch (err) {
+                    console.error('Unconnect error:', err);
+                } finally {
+                    setConfirmConfig(prev => ({ ...prev, isOpen: false }));
+                }
+            }
+        });
     }, [apiCall, dispatch]);
 
     const handleRemoveBookmark = useCallback(async (id) => {
@@ -230,13 +242,23 @@ const ConnectionListPage = () => {
     }, [apiCall, dispatch]);
 
     const handleLeaveCommunity = useCallback(async (communityId) => {
-        if (!window.confirm('Are you sure you want to leave this community?')) return;
-        try {
-            const res = await apiCall(`/communities/${communityId}/leave`, 'POST');
-            if (res.success) dispatch(triggerRefresh());
-        } catch (err) {
-            console.error('Leave community error:', err);
-        }
+        setConfirmConfig({
+            isOpen: true,
+            title: 'Leave Community?',
+            message: 'Are you sure you want to leave this community? You will lose access to its discussions and events.',
+            confirmLabel: 'Leave Community',
+            isDanger: true,
+            onConfirm: async () => {
+                try {
+                    const res = await apiCall(`/communities/${communityId}/leave`, 'POST');
+                    if (res.success) dispatch(triggerRefresh());
+                } catch (err) {
+                    console.error('Leave community error:', err);
+                } finally {
+                    setConfirmConfig(prev => ({ ...prev, isOpen: false }));
+                }
+            }
+        });
     }, [apiCall, dispatch]);
 
     const handleJoinCommunity = useCallback(async (communityId) => {
@@ -249,13 +271,23 @@ const ConnectionListPage = () => {
     }, [apiCall, dispatch]);
 
     const handleLeaveGroup = useCallback(async (groupId) => {
-        if (!window.confirm('Are you sure you want to leave this group?')) return;
-        try {
-            const res = await apiCall(`/groups/${groupId}/leave`, 'POST');
-            if (res.success) dispatch(triggerRefresh());
-        } catch (err) {
-            console.error('Leave group error:', err);
-        }
+        setConfirmConfig({
+            isOpen: true,
+            title: 'Leave Group?',
+            message: 'Are you sure you want to leave this group chat? You won\'t be able to re-join unless someone invites you back.',
+            confirmLabel: 'Leave Group',
+            isDanger: true,
+            onConfirm: async () => {
+                try {
+                    const res = await apiCall(`/groups/${groupId}/leave`, 'POST');
+                    if (res.success) dispatch(triggerRefresh());
+                } catch (err) {
+                    console.error('Leave group error:', err);
+                } finally {
+                    setConfirmConfig(prev => ({ ...prev, isOpen: false }));
+                }
+            }
+        });
     }, [apiCall, dispatch]);
 
     const tabs = [
@@ -654,6 +686,11 @@ const ConnectionListPage = () => {
                     onClose={() => setShowCreateGroupModal(false)}
                     mutuals={connections?.accepted || []}
                     onCreate={handleCreateGroup}
+                />
+
+                <SoulSyncConfirmModal
+                    {...confirmConfig}
+                    onCancel={() => setConfirmConfig(prev => ({ ...prev, isOpen: false }))}
                 />
 
             </div>
