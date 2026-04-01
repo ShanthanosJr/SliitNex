@@ -5,9 +5,13 @@ const SoulSyncSearchBar = ({ onSearch, placeholder = "Search the Soul-Sync netwo
     const [query, setQuery] = useState('');
     const [isFocused, setIsFocused] = useState(false);
 
+    const prevQueryRef = React.useRef('');
+    
     // Debounced search
     const debouncedSearch = useCallback(
         debounce((searchQuery) => {
+            if (searchQuery === prevQueryRef.current) return;
+            prevQueryRef.current = searchQuery;
             onSearch(searchQuery);
         }, 300),
         [onSearch]

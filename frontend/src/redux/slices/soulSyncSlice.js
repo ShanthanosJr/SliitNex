@@ -142,8 +142,13 @@ const soulSyncSlice = createSlice({
             state.needsRefresh = false;
         },
         updateFilters: (state, action) => {
-            state.filters = { ...state.filters, ...action.payload };
-            state.needsRefresh = true; // Trigger refresh when filters change
+            const hasChanges = Object.keys(action.payload).some(
+                key => JSON.stringify(state.filters[key]) !== JSON.stringify(action.payload[key])
+            );
+            if (hasChanges) {
+                state.filters = { ...state.filters, ...action.payload };
+                state.needsRefresh = true; // Trigger refresh only when filters actually change
+            }
         },
         clearFilters: (state) => {
             state.filters = initialState.filters;
