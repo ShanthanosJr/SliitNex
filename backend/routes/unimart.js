@@ -6,6 +6,7 @@ const fs = require('fs');
 const Inventory = require('../models/Inventory');
 const UniMartBooking = require('../models/UniMartBooking');
 const PrintRequest = require('../models/PrintRequest');
+const Review = require('../models/Review');
 const { protect } = require('../middleware/auth');
 
 // ─── Multer Setup for Print Uploads ───
@@ -236,10 +237,13 @@ router.post('/book', protect, async (req, res) => {
             message: 'Booking created successfully',
             booking: {
                 bookingId: booking.bookingId,
+                itemId: booking.itemId,
                 itemName: item.name,
                 quantity: booking.quantity,
                 totalPrice: booking.totalPrice,
-                expiresAt: booking.expiresAt
+                expiresAt: booking.expiresAt,
+                reviewed: booking.reviewed,
+                type: booking.type
             }
         });
     } catch (error) {
@@ -262,10 +266,13 @@ router.get('/bookings', protect, async (req, res) => {
             if (booking.expiresAt > now) {
                 activeBookings.push({
                     bookingId: booking.bookingId,
+                    itemId: booking.itemId._id,
                     itemName: booking.itemId.name,
                     quantity: booking.quantity,
                     totalPrice: booking.totalPrice,
                     expiresAt: booking.expiresAt,
+                    reviewed: booking.reviewed,
+                    type: booking.type,
                     timeRemaining: Math.ceil((booking.expiresAt - now) / 1000) // seconds
                 });
             }
@@ -466,7 +473,6 @@ router.delete('/print/:printId', protect, async (req, res) => {
 // @access  Private
 router.post('/reviews', protect, async (req, res) => {
     try {
-        const Review = require('../models/Review');
         const { bookingId, itemId, rating, reviewText, category } = req.body;
 
         if (!bookingId || !itemId || !rating || !category) {
@@ -549,7 +555,6 @@ router.post('/reviews', protect, async (req, res) => {
 // @access  Public
 router.get('/items/:itemId/reviews', async (req, res) => {
     try {
-        const Review = require('../models/Review');
         const { itemId } = req.params;
 
         const reviews = await Review.find({ itemId })
