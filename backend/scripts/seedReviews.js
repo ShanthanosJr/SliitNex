@@ -89,11 +89,17 @@ const generateRandomReviews = async () => {
             const testUsers = [];
             for (let i = 1; i <= 5; i++) {
                 const user = await User.create({
-                    name: `Test User ${i}`,
-                    email: `testuser${i}@example.com`,
+                    username: `testuser${i}`,
+                    sliitId: `IT2100000${i}`,
+                    firstName: `Test`,
+                    lastName: `User${i}`,
+                    email: `testuser${i}@my.sliit.lk`,
                     password: 'hashed_password_123',
                     role: 'user',
-                    registrationNumber: `REG00${i}`,
+                    year: 2,
+                    semester: 1,
+                    gender: 'Other',
+                    age: 20,
                     verified: true
                 });
                 testUsers.push(user);
