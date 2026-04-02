@@ -1,0 +1,17 @@
+const mongoose = require('mongoose');
+
+const ReviewSchema = new mongoose.Schema({
+    itemId: { type: mongoose.Schema.Types.ObjectId, ref: 'Inventory', required: true },
+    userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+    bookingId: { type: String, required: true }, // Reference to the booking that generated this review
+    rating: { type: Number, required: true, min: 1, max: 5 }, // Star rating (1-5)
+    reviewText: { type: String, default: '' }, // Optional review text
+    category: { type: String, enum: ['food', 'stationery'], required: true }
+}, { timestamps: true });
+
+// Create index to prevent duplicate reviews per booking
+ReviewSchema.index({ bookingId: 1 }, { unique: true });
+ReviewSchema.index({ itemId: 1 }); // For getting reviews by item
+ReviewSchema.index({ userId: 1 }); // For getting user's reviews
+
+module.exports = mongoose.model('Review', ReviewSchema);

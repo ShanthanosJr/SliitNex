@@ -457,4 +457,149 @@ router.delete('/print/:printId', protect, async (req, res) => {
     }
 });
 
+// ───────────────────────────────────────
+// ⭐ REVIEW & RATING ENDPOINTS
+// ───────────────────────────────────────
+
+// @desc    Submit a review for a booked item
+// @route   POST /api/unimart/reviews
+// @access  Private
+router.post('/reviews', protect, async (req, res) => {
+    try {
+        const Review = require('../models/Review');
+        const { bookingId, itemId, rating, reviewText, category } = req.body;
+
+        if (!bookingId || !itemId || !rating || !category) {
+            return res.status(400).json({ 
+                success: false, 
+                message: 'Missing required fields: bookingId, itemId, rating, category' 
+            });
+        }
+
+        if (rating < 1 || rating > 5) {
+            return res.status(400).json({ 
+                success: false, 
+                message: 'Rating must be between 1 and 5' 
+            });
+        }
+
+        // Verify the booking belongs to the user
+        const booking = await UniMartBooking.findOne({ 
+            bookingId, 
+            userId: req.user._id 
+        });
+
+        if (!booking) {
+            return res.status(404).json({ 
+                success: false, 
+                message: 'Booking not found or does not belong to user' 
+            });
+        }
+
+        // Check if review already exists for this booking
+        const existingReview = await Review.findOne({ bookingId });
+        if (existingReview) {
+            return res.status(400).json({ 
+                success: false, 
+                message: 'Review already exists for this booking' 
+            });
+        }
+
+        // Create the review
+        const review = await Review.create({
+            itemId,
+            userId: req.user._id,
+            bookingId,
+            rating: Math.round(rating),
+            reviewText: reviewText || '',
+            category
+        });
+
+        // Update booking as reviewed
+        booking.reviewed = true;
+        await booking.save();
+
+        // Calculate and update average rating for the item
+        const allReviews = await Review.find({ itemId });
+        const averageRating = allReviews.length > 0 
+            ? (allReviews.reduce((sum, r) => sum + r.rating, 0) / allReviews.length).toFixed(2)
+            : 0;
+
+        await Inventory.findByIdAndUpdate(itemId, {
+            averageRating: parseFloat(averageRating),
+            reviewCount: allReviews.length
+        });
+
+        res.status(201).json({
+            success: true,
+            message: 'Review submitted successfully',
+            review: {
+                rating: review.rating,
+                reviewText: review.reviewText,
+                createdAt: review.createdAt
+            }
+        });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+});
+
+// @desc    Get all reviews for an item
+// @route   GET /api/unimart/items/:itemId/reviews
+// @access  Public
+router.get('/items/:itemId/reviews', async (req, res) => {
+    try {
+        const Review = require('../models/Review');
+        const { itemId } = req.params;
+
+        const reviews = await Review.find({ itemId })
+            .populate('userId', 'username')
+            .sort({ createdAt: -1 });
+
+        res.json({
+            success: true,
+            reviews: reviews.map(r => ({
+                id: r._id,
+                rating: r.rating,
+                reviewText: r.reviewText,
+                userName: r.userId.username,
+                createdAt: r.createdAt
+            }))
+        });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+});
+
+// @desc    Get item with rating summary
+// @route   GET /api/unimart/items/:itemId/summary
+// @access  Public
+router.get('/items/:itemId/summary', async (req, res) => {
+    try {
+        const { itemId } = req.params;
+        const item = await Inventory.findById(itemId);
+
+        if (!item) {
+            return res.status(404).json({ success: false, message: 'Item not found' });
+        }
+
+        res.json({
+            success: true,
+            item: {
+                _id: item._id,
+                name: item.name,
+                price: item.price,
+                description: item.description,
+                stock: item.stock,
+                category: item.category,
+                image: item.image,
+                averageRating: item.averageRating,
+                reviewCount: item.reviewCount
+            }
+        });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+});
+
 module.exports = router;

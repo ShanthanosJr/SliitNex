@@ -143,6 +143,41 @@ export const unimartAPI = {
             throw new Error(data.message || 'Failed to cancel print request');
         }
         return data;
+    },
+
+    // ─── Reviews ───
+    async submitReview(bookingId, itemId, rating, reviewText, category, token) {
+        const res = await fetch(`${API_BASE}/reviews`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${token}`
+            },
+            body: JSON.stringify({ bookingId, itemId, rating, reviewText, category })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+            throw new Error(data.message || 'Failed to submit review');
+        }
+        return data;
+    },
+
+    async getItemReviews(itemId) {
+        const res = await fetch(`${API_BASE}/items/${itemId}/reviews`);
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+            throw new Error(data.message || 'Failed to fetch reviews');
+        }
+        return data;
+    },
+
+    async getItemSummary(itemId) {
+        const res = await fetch(`${API_BASE}/items/${itemId}/summary`);
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+            throw new Error(data.message || 'Failed to fetch item summary');
+        }
+        return data;
     }
 };
 
@@ -168,6 +203,12 @@ export const useUnimartAPI = () => {
         confirmPrintRequest: (fileUrl, copies, type, pages, fileName, total) =>
             unimartAPI.confirmPrintRequest(fileUrl, copies, type, pages, fileName, total, token),
         getPrintRequests: () => unimartAPI.getPrintRequests(token),
-        cancelPrintRequest: (printId) => unimartAPI.cancelPrintRequest(printId, token)
+        cancelPrintRequest: (printId) => unimartAPI.cancelPrintRequest(printId, token),
+
+        // Reviews
+        submitReview: (bookingId, itemId, rating, reviewText, category) =>
+            unimartAPI.submitReview(bookingId, itemId, rating, reviewText, category, token),
+        getItemReviews: (itemId) => unimartAPI.getItemReviews(itemId),
+        getItemSummary: (itemId) => unimartAPI.getItemSummary(itemId)
     }), [token]);
 };
