@@ -253,30 +253,135 @@ router.post('/book', protect, async (req, res) => {
     }
 });
 
+// @desc    Book all items in cart as a single order
+// @route   POST /api/unimart/book-cart
+// @access  Private
+router.post('/book-cart', protect, async (req, res) => {
+    try {
+        const { cartItems } = req.body;
+
+        if (!cartItems || !Array.isArray(cartItems) || cartItems.length === 0) {
+            return res.status(400).json({ success: false, message: 'Cart items are required' });
+        }
+
+        // Validate all items exist and have sufficient stock
+        const items = [];
+        let totalPrice = 0;
+        let cartType = 'mixed';
+
+        for (const cartItem of cartItems) {
+            const item = await Inventory.findById(cartItem.itemId);
+            if (!item) {
+                return res.status(404).json({ success: false, message: `Item ${cartItem.itemName} not found` });
+            }
+
+            if (item.stock < cartItem.quantity) {
+                return res.status(400).json({ success: false, message: `Insufficient stock for ${item.name}. Available: ${item.stock}` });
+            }
+
+            items.push({
+                itemId: item._id,
+                itemName: item.name,
+                quantity: cartItem.quantity,
+                price: item.price,
+                category: item.category
+            });
+
+            totalPrice += item.price * cartItem.quantity;
+
+            // Determine cart type (if all items are same category)
+            if (cartType === 'mixed') {
+                cartType = item.category;
+            } else if (cartType !== item.category) {
+                cartType = 'mixed';
+            }
+        }
+
+        // Generate booking ID
+        const bookingId = `B${Date.now()}${Math.random().toString(36).substr(2, 9).toUpperCase()}`;
+
+        // Set expiration time (10 minutes from now)
+        const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+
+        // Create single booking record for all items
+        const booking = await UniMartBooking.create({
+            bookingId,
+            userId: req.user._id,
+            items,
+            type: cartType,
+            totalPrice,
+            expiresAt,
+            isCartOrder: true
+        });
+
+        // Reduce stock for all items
+        for (const item of items) {
+            await Inventory.findByIdAndUpdate(
+                item.itemId,
+                { $inc: { stock: -item.quantity } },
+                { new: true }
+            );
+        }
+
+        res.status(201).json({
+            success: true,
+            message: 'Cart booked successfully as single order',
+            booking: {
+                bookingId: booking.bookingId,
+                items: booking.items,
+                totalPrice: booking.totalPrice,
+                expiresAt: booking.expiresAt,
+                reviewed: booking.reviewed,
+                type: booking.type,
+                isCartOrder: true
+            }
+        });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+});
+
 // @desc    Get user's active bookings
 // @route   GET /api/unimart/bookings
 // @access  Private
 router.get('/bookings', protect, async (req, res) => {
     try {
         const bookings = await UniMartBooking.find({ userId: req.user._id, status: 'active' })
-            .populate('itemId', 'name price');
+            .populate('itemId', 'name price')
+            .populate('items.itemId', 'name price');
 
         const now = new Date();
         const activeBookings = [];
 
         for (const booking of bookings) {
             if (booking.expiresAt > now) {
-                activeBookings.push({
-                    bookingId: booking.bookingId,
-                    itemId: booking.itemId._id,
-                    itemName: booking.itemId.name,
-                    quantity: booking.quantity,
-                    totalPrice: booking.totalPrice,
-                    expiresAt: booking.expiresAt,
-                    reviewed: booking.reviewed,
-                    type: booking.type,
-                    timeRemaining: Math.ceil((booking.expiresAt - now) / 1000) // seconds
-                });
+                // Handle cart orders
+                if (booking.isCartOrder && booking.items.length > 0) {
+                    activeBookings.push({
+                        bookingId: booking.bookingId,
+                        items: booking.items,
+                        totalPrice: booking.totalPrice,
+                        expiresAt: booking.expiresAt,
+                        reviewed: booking.reviewed,
+                        type: booking.type,
+                        isCartOrder: true,
+                        timeRemaining: Math.ceil((booking.expiresAt - now) / 1000)
+                    });
+                } else {
+                    // Handle single item orders
+                    activeBookings.push({
+                        bookingId: booking.bookingId,
+                        itemId: booking.itemId._id,
+                        itemName: booking.itemId.name,
+                        quantity: booking.quantity,
+                        totalPrice: booking.totalPrice,
+                        expiresAt: booking.expiresAt,
+                        reviewed: booking.reviewed,
+                        type: booking.type,
+                        isCartOrder: false,
+                        timeRemaining: Math.ceil((booking.expiresAt - now) / 1000)
+                    });
+                }
             }
         }
 

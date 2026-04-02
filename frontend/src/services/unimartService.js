@@ -41,6 +41,22 @@ export const unimartAPI = {
         return data;
     },
 
+    async bookCart(cartItems, token) {
+        const res = await fetch(`${API_BASE}/book-cart`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${token}`
+            },
+            body: JSON.stringify({ cartItems })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+            throw new Error(data.message || 'Failed to book cart');
+        }
+        return data;
+    },
+
     async getBookings(token) {
         const res = await fetch(`${API_BASE}/bookings`, {
             headers: {
@@ -209,6 +225,8 @@ export const useUnimartAPI = () => {
         // Bookings
         createBooking: (itemId, quantity, type) =>
             unimartAPI.createBooking(itemId, quantity, type, token),
+        bookCart: (cartItems) =>
+            unimartAPI.bookCart(cartItems, token),
         getBookings: () => unimartAPI.getBookings(token),
         cancelBooking: (bookingId) => unimartAPI.cancelBooking(bookingId, token),
         updateBooking: (bookingId, newQuantity) => unimartAPI.updateBooking(bookingId, newQuantity, token),

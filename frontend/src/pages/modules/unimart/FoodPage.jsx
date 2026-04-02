@@ -165,20 +165,32 @@ const FoodPage = () => {
         try {
             setCartCheckoutLoading(true);
             
-            // Create bookings for all items in cart
-            for (const item of cart) {
-                const response = await api.createBooking(item.itemId, item.quantity, 'food');
-                dispatch(addBooking(response.booking));
-                
-                // Update item stock
+            // Create single booking for all cart items
+            const response = await api.bookCart(cart);
+            
+            // Add the booking to the list
+            const bookingToAdd = {
+                bookingId: response.booking.bookingId,
+                items: response.booking.items,
+                totalPrice: response.booking.totalPrice,
+                expiresAt: response.booking.expiresAt,
+                reviewed: response.booking.reviewed,
+                type: response.booking.type,
+                isCartOrder: true
+            };
+            
+            dispatch(addBooking(bookingToAdd));
+            
+            // Update food items stock
+            response.booking.items.forEach(item => {
                 dispatch(setFoodItems(
                     foodItems.map(foodItem =>
-                        foodItem._id === item.itemId
+                        foodItem._id === item.itemId.toString() || foodItem._id === item.itemId
                             ? { ...foodItem, stock: foodItem.stock - item.quantity }
                             : foodItem
                     )
                 ));
-            }
+            });
             
             // Clear cart after booking
             dispatch(clearCart());
@@ -298,12 +310,33 @@ const FoodPage = () => {
                                         <div className="flex justify-between items-start mb-3">
                                             <div>
                                                 <p className="text-text-secondary text-xs">ID: {booking.bookingId}</p>
-                                                <h3 className="font-bold text-text">{booking.itemName}</h3>
+                                                {booking.isCartOrder ? (
+                                                    <>
+                                                        <h3 className="font-bold text-text">🛒 Cart Order</h3>
+                                                        <p className="text-text-secondary text-xs mt-1">Items: {booking.items.length}</p>
+                                                    </>
+                                                ) : (
+                                                    <h3 className="font-bold text-text">{booking.itemName}</h3>
+                                                )}
                                             </div>
                                             <span className="text-primary font-bold">Rs. {booking.totalPrice}</span>
                                         </div>
                                         
-                                        {/* Quantity Section */}
+                                        {/* Cart Order Items Display */}
+                                        {booking.isCartOrder && booking.items && (
+                                            <div className="mb-3 bg-background rounded p-3 space-y-2">
+                                                {booking.items.map((item, idx) => (
+                                                    <div key={idx} className="flex justify-between text-xs">
+                                                        <span className="text-text">{item.itemName}</span>
+                                                        <span className="text-text-secondary">x{item.quantity}</span>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        )}
+                                        
+                                        {/* Quantity Section - Only for single item orders */}
+                                        {!booking.isCartOrder && (
+                                        <>
                                         {editingBookingId === booking.bookingId ? (
                                             <div className="bg-background rounded p-3 mb-2 border border-primary">
                                                 <label className="block text-text-secondary text-xs mb-2">Update Quantity</label>
@@ -368,6 +401,8 @@ const FoodPage = () => {
                                             }}>
                                                 Qty: {booking.quantity} <span className="text-xs text-primary">(click to edit)</span>
                                             </p>
+                                        )}
+                                        </>
                                         )}
                                         
                                         <div className="text-sm font-bold text-gold">
