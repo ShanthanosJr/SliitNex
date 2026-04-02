@@ -396,7 +396,7 @@ router.get('/bookings', protect, async (req, res) => {
 // @access  Private
 router.put('/bookings/:bookingId', protect, async (req, res) => {
     try {
-        const { newQuantity } = req.body;
+        const { newQuantity, itemIndex } = req.body;
 
         if (!newQuantity || newQuantity < 1) {
             return res.status(400).json({ 
@@ -418,67 +418,134 @@ router.put('/bookings/:bookingId', protect, async (req, res) => {
             });
         }
 
-        // Get the item
-        const item = await Inventory.findById(booking.itemId);
-        if (!item) {
-            return res.status(404).json({ 
-                success: false, 
-                message: 'Item not found' 
-            });
-        }
-
-        // Calculate quantities
-        const oldQuantity = booking.quantity;
-        const quantityDifference = newQuantity - oldQuantity;
-
-        // Check if new quantity exceeds available stock
-        if (quantityDifference > 0 && item.stock < quantityDifference) {
-            return res.status(400).json({ 
-                success: false, 
-                message: `Insufficient stock. Only ${item.stock} more items available` 
-            });
-        }
-
-        // If reducing quantity, check minimum
-        if (newQuantity < 1) {
-            return res.status(400).json({ 
-                success: false, 
-                message: 'Minimum quantity is 1. Cancel booking to remove it.' 
-            });
-        }
-
-        // Check against max (original stock + current reserved quantity for this booking)
-        const originalStock = item.stock + oldQuantity;
-        if (newQuantity > originalStock) {
-            return res.status(400).json({ 
-                success: false, 
-                message: `Maximum available quantity is ${originalStock}` 
-            });
-        }
-
-        // Update stock
-        item.stock -= quantityDifference;
-        await item.save();
-
-        // Update booking quantity and reset timer
-        booking.quantity = newQuantity;
-        booking.totalPrice = item.price * newQuantity;
-        booking.expiresAt = new Date(Date.now() + 10 * 60 * 1000); // Reset to 10 minutes
-        await booking.save();
-
-        res.json({
-            success: true,
-            message: 'Booking quantity updated successfully',
-            booking: {
-                bookingId: booking.bookingId,
-                itemId: booking.itemId,
-                quantity: booking.quantity,
-                totalPrice: booking.totalPrice,
-                expiresAt: booking.expiresAt,
-                reviewed: booking.reviewed,
-                type: booking.type
+        // Handle cart orders with individual item updates
+        if (booking.isCartOrder && itemIndex !== undefined) {
+            if (itemIndex < 0 || itemIndex >= booking.items.length) {
+                return res.status(400).json({ 
+                    success: false, 
+                    message: 'Invalid item index' 
+                });
             }
-        });
+
+            const cartItem = booking.items[itemIndex];
+            const item = await Inventory.findById(cartItem.itemId);
+            if (!item) {
+                return res.status(404).json({ 
+                    success: false, 
+                    message: 'Item not found' 
+                });
+            }
+
+            // Calculate quantities
+            const oldQuantity = cartItem.quantity;
+            const quantityDifference = newQuantity - oldQuantity;
+
+            // Check if new quantity exceeds available stock
+            if (quantityDifference > 0 && item.stock < quantityDifference) {
+                return res.status(400).json({ 
+                    success: false, 
+                    message: `Insufficient stock. Only ${item.stock} more items available` 
+                });
+            }
+
+            // Update stock
+            item.stock -= quantityDifference;
+            await item.save();
+
+            // Update the specific item in the cart order
+            cartItem.quantity = newQuantity;
+            
+            // Recalculate total price
+            let newTotal = 0;
+            booking.items.forEach(cartItem => {
+                newTotal += cartItem.price * cartItem.quantity;
+            });
+            booking.totalPrice = newTotal;
+            booking.expiresAt = new Date(Date.now() + 10 * 60 * 1000); // Reset to 10 minutes
+            await booking.save();
+
+            res.json({
+                success: true,
+                message: 'Cart item quantity updated successfully',
+                booking: {
+                    bookingId: booking.bookingId,
+                    items: booking.items,
+                    totalPrice: booking.totalPrice,
+                    expiresAt: booking.expiresAt,
+                    reviewed: booking.reviewed,
+                    type: booking.type,
+                    isCartOrder: booking.isCartOrder
+                }
+            });
+        } 
+        // Handle single item bookings
+        else if (!booking.isCartOrder) {
+            const item = await Inventory.findById(booking.itemId);
+            if (!item) {
+                return res.status(404).json({ 
+                    success: false, 
+                    message: 'Item not found' 
+                });
+            }
+
+            // Calculate quantities
+            const oldQuantity = booking.quantity;
+            const quantityDifference = newQuantity - oldQuantity;
+
+            // Check if new quantity exceeds available stock
+            if (quantityDifference > 0 && item.stock < quantityDifference) {
+                return res.status(400).json({ 
+                    success: false, 
+                    message: `Insufficient stock. Only ${item.stock} more items available` 
+                });
+            }
+
+            // If reducing quantity, check minimum
+            if (newQuantity < 1) {
+                return res.status(400).json({ 
+                    success: false, 
+                    message: 'Minimum quantity is 1. Cancel booking to remove it.' 
+                });
+            }
+
+            // Check against max (original stock + current reserved quantity for this booking)
+            const originalStock = item.stock + oldQuantity;
+            if (newQuantity > originalStock) {
+                return res.status(400).json({ 
+                    success: false, 
+                    message: `Maximum available quantity is ${originalStock}` 
+                });
+            }
+
+            // Update stock
+            item.stock -= quantityDifference;
+            await item.save();
+
+            // Update booking quantity and reset timer
+            booking.quantity = newQuantity;
+            booking.totalPrice = item.price * newQuantity;
+            booking.expiresAt = new Date(Date.now() + 10 * 60 * 1000); // Reset to 10 minutes
+            await booking.save();
+
+            res.json({
+                success: true,
+                message: 'Booking quantity updated successfully',
+                booking: {
+                    bookingId: booking.bookingId,
+                    itemId: booking.itemId,
+                    quantity: booking.quantity,
+                    totalPrice: booking.totalPrice,
+                    expiresAt: booking.expiresAt,
+                    reviewed: booking.reviewed,
+                    type: booking.type
+                }
+            });
+        } else {
+            return res.status(400).json({ 
+                success: false, 
+                message: 'Cannot update this booking type' 
+            });
+        }
     } catch (error) {
         res.status(500).json({ success: false, message: error.message });
     }

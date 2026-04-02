@@ -84,14 +84,17 @@ export const unimartAPI = {
         return data;
     },
 
-    async updateBooking(bookingId, newQuantity, token) {
+    async updateBooking(bookingId, newQuantity, cartItemIndex, token) {
         const res = await fetch(`${API_BASE}/bookings/${bookingId}`, {
             method: 'PUT',
             headers: {
                 'Content-Type': 'application/json',
                 'Authorization': `Bearer ${token}`
             },
-            body: JSON.stringify({ newQuantity })
+            body: JSON.stringify({ 
+                newQuantity,
+                ...(cartItemIndex !== null && { itemIndex: cartItemIndex })
+            })
         });
         const data = await res.json();
         if (!res.ok || !data.success) {
@@ -229,7 +232,7 @@ export const useUnimartAPI = () => {
             unimartAPI.bookCart(cartItems, token),
         getBookings: () => unimartAPI.getBookings(token),
         cancelBooking: (bookingId) => unimartAPI.cancelBooking(bookingId, token),
-        updateBooking: (bookingId, newQuantity) => unimartAPI.updateBooking(bookingId, newQuantity, token),
+        updateBooking: (bookingId, newQuantity, cartItemIndex) => unimartAPI.updateBooking(bookingId, newQuantity, cartItemIndex, token),
 
         // Print
         uploadPrintFile: (file) => unimartAPI.uploadPrintFile(file, token),

@@ -22,6 +22,8 @@ const StationeryPage = () => {
     const [reviewLoading, setReviewLoading] = useState(false);
     const [editingBookingId, setEditingBookingId] = useState(null);
     const [editingQuantity, setEditingQuantity] = useState(null);
+    const [editingCartItem, setEditingCartItem] = useState(null); // { bookingId, itemIndex }
+    const [editingCartItemQuantity, setEditingCartItemQuantity] = useState(null);
     const [cartCheckoutLoading, setCartCheckoutLoading] = useState(false);
 
     // Fetch stationery items on mount
@@ -121,10 +123,10 @@ const StationeryPage = () => {
         }
     };
 
-    const handleUpdateQuant = async (bookingId, newQuantity) => {
+    const handleUpdateQuant = async (bookingId, newQuantity, cartItemIndex = null) => {
         try {
             setBookingLoading(true);
-            const response = await api.updateBooking(bookingId, newQuantity);
+            const response = await api.updateBooking(bookingId, newQuantity, cartItemIndex);
             
             // Update the booking in the list
             dispatch(setBookings(
@@ -132,9 +134,18 @@ const StationeryPage = () => {
                     booking.bookingId === bookingId
                         ? {
                             ...booking,
-                            quantity: response.booking.quantity,
-                            totalPrice: response.booking.totalPrice,
-                            expiresAt: response.booking.expiresAt
+                            ...(cartItemIndex !== null 
+                                ? { 
+                                    items: response.booking.items,
+                                    totalPrice: response.booking.totalPrice,
+                                    expiresAt: response.booking.expiresAt
+                                }
+                                : { 
+                                    quantity: response.booking.quantity,
+                                    totalPrice: response.booking.totalPrice,
+                                    expiresAt: response.booking.expiresAt
+                                }
+                            )
                         }
                         : booking
                 )
@@ -142,6 +153,8 @@ const StationeryPage = () => {
             
             setEditingBookingId(null);
             setEditingQuantity(null);
+            setEditingCartItem(null);
+            setEditingCartItemQuantity(null);
         } catch (err) {
             dispatch(setError(err.message));
         } finally {
@@ -180,6 +193,7 @@ const StationeryPage = () => {
             };
             
             dispatch(addBooking(bookingToAdd));
+            setSelectedBooking(bookingToAdd);
             
             // Update stationery items stock
             response.booking.items.forEach(item => {
@@ -326,9 +340,69 @@ const StationeryPage = () => {
                                         {booking.isCartOrder && booking.items && (
                                             <div className="mb-3 bg-background rounded p-3 space-y-2">
                                                 {booking.items.map((item, idx) => (
-                                                    <div key={idx} className="flex justify-between text-xs">
-                                                        <span className="text-text">{item.itemName}</span>
-                                                        <span className="text-text-secondary">x{item.quantity}</span>
+                                                    <div key={idx} className="flex justify-between items-center text-xs">
+                                                        {editingCartItem?.bookingId === booking.bookingId && editingCartItem?.itemIndex === idx ? (
+                                                            <div className="w-full flex items-center gap-2">
+                                                                <span className="text-text flex-1">{item.itemName}</span>
+                                                                <button
+                                                                    onClick={(e) => {
+                                                                        e.stopPropagation();
+                                                                        setEditingCartItemQuantity(Math.max(1, editingCartItemQuantity - 1));
+                                                                    }}
+                                                                    className="bg-hover text-text w-6 h-6 rounded font-bold hover:opacity-80 text-xs flex items-center justify-center"
+                                                                >
+                                                                    −
+                                                                </button>
+                                                                <input
+                                                                    type="number"
+                                                                    min="1"
+                                                                    value={editingCartItemQuantity}
+                                                                    onChange={(e) => {
+                                                                        e.stopPropagation();
+                                                                        setEditingCartItemQuantity(Math.max(1, parseInt(e.target.value) || 1));
+                                                                    }}
+                                                                    className="w-10 bg-surface border border-border rounded px-1 py-0 text-text text-center text-xs"
+                                                                />
+                                                                <button
+                                                                    onClick={(e) => {
+                                                                        e.stopPropagation();
+                                                                        setEditingCartItemQuantity(editingCartItemQuantity + 1);
+                                                                    }}
+                                                                    className="bg-hover text-text w-6 h-6 rounded font-bold hover:opacity-80 text-xs flex items-center justify-center"
+                                                                >
+                                                                    +
+                                                                </button>
+                                                                <button
+                                                                    onClick={(e) => {
+                                                                        e.stopPropagation();
+                                                                        handleUpdateQuant(booking.bookingId, editingCartItemQuantity, idx);
+                                                                    }}
+                                                                    disabled={bookingLoading}
+                                                                    className="bg-primary text-background px-2 py-0.5 rounded text-xs hover:opacity-90 disabled:opacity-50 font-semibold"
+                                                                >
+                                                                    ✓
+                                                                </button>
+                                                                <button
+                                                                    onClick={(e) => {
+                                                                        e.stopPropagation();
+                                                                        setEditingCartItem(null);
+                                                                        setEditingCartItemQuantity(null);
+                                                                    }}
+                                                                    className="bg-text-muted/20 text-text-secondary px-2 py-0.5 rounded text-xs hover:bg-text-muted/40"
+                                                                >
+                                                                    ✕
+                                                                </button>
+                                                            </div>
+                                                        ) : (
+                                                            <>
+                                                                <span className="text-text cursor-pointer hover:text-primary transition" onClick={(e) => {
+                                                                    e.stopPropagation();
+                                                                    setEditingCartItem({ bookingId: booking.bookingId, itemIndex: idx });
+                                                                    setEditingCartItemQuantity(item.quantity);
+                                                                }}>{item.itemName}</span>
+                                                                <span className="text-text-secondary">x{item.quantity}</span>
+                                                            </>
+                                                        )}
                                                     </div>
                                                 ))}
                                             </div>
