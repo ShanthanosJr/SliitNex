@@ -18,6 +18,8 @@ const FoodPage = () => {
     const [bookingLoading, setBookingLoading] = useState(false);
     const [reviewingBookingId, setReviewingBookingId] = useState(null);
     const [reviewLoading, setReviewLoading] = useState(false);
+    const [editingBookingId, setEditingBookingId] = useState(null);
+    const [editingQuantity, setEditingQuantity] = useState(null);
 
     // Fetch food items on mount
     useEffect(() => {
@@ -116,6 +118,34 @@ const FoodPage = () => {
         }
     };
 
+    const handleUpdateQuant = async (bookingId, newQuantity) => {
+        try {
+            setBookingLoading(true);
+            const response = await api.updateBooking(bookingId, newQuantity);
+            
+            // Update the booking in the list
+            dispatch(setBookings(
+                bookings.map(booking =>
+                    booking.bookingId === bookingId
+                        ? {
+                            ...booking,
+                            quantity: response.booking.quantity,
+                            totalPrice: response.booking.totalPrice,
+                            expiresAt: response.booking.expiresAt
+                        }
+                        : booking
+                )
+            ));
+            
+            setEditingBookingId(null);
+            setEditingQuantity(null);
+        } catch (err) {
+            dispatch(setError(err.message));
+        } finally {
+            setBookingLoading(false);
+        }
+    };
+
     return (
         <div className="min-h-screen bg-background text-text">
             {/* Header */}
@@ -195,7 +225,74 @@ const FoodPage = () => {
                                             </div>
                                             <span className="text-primary font-bold">Rs. {booking.totalPrice}</span>
                                         </div>
-                                        <p className="text-text-secondary text-sm mb-2">Qty: {booking.quantity}</p>
+                                        
+                                        {/* Quantity Section */}
+                                        {editingBookingId === booking.bookingId ? (
+                                            <div className="bg-background rounded p-3 mb-2 border border-primary">
+                                                <label className="block text-text-secondary text-xs mb-2">Update Quantity</label>
+                                                <div className="flex items-center gap-2 mb-2">
+                                                    <button
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            setEditingQuantity(Math.max(1, editingQuantity - 1));
+                                                        }}
+                                                        className="bg-hover text-text w-8 h-8 rounded font-bold hover:opacity-80 text-sm"
+                                                    >
+                                                        −
+                                                    </button>
+                                                    <input
+                                                        type="number"
+                                                        min="1"
+                                                        value={editingQuantity}
+                                                        onChange={(e) => {
+                                                            e.stopPropagation();
+                                                            setEditingQuantity(Math.max(1, parseInt(e.target.value) || 1));
+                                                        }}
+                                                        className="flex-1 bg-surface border border-border rounded px-2 py-1 text-text text-center text-sm"
+                                                    />
+                                                    <button
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            setEditingQuantity(editingQuantity + 1);
+                                                        }}
+                                                        className="bg-hover text-text w-8 h-8 rounded font-bold hover:opacity-80 text-sm"
+                                                    >
+                                                        +
+                                                    </button>
+                                                </div>
+                                                <div className="flex gap-2 text-xs">
+                                                    <button
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            setEditingBookingId(null);
+                                                            setEditingQuantity(null);
+                                                        }}
+                                                        className="flex-1 bg-background border border-text-muted text-text-secondary rounded px-2 py-1 hover:bg-hover transition"
+                                                    >
+                                                        Cancel
+                                                    </button>
+                                                    <button
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            handleUpdateQuant(booking.bookingId, editingQuantity);
+                                                        }}
+                                                        disabled={bookingLoading}
+                                                        className="flex-1 bg-primary text-background rounded px-2 py-1 hover:opacity-90 disabled:opacity-50 transition font-semibold"
+                                                    >
+                                                        Save
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        ) : (
+                                            <p className="text-text-secondary text-sm mb-2 cursor-pointer hover:text-primary transition" onClick={(e) => {
+                                                e.stopPropagation();
+                                                setEditingBookingId(booking.bookingId);
+                                                setEditingQuantity(booking.quantity);
+                                            }}>
+                                                Qty: {booking.quantity} <span className="text-xs text-primary">(click to edit)</span>
+                                            </p>
+                                        )}
+                                        
                                         <div className="text-sm font-bold text-gold">
                                             ⏱️ {Math.ceil((new Date(booking.expiresAt) - new Date()) / 1000 / 60)} mins left
                                         </div>

@@ -284,6 +284,99 @@ router.get('/bookings', protect, async (req, res) => {
     }
 });
 
+// @desc    Update booking quantity
+// @route   PUT /api/unimart/bookings/:bookingId
+// @access  Private
+router.put('/bookings/:bookingId', protect, async (req, res) => {
+    try {
+        const { newQuantity } = req.body;
+
+        if (!newQuantity || newQuantity < 1) {
+            return res.status(400).json({ 
+                success: false, 
+                message: 'Quantity must be at least 1' 
+            });
+        }
+
+        // Find the booking
+        const booking = await UniMartBooking.findOne({ 
+            bookingId: req.params.bookingId, 
+            userId: req.user._id 
+        });
+
+        if (!booking) {
+            return res.status(404).json({ 
+                success: false, 
+                message: 'Booking not found' 
+            });
+        }
+
+        // Get the item
+        const item = await Inventory.findById(booking.itemId);
+        if (!item) {
+            return res.status(404).json({ 
+                success: false, 
+                message: 'Item not found' 
+            });
+        }
+
+        // Calculate quantities
+        const oldQuantity = booking.quantity;
+        const quantityDifference = newQuantity - oldQuantity;
+
+        // Check if new quantity exceeds available stock
+        if (quantityDifference > 0 && item.stock < quantityDifference) {
+            return res.status(400).json({ 
+                success: false, 
+                message: `Insufficient stock. Only ${item.stock} more items available` 
+            });
+        }
+
+        // If reducing quantity, check minimum
+        if (newQuantity < 1) {
+            return res.status(400).json({ 
+                success: false, 
+                message: 'Minimum quantity is 1. Cancel booking to remove it.' 
+            });
+        }
+
+        // Check against max (original stock + current reserved quantity for this booking)
+        const originalStock = item.stock + oldQuantity;
+        if (newQuantity > originalStock) {
+            return res.status(400).json({ 
+                success: false, 
+                message: `Maximum available quantity is ${originalStock}` 
+            });
+        }
+
+        // Update stock
+        item.stock -= quantityDifference;
+        await item.save();
+
+        // Update booking quantity and reset timer
+        booking.quantity = newQuantity;
+        booking.totalPrice = item.price * newQuantity;
+        booking.expiresAt = new Date(Date.now() + 10 * 60 * 1000); // Reset to 10 minutes
+        await booking.save();
+
+        res.json({
+            success: true,
+            message: 'Booking quantity updated successfully',
+            booking: {
+                bookingId: booking.bookingId,
+                itemId: booking.itemId,
+                quantity: booking.quantity,
+                totalPrice: booking.totalPrice,
+                expiresAt: booking.expiresAt,
+                reviewed: booking.reviewed,
+                type: booking.type
+            }
+        });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+});
+
 // @desc    Cancel a booking
 // @route   DELETE /api/unimart/bookings/:bookingId
 // @access  Private

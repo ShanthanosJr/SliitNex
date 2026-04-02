@@ -68,6 +68,22 @@ export const unimartAPI = {
         return data;
     },
 
+    async updateBooking(bookingId, newQuantity, token) {
+        const res = await fetch(`${API_BASE}/bookings/${bookingId}`, {
+            method: 'PUT',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${token}`
+            },
+            body: JSON.stringify({ newQuantity })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+            throw new Error(data.message || 'Failed to update booking');
+        }
+        return data;
+    },
+
     // ─── Print Requests ───
     async uploadPrintFile(file, token) {
         const formData = new FormData();
@@ -195,6 +211,7 @@ export const useUnimartAPI = () => {
             unimartAPI.createBooking(itemId, quantity, type, token),
         getBookings: () => unimartAPI.getBookings(token),
         cancelBooking: (bookingId) => unimartAPI.cancelBooking(bookingId, token),
+        updateBooking: (bookingId, newQuantity) => unimartAPI.updateBooking(bookingId, newQuantity, token),
 
         // Print
         uploadPrintFile: (file) => unimartAPI.uploadPrintFile(file, token),
