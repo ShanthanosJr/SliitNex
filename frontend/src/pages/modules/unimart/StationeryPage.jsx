@@ -5,14 +5,15 @@ import { motion } from 'framer-motion';
 import ItemCard from '../../../components/unimart/ItemCard';
 import ReceiptModal from '../../../components/unimart/ReceiptModal';
 import ReviewForm from '../../../components/unimart/ReviewForm';
-import { setStationeryItems, setBookings, addBooking, removeBooking, setError, setLoading } from '../../../redux/slices/uniMartSlice';
+import CartPreview from '../../../components/unimart/CartPreview';
+import { setStationeryItems, setBookings, addBooking, removeBooking, setError, setLoading, addToCart, clearCart } from '../../../redux/slices/uniMartSlice';
 import { useUnimartAPI } from '../../../services/unimartService';
 import { generateBookingPDF } from '../../../utils/pdfGenerator';
 
 const StationeryPage = () => {
     const dispatch = useDispatch();
     const api = useUnimartAPI();
-    const { stationeryItems, bookings, loading, error } = useSelector((state) => state.uniMart);
+    const { stationeryItems, bookings, cart, loading, error } = useSelector((state) => state.uniMart);
     
     const [selectedBooking, setSelectedBooking] = useState(null);
     const [bookingLoading, setBookingLoading] = useState(false);
@@ -20,6 +21,7 @@ const StationeryPage = () => {
     const [reviewLoading, setReviewLoading] = useState(false);
     const [editingBookingId, setEditingBookingId] = useState(null);
     const [editingQuantity, setEditingQuantity] = useState(null);
+    const [cartCheckoutLoading, setCartCheckoutLoading] = useState(false);
 
     // Fetch stationery items on mount
     useEffect(() => {
@@ -146,8 +148,55 @@ const StationeryPage = () => {
         }
     };
 
+    const handleAddToCart = (itemId, itemName, price, quantity, image) => {
+        dispatch(addToCart({
+            itemId,
+            itemName,
+            price,
+            quantity,
+            category: 'stationery',
+            image
+        }));
+        dispatch(setError(null));
+    };
+
+    const handleBookCart = async () => {
+        try {
+            setCartCheckoutLoading(true);
+            
+            // Create bookings for all items in cart
+            for (const item of cart) {
+                const response = await api.createBooking(item.itemId, item.quantity, 'stationery');
+                dispatch(addBooking(response.booking));
+                
+                // Update item stock
+                dispatch(setStationeryItems(
+                    stationeryItems.map(stationeryItem =>
+                        stationeryItem._id === item.itemId
+                            ? { ...stationeryItem, stock: stationeryItem.stock - item.quantity }
+                            : stationeryItem
+                    )
+                ));
+            }
+            
+            // Clear cart after booking
+            dispatch(clearCart());
+            dispatch(setError(null));
+        } catch (err) {
+            dispatch(setError(err.message));
+        } finally {
+            setCartCheckoutLoading(false);
+        }
+    };
+
     return (
         <div className="min-h-screen bg-background text-text">
+            {/* Cart Preview */}
+            <CartPreview 
+                onCheckout={handleBookCart} 
+                checkoutLoading={cartCheckoutLoading}
+            />
+
             {/* Header */}
             <div className="p-6 md:p-12 lg:p-24 border-b border-border">
                 <Link 
@@ -196,6 +245,7 @@ const StationeryPage = () => {
                                 key={item._id}
                                 item={item}
                                 onBook={handleBook}
+                                onAddToCart={handleAddToCart}
                                 loading={bookingLoading}
                             />
                         ))}

@@ -5,14 +5,15 @@ import { motion } from 'framer-motion';
 import ItemCard from '../../../components/unimart/ItemCard';
 import ReceiptModal from '../../../components/unimart/ReceiptModal';
 import ReviewForm from '../../../components/unimart/ReviewForm';
-import { setFoodItems, setBookings, addBooking, removeBooking, setError, setLoading } from '../../../redux/slices/uniMartSlice';
+import CartPreview from '../../../components/unimart/CartPreview';
+import { setFoodItems, setBookings, addBooking, removeBooking, setError, setLoading, addToCart, clearCart } from '../../../redux/slices/uniMartSlice';
 import { useUnimartAPI } from '../../../services/unimartService';
 import { generateBookingPDF } from '../../../utils/pdfGenerator';
 
 const FoodPage = () => {
     const dispatch = useDispatch();
     const api = useUnimartAPI();
-    const { foodItems, bookings, loading, error } = useSelector((state) => state.uniMart);
+    const { foodItems, bookings, cart, loading, error } = useSelector((state) => state.uniMart);
     
     const [selectedBooking, setSelectedBooking] = useState(null);
     const [bookingLoading, setBookingLoading] = useState(false);
@@ -20,6 +21,7 @@ const FoodPage = () => {
     const [reviewLoading, setReviewLoading] = useState(false);
     const [editingBookingId, setEditingBookingId] = useState(null);
     const [editingQuantity, setEditingQuantity] = useState(null);
+    const [cartCheckoutLoading, setCartCheckoutLoading] = useState(false);
 
     // Fetch food items on mount
     useEffect(() => {
@@ -146,8 +148,55 @@ const FoodPage = () => {
         }
     };
 
+    const handleAddToCart = (itemId, itemName, price, quantity, image) => {
+        dispatch(addToCart({
+            itemId,
+            itemName,
+            price,
+            quantity,
+            category: 'food',
+            image
+        }));
+        dispatch(setError(null));
+    };
+
+    const handleBookCart = async () => {
+        try {
+            setCartCheckoutLoading(true);
+            
+            // Create bookings for all items in cart
+            for (const item of cart) {
+                const response = await api.createBooking(item.itemId, item.quantity, 'food');
+                dispatch(addBooking(response.booking));
+                
+                // Update item stock
+                dispatch(setFoodItems(
+                    foodItems.map(foodItem =>
+                        foodItem._id === item.itemId
+                            ? { ...foodItem, stock: foodItem.stock - item.quantity }
+                            : foodItem
+                    )
+                ));
+            }
+            
+            // Clear cart after booking
+            dispatch(clearCart());
+            dispatch(setError(null));
+        } catch (err) {
+            dispatch(setError(err.message));
+        } finally {
+            setCartCheckoutLoading(false);
+        }
+    };
+
     return (
         <div className="min-h-screen bg-background text-text">
+            {/* Cart Preview */}
+            <CartPreview 
+                onCheckout={handleBookCart} 
+                checkoutLoading={cartCheckoutLoading}
+            />
+
             {/* Header */}
             <div className="p-6 md:p-12 lg:p-24 border-b border-border">
                 <Link 
@@ -196,6 +245,7 @@ const FoodPage = () => {
                                 key={item._id}
                                 item={item}
                                 onBook={handleBook}
+                                onAddToCart={handleAddToCart}
                                 loading={bookingLoading}
                             />
                         ))}

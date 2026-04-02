@@ -3,13 +3,19 @@ import { motion } from 'framer-motion';
 import StockBadge from './StockBadge';
 import RatingBadge from './RatingBadge';
 
-const ItemCard = ({ item, onBook, loading = false }) => {
+const ItemCard = ({ item, onBook, onAddToCart, loading = false }) => {
     const [quantity, setQuantity] = useState(1);
     const [showModal, setShowModal] = useState(false);
     const [imageLoaded, setImageLoaded] = useState(false);
 
     const handleBook = () => {
         onBook(item._id, quantity);
+        setShowModal(false);
+        setQuantity(1);
+    };
+
+    const handleAddToCart = () => {
+        onAddToCart(item._id, item.name, item.price, quantity, item.image);
         setShowModal(false);
         setQuantity(1);
     };
@@ -159,7 +165,7 @@ const ItemCard = ({ item, onBook, loading = false }) => {
                             <p className="text-2xl font-black text-primary">Rs. {item.price * quantity}</p>
                         </div>
 
-                        {/* Actions */}
+                    {/* Actions */}
                         <div className="flex gap-4">
                             <button
                                 onClick={() => setShowModal(false)}
@@ -168,11 +174,18 @@ const ItemCard = ({ item, onBook, loading = false }) => {
                                 Cancel
                             </button>
                             <button
+                                onClick={handleAddToCart}
+                                disabled={loading}
+                                className="flex-1 border border-primary bg-primary/10 text-primary py-2 rounded font-bold hover:bg-primary/20 disabled:opacity-50 transition"
+                            >
+                                {loading ? '...' : '🛒 Add to Cart'}
+                            </button>
+                            <button
                                 onClick={handleBook}
                                 disabled={loading}
                                 className="flex-1 bg-primary text-background py-2 rounded font-bold hover:opacity-90 disabled:opacity-50 transition"
                             >
-                                {loading ? 'Booking...' : 'Confirm'}
+                                {loading ? 'Booking...' : 'Book Now'}
                             </button>
                         </div>
                     </motion.div>
