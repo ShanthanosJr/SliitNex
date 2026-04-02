@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import StockBadge from './StockBadge';
+import RatingBadge from './RatingBadge';
 
 const ItemCard = ({ item, onBook, loading = false }) => {
     const [quantity, setQuantity] = useState(1);
@@ -83,6 +84,15 @@ const ItemCard = ({ item, onBook, loading = false }) => {
                     {item.description && (
                         <p className="text-text-secondary text-sm mb-3">{item.description}</p>
                     )}
+
+                    {/* Rating Badge */}
+                    <div className="mb-4">
+                        <RatingBadge 
+                            averageRating={item.averageRating || 0} 
+                            reviewCount={item.reviewCount || 0}
+                            showText={true}
+                        />
+                    </div>
 
                     {/* Stock Badge */}
                     <div className="mb-4">

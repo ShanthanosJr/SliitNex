@@ -4,6 +4,7 @@ import { useSelector, useDispatch } from 'react-redux';
 import { motion } from 'framer-motion';
 import ItemCard from '../../../components/unimart/ItemCard';
 import ReceiptModal from '../../../components/unimart/ReceiptModal';
+import ReviewForm from '../../../components/unimart/ReviewForm';
 import { setFoodItems, setBookings, addBooking, removeBooking, setError, setLoading } from '../../../redux/slices/uniMartSlice';
 import { useUnimartAPI } from '../../../services/unimartService';
 import { generateBookingPDF } from '../../../utils/pdfGenerator';
@@ -15,6 +16,8 @@ const FoodPage = () => {
     
     const [selectedBooking, setSelectedBooking] = useState(null);
     const [bookingLoading, setBookingLoading] = useState(false);
+    const [reviewingBookingId, setReviewingBookingId] = useState(null);
+    const [reviewLoading, setReviewLoading] = useState(false);
 
     // Fetch food items on mount
     useEffect(() => {
@@ -86,6 +89,33 @@ const FoodPage = () => {
         }
     };
 
+    const handleSubmitReview = async (reviewData) => {
+        try {
+            setReviewLoading(true);
+            await api.submitReview(
+                reviewData.bookingId,
+                reviewData.itemId,
+                reviewData.rating,
+                reviewData.reviewText,
+                reviewData.category
+            );
+            
+            // Refresh bookings to update the reviewed status
+            const response = await api.getBookings();
+            dispatch(setBookings(response.bookings));
+            
+            // Also refresh food items to get updated ratings
+            const foodResponse = await api.getFoodItems();
+            dispatch(setFoodItems(foodResponse.items));
+            
+            setReviewingBookingId(null);
+        } catch (err) {
+            dispatch(setError(err.message));
+        } finally {
+            setReviewLoading(false);
+        }
+    };
+
     return (
         <div className="min-h-screen bg-background text-text">
             {/* Header */}
@@ -146,7 +176,7 @@ const FoodPage = () => {
                 {bookings.length > 0 && (
                     <div className="mt-16 pt-16 border-t border-border">
                         <h2 className="text-2xl font-bold text-text mb-6">Your Active Bookings</h2>
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div className="space-y-4">
                             {bookings.map((booking) => (
                                 <motion.div
                                     key={booking.bookingId}
@@ -170,7 +200,7 @@ const FoodPage = () => {
                                             ⏱️ {Math.ceil((new Date(booking.expiresAt) - new Date()) / 1000 / 60)} mins left
                                         </div>
                                     </div>
-                                    <div className="flex gap-2 pt-3 border-t border-border">
+                                    <div className="flex gap-2 pt-3 border-t border-border mb-3">
                                         <button
                                             onClick={() => setSelectedBooking(booking)}
                                             className="flex-1 py-2 px-3 bg-primary text-background rounded font-semibold text-sm hover:opacity-90 transition"
@@ -184,6 +214,35 @@ const FoodPage = () => {
                                             📥 Download PDF
                                         </button>
                                     </div>
+
+                                    {/* Review Section */}
+                                    {!booking.reviewed && (
+                                        <>
+                                            {reviewingBookingId === booking.bookingId ? (
+                                                <ReviewForm
+                                                    booking={booking}
+                                                    itemName={booking.itemName}
+                                                    onSubmit={handleSubmitReview}
+                                                    loading={reviewLoading}
+                                                    onClose={() => setReviewingBookingId(null)}
+                                                />
+                                            ) : (
+                                                <button
+                                                    onClick={() => setReviewingBookingId(booking.bookingId)}
+                                                    className="w-full py-2 px-3 bg-gold/10 text-gold rounded font-semibold text-sm hover:bg-gold/20 transition mt-3 border border-gold"
+                                                >
+                                                    ⭐ Add Review
+                                                </button>
+                                            )}
+                                        </>
+                                    )}
+
+                                    {/* Reviewed Badge */}
+                                    {booking.reviewed && (
+                                        <div className="mt-3 p-2 bg-green-400/10 border border-green-400 text-green-600 rounded text-sm text-center">
+                                            ✓ Review submitted
+                                        </div>
+                                    )}
                                 </motion.div>
                             ))}
                         </div>
