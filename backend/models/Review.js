@@ -7,7 +7,7 @@ const ReviewSchema = new mongoose.Schema({
     rating: { type: Number, required: true, min: 1, max: 5 }, // Star rating (1-5)
     reviewText: { type: String, default: '' }, // Optional review text
     category: { type: String, enum: ['food', 'stationery'], required: true },
-    cartItemIndex: { type: Number, default: null } // For cart orders - identifies which item in the cart
+    cartItemIndex: { type: Number, default: 0 } // For cart orders - identifies which item in the cart (0 for single items)
 }, { timestamps: true });
 
 // Create index to prevent duplicate reviews per booking-item combination

@@ -771,6 +771,8 @@ router.post('/reviews', protect, async (req, res) => {
 
         // For cart orders, extract itemId from the items array if not provided
         let actualItemId = itemId;
+        let normalizedCartItemIndex = 0; // Default to 0 for single items
+        
         if (booking.isCartOrder && cartItemIndex !== undefined) {
             if (cartItemIndex < 0 || cartItemIndex >= booking.items.length) {
                 return res.status(400).json({ 
@@ -779,39 +781,45 @@ router.post('/reviews', protect, async (req, res) => {
                 });
             }
             actualItemId = booking.items[cartItemIndex].itemId;
+            normalizedCartItemIndex = cartItemIndex;
         }
 
         // Create unique review ID for cart items
-        // For single items: bookingId + itemId
+        // For single items: bookingId + itemId + 0
         // For cart items: bookingId + itemId + cartItemIndex
-        const reviewIdentifier = cartItemIndex !== undefined 
-            ? `${bookingId}-${actualItemId}-${cartItemIndex}`
-            : bookingId;
+        const reviewIdentifier = `${bookingId}-${actualItemId}-${normalizedCartItemIndex}`;
 
         // Check if review already exists for this specific item
         const existingReview = await Review.findOne({ 
             bookingId,
             itemId: actualItemId,
-            ...(cartItemIndex !== undefined && { cartItemIndex })
+            cartItemIndex: normalizedCartItemIndex
         });
 
+        // Update existing review or create new one
+        let review;
         if (existingReview) {
-            return res.status(400).json({ 
-                success: false, 
-                message: 'Review already exists for this item' 
+            // Update the existing review
+            review = await Review.findByIdAndUpdate(
+                existingReview._id,
+                {
+                    rating: Math.round(rating),
+                    reviewText: reviewText || ''
+                },
+                { new: true }
+            );
+        } else {
+            // Create the review
+            review = await Review.create({
+                itemId: actualItemId,
+                userId: req.user._id,
+                bookingId,
+                rating: Math.round(rating),
+                reviewText: reviewText || '',
+                category,
+                cartItemIndex: normalizedCartItemIndex
             });
         }
-
-        // Create the review
-        const review = await Review.create({
-            itemId: actualItemId,
-            userId: req.user._id,
-            bookingId,
-            rating: Math.round(rating),
-            reviewText: reviewText || '',
-            category,
-            ...(cartItemIndex !== undefined && { cartItemIndex })
-        });
 
         // For single item bookings, mark entire booking as reviewed
         // For cart bookings, we'll check when all items are reviewed

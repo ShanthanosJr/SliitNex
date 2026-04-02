@@ -182,23 +182,34 @@ export const unimartAPI = {
 
     // ─── Reviews ───
     async submitReview(bookingId, itemId, rating, reviewText, category, cartItemIndex, token) {
+        const payload = { 
+            bookingId, 
+            itemId, 
+            rating, 
+            reviewText, 
+            category,
+            ...(cartItemIndex !== undefined && { cartItemIndex })
+        };
+        console.log('Submitting review with payload:', payload);
+        
         const res = await fetch(`${API_BASE}/reviews`, {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
                 'Authorization': `Bearer ${token}`
             },
-            body: JSON.stringify({ 
-                bookingId, 
-                itemId, 
-                rating, 
-                reviewText, 
-                category,
-                ...(cartItemIndex !== undefined && { cartItemIndex })
-            })
+            body: JSON.stringify(payload)
         });
         const data = await res.json();
+        
         if (!res.ok || !data.success) {
+            console.error('Review submission failed:', {
+                status: res.status,
+                statusText: res.statusText,
+                errorMessage: data.message,
+                response: data,
+                payload
+            });
             throw new Error(data.message || 'Failed to submit review');
         }
         return data;

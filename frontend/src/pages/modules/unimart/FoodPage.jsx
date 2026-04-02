@@ -5,6 +5,7 @@ import { motion } from 'framer-motion';
 import ItemCard from '../../../components/unimart/ItemCard';
 import ReceiptModal from '../../../components/unimart/ReceiptModal';
 import ReviewForm from '../../../components/unimart/ReviewForm';
+import CartReviewBatch from '../../../components/unimart/CartReviewBatch';
 import ComplaintForm from '../../../components/unimart/ComplaintForm';
 import CartPreview from '../../../components/unimart/CartPreview';
 import { setFoodItems, setBookings, addBooking, removeBooking, setError, setLoading, addToCart, clearCart } from '../../../redux/slices/uniMartSlice';
@@ -19,6 +20,7 @@ const FoodPage = () => {
     const [selectedBooking, setSelectedBooking] = useState(null);
     const [bookingLoading, setBookingLoading] = useState(false);
     const [reviewingBookingId, setReviewingBookingId] = useState(null);
+    const [reviewingCartBatch, setReviewingCartBatch] = useState(null); // bookingId for batch review
     const [reviewingCartItem, setReviewingCartItem] = useState(null); // { bookingId, itemIndex }
     const [reviewLoading, setReviewLoading] = useState(false);
     const [editingBookingId, setEditingBookingId] = useState(null);
@@ -44,6 +46,18 @@ const FoodPage = () => {
 
         fetchFoodItems();
     }, [dispatch, api]);
+
+    // Load reviewed items from localStorage on mount
+    useEffect(() => {
+        try {
+            const saved = localStorage.getItem('reviewedCartItems_food');
+            if (saved) {
+                setReviewedCartItems(JSON.parse(saved));
+            }
+        } catch (err) {
+            console.error('Error loading reviewed items from localStorage:', err);
+        }
+    }, []);
 
     // Fetch user bookings on mount
     useEffect(() => {
@@ -133,6 +147,47 @@ const FoodPage = () => {
         }
     };
 
+    const handleSubmitBatchReviews = async (reviewsArray) => {
+        try {
+            setReviewLoading(true);
+            
+            const updatedReviewed = { ...reviewedCartItems };
+            
+            // Submit all reviews in the batch
+            for (const reviewData of reviewsArray) {
+                await api.submitReview(
+                    reviewData.bookingId,
+                    reviewData.itemId,
+                    reviewData.rating,
+                    reviewData.reviewText,
+                    reviewData.category,
+                    reviewData.cartItemIndex
+                );
+                
+                // Track reviewed item
+                const key = `${reviewData.bookingId}-${reviewData.cartItemIndex}`;
+                updatedReviewed[key] = true;
+            }
+            
+            // Save to localStorage for persistence
+            localStorage.setItem('reviewedCartItems_food', JSON.stringify(updatedReviewed));
+            setReviewedCartItems(updatedReviewed);
+            
+            setReviewingCartBatch(null);
+            
+            // Refresh bookings to update the reviewed status
+            const response = await api.getBookings();
+            dispatch(setBookings(response.bookings));
+            
+            // Also refresh food items to get updated ratings
+            const foodResponse = await api.getFoodItems();
+            dispatch(setFoodItems(foodResponse.items));
+        } catch (err) {
+            dispatch(setError(err.message));
+        } finally {
+            setReviewLoading(false);
+        }
+    };
     const handleUpdateQuant = async (bookingId, newQuantity, cartItemIndex = null) => {
         try {
             setBookingLoading(true);
@@ -536,37 +591,59 @@ const FoodPage = () => {
                                     {/* Review Section - Cart Items */}
                                     {booking.isCartOrder && booking.items && (
                                         <div className="mt-3 border-t border-border pt-3">
-                                            <p className="text-xs font-semibold text-text-secondary mb-2">Reviews for items:</p>
-                                            {booking.items.map((item, idx) => {
-                                                const reviewKey = `${booking.bookingId}-${idx}`;
-                                                const isReviewed = reviewedCartItems[reviewKey];
-                                                return (
-                                                    <div key={idx} className="mb-2 pb-2 border-b border-border last:border-b-0">
-                                                        {reviewingCartItem?.bookingId === booking.bookingId && reviewingCartItem?.itemIndex === idx ? (
-                                                            <ReviewForm
-                                                                booking={booking}
-                                                                itemName={item.itemName}
-                                                                itemId={item.itemId}
-                                                                cartItemIndex={idx}
-                                                                onSubmit={handleSubmitReview}
-                                                                loading={reviewLoading}
-                                                                onClose={() => setReviewingCartItem(null)}
-                                                            />
-                                                        ) : isReviewed ? (
-                                                            <div className="p-2 bg-green-400/10 border border-green-400 text-green-600 rounded text-xs text-center">
-                                                                ✓ {item.itemName} reviewed
-                                                            </div>
-                                                        ) : (
-                                                            <button
-                                                                onClick={() => setReviewingCartItem({ bookingId: booking.bookingId, itemIndex: idx })}
-                                                                className="w-full py-2 px-2 bg-gold/10 text-gold rounded font-semibold text-xs hover:bg-gold/20 transition border border-gold"
-                                                            >
-                                                                ⭐ Review {item.itemName}
-                                                            </button>
-                                                        )}
+                                            {reviewingCartBatch === booking.bookingId ? (
+                                                <CartReviewBatch
+                                                    booking={booking}
+                                                    items={booking.items}
+                                                    onSubmit={handleSubmitBatchReviews}
+                                                    loading={reviewLoading}
+                                                    onClose={() => setReviewingCartBatch(null)}
+                                                />
+                                            ) : (() => {
+                                                // Count how many items in this cart booking have been reviewed
+                                                const reviewedCount = booking.items.filter((_, idx) => {
+                                                    const key = `${booking.bookingId}-${idx}`;
+                                                    return reviewedCartItems[key];
+                                                }).length;
+                                                const allReviewed = reviewedCount === booking.items.length;
+
+                                                return allReviewed ? (
+                                                    <div className="p-3 bg-green-400/10 border border-green-400 text-green-600 rounded text-sm text-center font-semibold">
+                                                        ✓ All items reviewed ({reviewedCount}/{booking.items.length})
                                                     </div>
+                                                ) : (
+                                                    <>
+                                                        <p className="text-xs font-semibold text-text-secondary mb-2">Reviews for items: {reviewedCount}/{booking.items.length}</p>
+                                                        <button
+                                                            onClick={() => setReviewingCartBatch(booking.bookingId)}
+                                                            className="w-full py-2 px-3 bg-primary/10 text-primary rounded font-semibold text-sm hover:bg-primary/20 transition border border-primary mb-3"
+                                                        >
+                                                            ⭐ Review All Items (Batch)
+                                                        </button>
+                                                        <div className="space-y-1">
+                                                            {booking.items.map((item, idx) => {
+                                                                const reviewKey = `${booking.bookingId}-${idx}`;
+                                                                const isReviewed = reviewedCartItems[reviewKey];
+                                                                return (
+                                                                    <div key={idx} className="p-2 bg-background rounded text-xs">
+                                                                        {isReviewed ? (
+                                                                            <div className="flex items-center justify-between">
+                                                                                <span className="text-text">{item.itemName}</span>
+                                                                                <span className="text-green-600">✓ Reviewed</span>
+                                                                            </div>
+                                                                        ) : (
+                                                                            <div className="flex items-center justify-between">
+                                                                                <span className="text-text">{item.itemName}</span>
+                                                                                <span className="text-text-secondary">Not reviewed</span>
+                                                                            </div>
+                                                                        )}
+                                                                    </div>
+                                                                );
+                                                            })}
+                                                        </div>
+                                                    </>
                                                 );
-                                            })}
+                                            })()}
                                         </div>
                                     )}
 
