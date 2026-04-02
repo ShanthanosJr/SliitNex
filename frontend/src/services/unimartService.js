@@ -181,14 +181,21 @@ export const unimartAPI = {
     },
 
     // ─── Reviews ───
-    async submitReview(bookingId, itemId, rating, reviewText, category, token) {
+    async submitReview(bookingId, itemId, rating, reviewText, category, cartItemIndex, token) {
         const res = await fetch(`${API_BASE}/reviews`, {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
                 'Authorization': `Bearer ${token}`
             },
-            body: JSON.stringify({ bookingId, itemId, rating, reviewText, category })
+            body: JSON.stringify({ 
+                bookingId, 
+                itemId, 
+                rating, 
+                reviewText, 
+                category,
+                ...(cartItemIndex !== undefined && { cartItemIndex })
+            })
         });
         const data = await res.json();
         if (!res.ok || !data.success) {
@@ -244,8 +251,8 @@ export const useUnimartAPI = () => {
         cancelPrintRequest: (printId) => unimartAPI.cancelPrintRequest(printId, token),
 
         // Reviews
-        submitReview: (bookingId, itemId, rating, reviewText, category) =>
-            unimartAPI.submitReview(bookingId, itemId, rating, reviewText, category, token),
+        submitReview: (bookingId, itemId, rating, reviewText, category, cartItemIndex) =>
+            unimartAPI.submitReview(bookingId, itemId, rating, reviewText, category, cartItemIndex, token),
         getItemReviews: (itemId) => unimartAPI.getItemReviews(itemId),
         getItemSummary: (itemId) => unimartAPI.getItemSummary(itemId)
     }), [token]);

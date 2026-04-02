@@ -19,12 +19,14 @@ const FoodPage = () => {
     const [selectedBooking, setSelectedBooking] = useState(null);
     const [bookingLoading, setBookingLoading] = useState(false);
     const [reviewingBookingId, setReviewingBookingId] = useState(null);
+    const [reviewingCartItem, setReviewingCartItem] = useState(null); // { bookingId, itemIndex }
     const [reviewLoading, setReviewLoading] = useState(false);
     const [editingBookingId, setEditingBookingId] = useState(null);
     const [editingQuantity, setEditingQuantity] = useState(null);
     const [editingCartItem, setEditingCartItem] = useState(null); // { bookingId, itemIndex }
     const [editingCartItemQuantity, setEditingCartItemQuantity] = useState(null);
     const [cartCheckoutLoading, setCartCheckoutLoading] = useState(false);
+    const [reviewedCartItems, setReviewedCartItems] = useState({}); // Track reviewed cart items
 
     // Fetch food items on mount
     useEffect(() => {
@@ -104,8 +106,18 @@ const FoodPage = () => {
                 reviewData.itemId,
                 reviewData.rating,
                 reviewData.reviewText,
-                reviewData.category
+                reviewData.category,
+                reviewData.cartItemIndex
             );
+            
+            // Track reviewed cart item
+            if (reviewData.cartItemIndex !== undefined) {
+                const key = `${reviewData.bookingId}-${reviewData.cartItemIndex}`;
+                setReviewedCartItems(prev => ({ ...prev, [key]: true }));
+                setReviewingCartItem(null);
+            } else {
+                setReviewingBookingId(null);
+            }
             
             // Refresh bookings to update the reviewed status
             const response = await api.getBookings();
@@ -114,8 +126,6 @@ const FoodPage = () => {
             // Also refresh food items to get updated ratings
             const foodResponse = await api.getFoodItems();
             dispatch(setFoodItems(foodResponse.items));
-            
-            setReviewingBookingId(null);
         } catch (err) {
             dispatch(setError(err.message));
         } finally {
@@ -500,13 +510,14 @@ const FoodPage = () => {
                                         </button>
                                     </div>
 
-                                    {/* Review Section */}
-                                    {!booking.reviewed && (
+                                    {/* Review Section - Single Items */}
+                                    {!booking.isCartOrder && !booking.reviewed && (
                                         <>
                                             {reviewingBookingId === booking.bookingId ? (
                                                 <ReviewForm
                                                     booking={booking}
                                                     itemName={booking.itemName}
+                                                    itemId={booking.itemId}
                                                     onSubmit={handleSubmitReview}
                                                     loading={reviewLoading}
                                                     onClose={() => setReviewingBookingId(null)}
@@ -522,8 +533,45 @@ const FoodPage = () => {
                                         </>
                                     )}
 
-                                    {/* Reviewed Badge */}
-                                    {booking.reviewed && (
+                                    {/* Review Section - Cart Items */}
+                                    {booking.isCartOrder && booking.items && (
+                                        <div className="mt-3 border-t border-border pt-3">
+                                            <p className="text-xs font-semibold text-text-secondary mb-2">Reviews for items:</p>
+                                            {booking.items.map((item, idx) => {
+                                                const reviewKey = `${booking.bookingId}-${idx}`;
+                                                const isReviewed = reviewedCartItems[reviewKey];
+                                                return (
+                                                    <div key={idx} className="mb-2 pb-2 border-b border-border last:border-b-0">
+                                                        {reviewingCartItem?.bookingId === booking.bookingId && reviewingCartItem?.itemIndex === idx ? (
+                                                            <ReviewForm
+                                                                booking={booking}
+                                                                itemName={item.itemName}
+                                                                itemId={item.itemId}
+                                                                cartItemIndex={idx}
+                                                                onSubmit={handleSubmitReview}
+                                                                loading={reviewLoading}
+                                                                onClose={() => setReviewingCartItem(null)}
+                                                            />
+                                                        ) : isReviewed ? (
+                                                            <div className="p-2 bg-green-400/10 border border-green-400 text-green-600 rounded text-xs text-center">
+                                                                ✓ {item.itemName} reviewed
+                                                            </div>
+                                                        ) : (
+                                                            <button
+                                                                onClick={() => setReviewingCartItem({ bookingId: booking.bookingId, itemIndex: idx })}
+                                                                className="w-full py-2 px-2 bg-gold/10 text-gold rounded font-semibold text-xs hover:bg-gold/20 transition border border-gold"
+                                                            >
+                                                                ⭐ Review {item.itemName}
+                                                            </button>
+                                                        )}
+                                                    </div>
+                                                );
+                                            })}
+                                        </div>
+                                    )}
+
+                                    {/* Reviewed Badge - Single Items */}
+                                    {!booking.isCartOrder && booking.reviewed && (
                                         <div className="mt-3 p-2 bg-green-400/10 border border-green-400 text-green-600 rounded text-sm text-center">
                                             ✓ Review submitted
                                         </div>

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 
-const ReviewForm = ({ booking, itemName, onSubmit, loading = false, onClose }) => {
+const ReviewForm = ({ booking, itemName, itemId, cartItemIndex, onSubmit, loading = false, onClose }) => {
     const [rating, setRating] = useState(0);
     const [hoverRating, setHoverRating] = useState(0);
     const [reviewText, setReviewText] = useState('');
@@ -14,13 +14,20 @@ const ReviewForm = ({ booking, itemName, onSubmit, loading = false, onClose }) =
         }
 
         try {
-            await onSubmit({
+            const reviewData = {
                 bookingId: booking.bookingId,
-                itemId: booking.itemId,
+                itemId: itemId || booking.itemId,
                 rating,
                 reviewText,
                 category: booking.type
-            });
+            };
+            
+            // Add cartItemIndex if reviewing a cart item
+            if (cartItemIndex !== undefined) {
+                reviewData.cartItemIndex = cartItemIndex;
+            }
+            
+            await onSubmit(reviewData);
             setSubmitted(true);
             setTimeout(() => {
                 onClose();

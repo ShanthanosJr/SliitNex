@@ -6,11 +6,16 @@ const ReviewSchema = new mongoose.Schema({
     bookingId: { type: String, required: true }, // Reference to the booking that generated this review
     rating: { type: Number, required: true, min: 1, max: 5 }, // Star rating (1-5)
     reviewText: { type: String, default: '' }, // Optional review text
-    category: { type: String, enum: ['food', 'stationery'], required: true }
+    category: { type: String, enum: ['food', 'stationery'], required: true },
+    cartItemIndex: { type: Number, default: null } // For cart orders - identifies which item in the cart
 }, { timestamps: true });
 
-// Create index to prevent duplicate reviews per booking
-ReviewSchema.index({ bookingId: 1 }, { unique: true });
+// Create index to prevent duplicate reviews per booking-item combination
+ReviewSchema.index({ 
+    bookingId: 1, 
+    itemId: 1,
+    cartItemIndex: 1 
+}, { unique: true });
 ReviewSchema.index({ itemId: 1 }); // For getting reviews by item
 ReviewSchema.index({ userId: 1 }); // For getting user's reviews
 
