@@ -8,6 +8,8 @@ const uniMartSlice = createSlice({
         bookings: [],
         printRequests: [],
         cart: [], // Array of { itemId, itemName, price, quantity, category, image }
+        complaints: [], // User's complaints
+        allComplaints: [], // For admin/staff (all complaints)
         loading: false,
         error: null,
         selectedCategory: 'food' // food or stationery
@@ -75,6 +77,25 @@ const uniMartSlice = createSlice({
         },
         clearCart: (state) => {
             state.cart = [];
+        },
+        // Complaint operations
+        setComplaints: (state, action) => {
+            state.complaints = action.payload;
+        },
+        addComplaint: (state, action) => {
+            state.complaints.push(action.payload);
+        },
+        removeComplaint: (state, action) => {
+            state.complaints = state.complaints.filter(c => c._id !== action.payload);
+        },
+        setAllComplaints: (state, action) => {
+            state.allComplaints = action.payload;
+        },
+        updateComplaint: (state, action) => {
+            const index = state.allComplaints.findIndex(c => c._id === action.payload._id);
+            if (index !== -1) {
+                state.allComplaints[index] = action.payload;
+            }
         }
     }
 });
@@ -94,7 +115,12 @@ export const {
     addToCart,
     removeFromCart,
     updateCartItemQuantity,
-    clearCart
+    clearCart,
+    setComplaints,
+    addComplaint,
+    removeComplaint,
+    setAllComplaints,
+    updateComplaint
 } = uniMartSlice.actions;
 
 export default uniMartSlice.reducer;

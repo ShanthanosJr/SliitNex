@@ -5,6 +5,7 @@ import { motion } from 'framer-motion';
 import ItemCard from '../../../components/unimart/ItemCard';
 import ReceiptModal from '../../../components/unimart/ReceiptModal';
 import ReviewForm from '../../../components/unimart/ReviewForm';
+import ComplaintForm from '../../../components/unimart/ComplaintForm';
 import CartPreview from '../../../components/unimart/CartPreview';
 import { setFoodItems, setBookings, addBooking, removeBooking, setError, setLoading, addToCart, clearCart } from '../../../redux/slices/uniMartSlice';
 import { useUnimartAPI } from '../../../services/unimartService';
@@ -186,6 +187,32 @@ const FoodPage = () => {
             dispatch(setError(err.message));
         } finally {
             setCartCheckoutLoading(false);
+        }
+    };
+
+    const handleSubmitComplaint = async (complaintData) => {
+        try {
+            setBookingLoading(true);
+            const response = await fetch('/api/unimart/complaints', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${localStorage.getItem('token')}`
+                },
+                body: JSON.stringify(complaintData)
+            });
+
+            const data = await response.json();
+            if (data.success) {
+                dispatch(setError(null));
+                alert('Complaint submitted successfully!');
+            } else {
+                dispatch(setError(data.message));
+            }
+        } catch (err) {
+            dispatch(setError(err.message));
+        } finally {
+            setBookingLoading(false);
         }
     };
 
@@ -390,6 +417,15 @@ const FoodPage = () => {
                                             ✓ Review submitted
                                         </div>
                                     )}
+
+                                    {/* Complaint Section */}
+                                    <div className="mt-4 pt-4 border-t border-border">
+                                        <ComplaintForm 
+                                            category="food"
+                                            onSubmit={handleSubmitComplaint}
+                                            loading={bookingLoading}
+                                        />
+                                    </div>
                                 </motion.div>
                             ))}
                         </div>

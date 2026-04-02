@@ -7,7 +7,9 @@ const Inventory = require('../models/Inventory');
 const UniMartBooking = require('../models/UniMartBooking');
 const PrintRequest = require('../models/PrintRequest');
 const Review = require('../models/Review');
+const UniMartComplaint = require('../models/UniMartComplaint');
 const { protect } = require('../middleware/auth');
+const { checkRole } = require('../middleware/roleCheck');
 
 // ─── Multer Setup for Print Uploads ───
 const uploadDir = path.join(__dirname, '../uploads');
@@ -695,6 +697,209 @@ router.get('/items/:itemId/summary', async (req, res) => {
                 reviewCount: item.reviewCount
             }
         });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+});
+
+// ───────────────────────────────────────
+// 📋 COMPLAINT ENDPOINTS
+// ───────────────────────────────────────
+
+// @desc    Submit a complaint (only visible to staff/admin)
+// @route   POST /api/unimart/complaints
+// @access  Private
+router.post('/complaints', protect, async (req, res) => {
+    try {
+        const { bookingId, itemId, category, complaintType, title, description, attachments } = req.body;
+
+        if (!category || !complaintType || !title || !description) {
+            return res.status(400).json({ 
+                success: false, 
+                message: 'category, complaintType, title, and description are required' 
+            });
+        }
+
+        const complaint = await UniMartComplaint.create({
+            userId: req.user._id,
+            bookingId: bookingId || null,
+            itemId: itemId || null,
+            category,
+            complaintType,
+            title,
+            description,
+            attachments: attachments || [],
+            priority: 'medium'
+        });
+
+        res.status(201).json({
+            success: true,
+            message: 'Complaint submitted successfully',
+            complaint
+        });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+});
+
+// @desc    Get user's complaints
+// @route   GET /api/unimart/complaints
+// @access  Private
+router.get('/complaints', protect, async (req, res) => {
+    try {
+        const complaints = await UniMartComplaint.find({ userId: req.user._id })
+            .populate('userId', 'firstName lastName email')
+            .populate('itemId', 'name')
+            .sort({ createdAt: -1 });
+
+        res.json({ success: true, complaints });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+});
+
+// @desc    Get all complaints (Staff/Admin/Management only)
+// @route   GET /api/unimart/complaints/staff/all
+// @access  Private - Staff/Admin/Management only
+router.get('/complaints/staff/all', protect, checkRole(['staff', 'admin', 'management']), async (req, res) => {
+    try {
+        const { status, priority, category } = req.query;
+        
+        let filter = {};
+        if (status) filter.status = status;
+        if (priority) filter.priority = priority;
+        if (category) filter.category = category;
+
+        const complaints = await UniMartComplaint.find(filter)
+            .populate('userId', 'firstName lastName email sliitId')
+            .populate('itemId', 'name category')
+            .populate('internalNotes.staffId', 'firstName lastName')
+            .populate('resolvedBy', 'firstName lastName')
+            .sort({ priority: -1, createdAt: -1 });
+
+        res.json({ success: true, complaints });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+});
+
+// @desc    Get complaint by ID (Staff/Admin/Management only)
+// @route   GET /api/unimart/complaints/staff/:complaintId
+// @access  Private - Staff/Admin/Management only
+router.get('/complaints/staff/:complaintId', protect, checkRole(['staff', 'admin', 'management']), async (req, res) => {
+    try {
+        const complaint = await UniMartComplaint.findById(req.params.complaintId)
+            .populate('userId', 'firstName lastName email sliitId phone')
+            .populate('itemId', 'name category price')
+            .populate('internalNotes.staffId', 'firstName lastName')
+            .populate('resolvedBy', 'firstName lastName');
+
+        if (!complaint) {
+            return res.status(404).json({ success: false, message: 'Complaint not found' });
+        }
+
+        res.json({ success: true, complaint });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+});
+
+// @desc    Update complaint status and priority (Staff/Admin/Management only)
+// @route   PUT /api/unimart/complaints/staff/:complaintId/status
+// @access  Private - Staff/Admin/Management only
+router.put('/complaints/staff/:complaintId/status', protect, checkRole(['staff', 'admin', 'management']), async (req, res) => {
+    try {
+        const { status, priority } = req.body;
+
+        const complaint = await UniMartComplaint.findById(req.params.complaintId);
+        if (!complaint) {
+            return res.status(404).json({ success: false, message: 'Complaint not found' });
+        }
+
+        if (status) complaint.status = status;
+        if (priority) complaint.priority = priority;
+
+        await complaint.save();
+
+        res.json({ success: true, message: 'Complaint updated', complaint });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+});
+
+// @desc    Add internal note to complaint (Staff/Admin/Management only)
+// @route   POST /api/unimart/complaints/staff/:complaintId/note
+// @access  Private - Staff/Admin/Management only
+router.post('/complaints/staff/:complaintId/note', protect, checkRole(['staff', 'admin', 'management']), async (req, res) => {
+    try {
+        const { note } = req.body;
+
+        if (!note) {
+            return res.status(400).json({ success: false, message: 'Note is required' });
+        }
+
+        const complaint = await UniMartComplaint.findById(req.params.complaintId);
+        if (!complaint) {
+            return res.status(404).json({ success: false, message: 'Complaint not found' });
+        }
+
+        complaint.internalNotes.push({
+            staffId: req.user._id,
+            note
+        });
+
+        await complaint.save();
+
+        res.json({ 
+            success: true, 
+            message: 'Internal note added', 
+            complaint: await complaint.populate('internalNotes.staffId', 'firstName lastName') 
+        });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+});
+
+// @desc    Resolve complaint (Staff/Admin/Management only)
+// @route   PUT /api/unimart/complaints/staff/:complaintId/resolve
+// @access  Private - Staff/Admin/Management only
+router.put('/complaints/staff/:complaintId/resolve', protect, checkRole(['staff', 'admin', 'management']), async (req, res) => {
+    try {
+        const { resolution, status } = req.body;
+
+        if (!resolution) {
+            return res.status(400).json({ success: false, message: 'Resolution is required' });
+        }
+
+        const complaint = await UniMartComplaint.findById(req.params.complaintId);
+        if (!complaint) {
+            return res.status(404).json({ success: false, message: 'Complaint not found' });
+        }
+
+        complaint.resolution = resolution;
+        complaint.status = status || 'resolved';
+        complaint.resolvedBy = req.user._id;
+        complaint.resolvedAt = new Date();
+
+        await complaint.save();
+
+        res.json({ success: true, message: 'Complaint resolved', complaint });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+});
+
+// @desc    Delete complaint (Admin/Management only)
+// @route   DELETE /api/unimart/complaints/staff/:complaintId
+// @access  Private - Admin/Management only
+router.delete('/complaints/staff/:complaintId', protect, checkRole(['admin', 'management']), async (req, res) => {
+    try {
+        const complaint = await UniMartComplaint.findByIdAndDelete(req.params.complaintId);
+        if (!complaint) {
+            return res.status(404).json({ success: false, message: 'Complaint not found' });
+        }
+
+        res.json({ success: true, message: 'Complaint deleted' });
     } catch (error) {
         res.status(500).json({ success: false, message: error.message });
     }
