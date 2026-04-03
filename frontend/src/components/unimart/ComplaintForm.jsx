@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 
-const ComplaintForm = ({ category = 'general', onSubmit, loading = false }) => {
+const ComplaintForm = ({ bookingId, category = 'general', onSubmit, loading = false, submitted = false }) => {
     const [formData, setFormData] = useState({
         complaintType: 'quality_issue',
         title: '',
@@ -37,7 +37,8 @@ const ComplaintForm = ({ category = 'general', onSubmit, loading = false }) => {
 
         await onSubmit({
             ...formData,
-            category
+            category,
+            bookingId
         });
 
         setFormData({
@@ -47,6 +48,15 @@ const ComplaintForm = ({ category = 'general', onSubmit, loading = false }) => {
         });
         setShowForm(false);
     };
+
+    // If complaint already submitted, show success message
+    if (submitted) {
+        return (
+            <div className="w-full py-2 px-3 bg-green-400/10 border border-green-400 text-green-600 rounded font-semibold text-sm text-center">
+                ✓ Complaint submitted
+            </div>
+        );
+    }
 
     return (
         <div className="relative">

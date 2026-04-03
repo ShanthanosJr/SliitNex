@@ -29,6 +29,16 @@ const FoodPage = () => {
     const [editingCartItemQuantity, setEditingCartItemQuantity] = useState(null);
     const [cartCheckoutLoading, setCartCheckoutLoading] = useState(false);
     const [reviewedCartItems, setReviewedCartItems] = useState({}); // Track reviewed cart items
+    const [complaintSuccess, setComplaintSuccess] = useState(null); // Track complaint success message
+    const [filedComplaints, setFiledComplaints] = useState(() => {
+        try {
+            const saved = localStorage.getItem('filedComplaints_food');
+            return saved ? JSON.parse(saved) : {};
+        } catch (err) {
+            console.error('Error loading filed complaints:', err);
+            return {};
+        }
+    }); // Track filed complaints by booking ID
 
     // Fetch food items on mount
     useEffect(() => {
@@ -58,6 +68,15 @@ const FoodPage = () => {
             console.error('Error loading reviewed items from localStorage:', err);
         }
     }, []);
+
+    // Save filed complaints to localStorage whenever they change
+    useEffect(() => {
+        try {
+            localStorage.setItem('filedComplaints_food', JSON.stringify(filedComplaints));
+        } catch (err) {
+            console.error('Error saving filed complaints to localStorage:', err);
+        }
+    }, [filedComplaints]);
 
     // Fetch user bookings on mount
     useEffect(() => {
@@ -298,7 +317,11 @@ const FoodPage = () => {
             const data = await response.json();
             if (data.success) {
                 dispatch(setError(null));
-                alert('Complaint submitted successfully!');
+                setComplaintSuccess('Complaint submitted successfully!');
+                // Mark this booking as having a complaint filed
+                if (complaintData.bookingId) {
+                    setFiledComplaints(prev => ({ ...prev, [complaintData.bookingId]: true }));
+                }
             } else {
                 dispatch(setError(data.message));
             }
@@ -660,9 +683,11 @@ const FoodPage = () => {
                                     {/* Complaint Section */}
                                     <div className="mt-4 pt-4 border-t border-border">
                                         <ComplaintForm 
+                                            bookingId={booking.bookingId}
                                             category="food"
                                             onSubmit={handleSubmitComplaint}
                                             loading={bookingLoading}
+                                            submitted={filedComplaints[booking.bookingId] || false}
                                         />
                                     </div>
                                 </motion.div>
@@ -680,6 +705,29 @@ const FoodPage = () => {
                     onCancel={handleCancelBooking}
                     loading={bookingLoading}
                 />
+            )}
+
+            {/* Complaint Success Modal */}
+            {complaintSuccess && (
+                <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+                    <motion.div
+                        initial={{ opacity: 0, scale: 0.9 }}
+                        animate={{ opacity: 1, scale: 1 }}
+                        className="bg-surface border border-border rounded-xl p-8 w-96 shadow-strong"
+                    >
+                        <div className="text-center">
+                            <p className="text-2xl mb-4">✓</p>
+                            <h2 className="text-xl font-bold text-text mb-2">Success</h2>
+                            <p className="text-text-secondary mb-6">{complaintSuccess}</p>
+                            <button
+                                onClick={() => setComplaintSuccess(null)}
+                                className="w-full py-2 px-4 bg-primary text-background rounded font-semibold hover:opacity-90 transition"
+                            >
+                                Close
+                            </button>
+                        </div>
+                    </motion.div>
+                </div>
             )}
         </div>
     );
