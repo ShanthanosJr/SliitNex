@@ -42,9 +42,9 @@ const authSlice = createSlice({
     name: 'auth',
     initialState: {
         users: [],
-        user: null,
-        token: null,
-        isAuthenticated: false,
+        user: userFromStorage || null,
+        token: tokenFromStorage || null,
+        isAuthenticated: !!(userFromStorage && tokenFromStorage),
         loading: false,
         error: null
     },
@@ -55,7 +55,10 @@ const authSlice = createSlice({
             state.token = token;
             state.isAuthenticated = true;
             if (user) localStorage.setItem('userInfo', JSON.stringify(user));
-            if (token) localStorage.setItem('userToken', token);
+            if (token) {
+                localStorage.setItem('userToken', token);
+                localStorage.setItem('token', token);
+            }
         },
         switchUser: (state, action) => {
             if (!BYPASS_LOGIN) return;
@@ -74,6 +77,8 @@ const authSlice = createSlice({
             state.isAuthenticated = false;
             localStorage.removeItem('userInfo');
             localStorage.removeItem('userToken');
+            localStorage.removeItem('token');
+            localStorage.removeItem(ACTIVE_TEST_USER_KEY);
         }
     },
     extraReducers: (builder) => {
@@ -85,12 +90,21 @@ const authSlice = createSlice({
             .addCase(fetchUsers.fulfilled, (state, action) => {
                 state.loading = false;
                 state.users = action.payload;
+
+                // If we already have an authenticated user (normal login) then keep it.
+                if (state.isAuthenticated && state.user && state.token) {
+                    return;
+                }
+
+                // For bypass testing, only apply a fallback if no stored user exists yet.
                 if (BYPASS_LOGIN && state.users.length > 0) {
                     const bypassUser = getBypassUser(state.users);
-                    state.user = bypassUser;
-                    state.token = mockToken;
-                    state.isAuthenticated = true;
-                    syncBypassStorage(bypassUser);
+                    if (!state.user) {
+                        state.user = bypassUser;
+                        state.token = mockToken;
+                        state.isAuthenticated = true;
+                        syncBypassStorage(bypassUser);
+                    }
                 }
             })
             .addCase(fetchUsers.rejected, (state, action) => {

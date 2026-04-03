@@ -5,6 +5,6 @@ export const applyThemeToDom = (themeConfig) => {
     root.style.setProperty('--color-primary', themeConfig.primaryColor);
 
     // Set the mode class
-    root.classList.remove('theme-light', 'theme-dark', 'theme-cyberpunk', 'theme-nature', 'theme-minimalist');
+    root.classList.remove('theme-soulsync', 'theme-light', 'theme-dark', 'theme-cyberpunk', 'theme-nature', 'theme-minimalist');
     root.classList.add(`theme-${themeConfig.mode}`);
 };
