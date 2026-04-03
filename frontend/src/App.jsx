@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
-import { useSelector } from 'react-redux';
+import { useSelector, useDispatch } from 'react-redux';
+import { fetchUsers } from './redux/slices/authSlice';
 import Navbar from './components/Navbar';
 import ThemeProvider from './components/ThemeProvider';
 import LoginRegister from './pages/LoginRegister';
@@ -33,7 +34,12 @@ const ProtectedRoute = ({ children }) => {
 
 function App() {
   const location = useLocation();
+  const dispatch = useDispatch();
   const isFullWidthTheme = location.pathname.startsWith('/soulsync') || location.pathname.startsWith('/unimart') || location.pathname === '/' || location.pathname === '/login';
+
+  useEffect(() => {
+    dispatch(fetchUsers());
+  }, [dispatch]);
 
   return (
     <ThemeProvider>

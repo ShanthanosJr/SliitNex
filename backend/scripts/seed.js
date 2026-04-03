@@ -14,6 +14,7 @@ const seedData = async () => {
 
         const users = [
             {
+                username: 'kavishka_raj',
                 sliitId: 'IT23000001',
                 firstName: 'Kavishka',
                 lastName: 'Rajapaksa',
@@ -33,6 +34,7 @@ const seedData = async () => {
                 vibeTags: ['Tech Enthusiast', 'Night Owl', 'Team Player']
             },
             {
+                username: 'sachini_perera',
                 sliitId: 'IT23000002',
                 firstName: 'Sachini',
                 lastName: 'Perera',
@@ -52,6 +54,7 @@ const seedData = async () => {
                 vibeTags: ['Creative', 'Outgoing', 'Visual Thinker']
             },
             {
+                username: 'dinuka_silva',
                 sliitId: 'IT23000003',
                 firstName: 'Dinuka',
                 lastName: 'Silva',
@@ -71,6 +74,7 @@ const seedData = async () => {
                 vibeTags: ['Security Minded', 'Strategic', 'Adventurous']
             },
             {
+                username: 'nethmi_fernando',
                 sliitId: 'IT23000004',
                 firstName: 'Nethmi',
                 lastName: 'Fernando',
@@ -90,6 +94,7 @@ const seedData = async () => {
                 vibeTags: ['Analytical', 'Calm', 'Foodie']
             },
             {
+                username: 'akash_gunawardena',
                 sliitId: 'IT23000005',
                 firstName: 'Akash',
                 lastName: 'Gunawardena',
@@ -109,6 +114,7 @@ const seedData = async () => {
                 vibeTags: ['Innovator', 'Active', 'Hands-on Learner']
             },
             {
+                username: 'tharindi_bandara',
                 sliitId: 'IT23000006',
                 firstName: 'Tharindi',
                 lastName: 'Bandara',
@@ -128,6 +134,7 @@ const seedData = async () => {
                 vibeTags: ['Leader', 'Empathetic', 'Organized']
             },
             {
+                username: 'vimukthi_jayasinghe',
                 sliitId: 'IT23000007',
                 firstName: 'Vimukthi',
                 lastName: 'Jayasinghe',
@@ -147,6 +154,7 @@ const seedData = async () => {
                 vibeTags: ['Visionary', 'Focused', 'Philosophical']
             },
             {
+                username: 'piyumi_wijesuriya',
                 sliitId: 'IT23000008',
                 firstName: 'Piyumi',
                 lastName: 'Wijesuriya',
@@ -166,6 +174,7 @@ const seedData = async () => {
                 vibeTags: ['Energetic', 'Creative', 'Social']
             },
             {
+                username: 'lakshan_de_silva',
                 sliitId: 'IT23000009',
                 firstName: 'Lakshan',
                 lastName: 'De Silva',
@@ -185,7 +194,7 @@ const seedData = async () => {
                 vibeTags: ['Problem Solver', 'Eco-conscious', 'Collaborative']
             },
             {
-                sliitId: 'IT23000010',
+                username: 'sandali_karunaratne',                username: 'sandali_karunaratne',                sliitId: 'IT23000010',
                 firstName: 'Sandali',
                 lastName: 'Karunaratne',
                 email: 'it23000010@my.sliit.lk',

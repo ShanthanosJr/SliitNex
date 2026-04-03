@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useSelector, useDispatch } from 'react-redux';
 import { io } from 'socket.io-client';
-import { TEST_USERS, switchTestUser, logout } from '../redux/slices/authSlice';
+import { switchUser, logout } from '../redux/slices/authSlice';
 import NotificationHub from './NotificationHub';
 import { useNotifications } from '../hooks/useNotifications';
 
@@ -15,7 +15,7 @@ const Navbar = () => {
     const dropdownTimeoutRef = useRef(null);
     const mobileMenuRef = useRef(null);
 
-    const { user, isAuthenticated } = useSelector((state) => state.auth);
+    const { user, isAuthenticated, users } = useSelector((state) => state.auth);
     const { unreadCount } = useSelector((state) => state.notifications);
     const { score } = useSelector((state) => state.reputation);
     const dispatch = useDispatch();
@@ -29,7 +29,7 @@ const Navbar = () => {
 
     
     const handleTestUserChange = (e) => {
-        dispatch(switchTestUser(e.target.value));
+        dispatch(switchUser(e.target.value));
         setShowProfileMenu(false);
         setShowMobileMenu(false);
     };
@@ -260,9 +260,9 @@ const Navbar = () => {
                                                         onChange={handleTestUserChange}
                                                         className="w-full bg-transparent border border-divider/50 rounded-xl px-3 py-2 text-sm text-text-secondary focus:outline-none focus:border-primary"
                                                     >
-                                                        {TEST_USERS.map((testUser) => (
+                                                        {users.map((testUser) => (
                                                             <option key={testUser._id} value={testUser._id} className="bg-surface text-text">
-                                                                {testUser.name}
+                                                                {testUser.firstName} {testUser.lastName}
                                                             </option>
                                                         ))}
                                                     </select>
@@ -395,9 +395,9 @@ const Navbar = () => {
                                         onChange={handleTestUserChange}
                                         className="w-full bg-transparent border border-divider/50 rounded-2xl px-4 py-3 text-base text-text-secondary focus:outline-none focus:border-primary"
                                     >
-                                        {TEST_USERS.map((testUser) => (
+                                        {users.map((testUser) => (
                                             <option key={testUser._id} value={testUser._id} className="bg-surface text-text">
-                                                {testUser.name}
+                                                {testUser.firstName} {testUser.lastName}
                                             </option>
                                         ))}
                                     </select>

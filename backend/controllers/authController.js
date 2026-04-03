@@ -157,8 +157,21 @@ const getUserProfile = async (req, res) => {
     }
 };
 
+// @desc    Get all users (for testing purposes)
+// @route   GET /api/auth/users
+// @access  Public (for testing)
+const getAllUsers = async (req, res) => {
+    try {
+        const users = await User.find({}).select('-password');
+        res.json({ success: true, users });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
 module.exports = {
     registerUser,
     loginUser,
-    getUserProfile
+    getUserProfile,
+    getAllUsers
 };

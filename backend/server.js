@@ -96,7 +96,7 @@ setupSoulSyncSockets(io);
 // Database connection
 const PORT = process.env.PORT || 5001;
 
-mongoose.connect(process.env.MONGO_URI)
+mongoose.connect(process.env.MONGODB_URI)
   .then(() => {
     console.log('MongoDB Connected');
     httpServer.listen(PORT, () => {

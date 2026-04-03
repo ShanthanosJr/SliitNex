@@ -1,70 +1,32 @@
-import { createSlice } from '@reduxjs/toolkit';
+import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
 
 // BYPASS LOGIN FOR TESTING - Remove this block when done testing
 const BYPASS_LOGIN = true;
 const ACTIVE_TEST_USER_KEY = 'activeTestUserId';
-export const TEST_USERS = [
-    {
-        _id: '64f7b2d9e1a1b1a1a1a1a1a1',
-        firstName: 'New',
-        lastName: 'User',
-        name: 'New User',
-        email: 'new.user@sliit.lk',
-        studentId: 'IT22445566',
-        department: 'IT',
-        year: 3,
-        avatar: null,
-        interests: ['ai', 'ui', 'sports'],
-        skills: ['TypeScript', 'React', 'Express'],
-        soulSyncProfile: {
-            bio: 'New user for testing flows across modules.',
-            lookingFor: 'friends',
-            isVisible: true
-        }
-    },
-    {
-        _id: '64f7b2d9e1a1b1a1a1a1a1a2',
-        firstName: 'Nadee',
-        lastName: 'Perera',
-        name: 'Nadee Perera',
-        email: 'nadee@sliit.lk',
-        studentId: 'IT21334455',
-        department: 'SE',
-        year: 4,
-        avatar: null,
-        interests: ['design', 'ui', 'travel'],
-        skills: ['Figma', 'React', 'Tailwind'],
-        soulSyncProfile: {
-            bio: 'Designer and frontend dev.',
-            lookingFor: 'friends',
-            isVisible: true
-        }
-    },
-    {
-        _id: '64f7b2d9e1a1b1a1a1a1a1a3',
-        firstName: 'Kavin',
-        lastName: 'Dias',
-        name: 'Kavin Dias',
-        email: 'kavin@sliit.lk',
-        studentId: 'IT20998877',
-        department: 'CS',
-        year: 2,
-        avatar: null,
-        interests: ['ai', 'football', 'music'],
-        skills: ['Python', 'Node.js', 'MongoDB'],
-        soulSyncProfile: {
-            bio: 'Backend-focused student builder.',
-            lookingFor: 'collaboration',
-            isVisible: true
+
+// Fetch users from database
+export const fetchUsers = createAsyncThunk(
+    'auth/fetchUsers',
+    async (_, { rejectWithValue }) => {
+        try {
+            const response = await fetch('/api/auth/users');
+            if (!response.ok) {
+                throw new Error('Failed to fetch users');
+            }
+            const data = await response.json();
+            return data.users;
+        } catch (error) {
+            return rejectWithValue(error.message);
         }
     }
-];
+);
+
 const mockToken = 'bypass-token-for-testing';
 // END BYPASS LOGIN BLOCK
 
-const getBypassUser = () => {
+const getBypassUser = (users) => {
     const savedUserId = localStorage.getItem(ACTIVE_TEST_USER_KEY);
-    return TEST_USERS.find((user) => user._id === savedUserId) || TEST_USERS[0];
+    return users.find((user) => user._id === savedUserId) || users[0];
 };
 
 const syncBypassStorage = (user) => {
@@ -75,19 +37,16 @@ const syncBypassStorage = (user) => {
 
 const userFromStorage = localStorage.getItem('userInfo') ? JSON.parse(localStorage.getItem('userInfo')) : null;
 const tokenFromStorage = localStorage.getItem('userToken') ? localStorage.getItem('userToken') : null;
-const bypassUser = TEST_USERS[1] || getBypassUser();
-
-if (BYPASS_LOGIN) {
-    syncBypassStorage(bypassUser);
-}
 
 const authSlice = createSlice({
     name: 'auth',
     initialState: {
-        user: BYPASS_LOGIN ? bypassUser : userFromStorage,
-        token: BYPASS_LOGIN ? mockToken : tokenFromStorage,
-        isAuthenticated: BYPASS_LOGIN ? true : !!tokenFromStorage,
-        loading: false
+        users: [],
+        user: null,
+        token: null,
+        isAuthenticated: false,
+        loading: false,
+        error: null
     },
     reducers: {
         setCredentials: (state, action) => {
@@ -96,10 +55,10 @@ const authSlice = createSlice({
             state.token = token;
             state.isAuthenticated = true;
         },
-        switchTestUser: (state, action) => {
+        switchUser: (state, action) => {
             if (!BYPASS_LOGIN) return;
 
-            const selectedUser = TEST_USERS.find((user) => user._id === action.payload);
+            const selectedUser = state.users.find((user) => user._id === action.payload);
             if (!selectedUser) return;
 
             state.user = selectedUser;
@@ -114,8 +73,30 @@ const authSlice = createSlice({
             localStorage.removeItem('userInfo');
             localStorage.removeItem('userToken');
         }
+    },
+    extraReducers: (builder) => {
+        builder
+            .addCase(fetchUsers.pending, (state) => {
+                state.loading = true;
+                state.error = null;
+            })
+            .addCase(fetchUsers.fulfilled, (state, action) => {
+                state.loading = false;
+                state.users = action.payload;
+                if (BYPASS_LOGIN && state.users.length > 0) {
+                    const bypassUser = getBypassUser(state.users);
+                    state.user = bypassUser;
+                    state.token = mockToken;
+                    state.isAuthenticated = true;
+                    syncBypassStorage(bypassUser);
+                }
+            })
+            .addCase(fetchUsers.rejected, (state, action) => {
+                state.loading = false;
+                state.error = action.payload;
+            });
     }
 });
 
-export const { setCredentials, switchTestUser, logout } = authSlice.actions;
+export const { setCredentials, switchUser, logout } = authSlice.actions;
 export default authSlice.reducer;
