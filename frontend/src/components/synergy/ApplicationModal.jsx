@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useSelector } from 'react-redux';
 
-const API_BASE_URL = 'http://localhost:5000/api/synergy';
+const API_BASE_URL = 'http://localhost:5001/api/synergy';
 
 const ApplicationModal = ({ projectId, projectTitle, onClose, onSubmitted }) => {
     const [message, setMessage] = useState('');

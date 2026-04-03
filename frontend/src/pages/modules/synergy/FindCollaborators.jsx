@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 
-const API_BASE_URL = 'http://localhost:5000/api/synergy';
+const API_BASE_URL = 'http://localhost:5001/api/synergy';
 
 const FindCollaborators = () => {
     const [searchQuery, setSearchQuery] = useState('');

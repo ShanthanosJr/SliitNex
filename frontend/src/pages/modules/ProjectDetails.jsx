@@ -4,7 +4,7 @@ import { useSelector } from 'react-redux';
 import TaskManagement from '../../components/synergy/TaskManagement';
 import ApplicationModal from '../../components/synergy/ApplicationModal';
 
-const API_BASE_URL = 'http://localhost:5000/api/synergy';
+const API_BASE_URL = 'http://localhost:5001/api/synergy';
 
 const ProjectDetails = () => {
     const { id } = useParams();

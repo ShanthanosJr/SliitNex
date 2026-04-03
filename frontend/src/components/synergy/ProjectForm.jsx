@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useSelector } from 'react-redux';
 import { availableSkills } from './mockData';
 
-const API_BASE_URL = 'http://localhost:5000/api/synergy';
+const API_BASE_URL = 'http://localhost:5001/api/synergy';
 
 const ProjectForm = ({ onSuccess, onProjectCreated }) => {
     const { user } = useSelector((state) => state.auth);

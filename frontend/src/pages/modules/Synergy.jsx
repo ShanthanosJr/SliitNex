@@ -4,7 +4,7 @@ import ProjectList from '../../components/synergy/ProjectList';
 import ProjectForm from '../../components/synergy/ProjectForm';
 import synergyLogo from '../../assets/synergy.jpeg';
 
-const API_BASE_URL = 'http://localhost:5000/api/synergy';
+const API_BASE_URL = 'http://localhost:5001/api/synergy';
 
 const Synergy = () => {
     const [showForm, setShowForm] = useState(false);

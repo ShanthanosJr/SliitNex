@@ -3,7 +3,7 @@ import { useSelector } from 'react-redux';
 import ProjectCard from './ProjectCard';
 import { availableSkills } from './mockData';
 
-const API_BASE_URL = 'http://localhost:5000/api/synergy';
+const API_BASE_URL = 'http://localhost:5001/api/synergy';
 
 const ProjectList = ({ newProject, onRefresh, limit }) => {
     const [projects, setProjects] = useState([]);

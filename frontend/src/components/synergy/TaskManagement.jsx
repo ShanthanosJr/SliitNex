@@ -12,7 +12,7 @@ const TaskManagement = ({ projectId, isMember }) => {
 
     const fetchTasks = async () => {
         try {
-            const res = await fetch(`http://localhost:5000/api/synergy/projects/${projectId}/tasks`);
+            const res = await fetch(`http://localhost:5001/api/synergy/projects/${projectId}/tasks`);
             const data = await res.json();
             if (data.success) {
                 setTasks(data.data || []);
@@ -35,7 +35,7 @@ const TaskManagement = ({ projectId, isMember }) => {
         setError(null);
 
         try {
-            const res = await fetch('http://localhost:5000/api/synergy/tasks', {
+            const res = await fetch('http://localhost:5001/api/synergy/tasks', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ title: newTaskTitle, projectId })
@@ -65,7 +65,7 @@ const TaskManagement = ({ projectId, isMember }) => {
         }
 
         try {
-            const res = await fetch(`http://localhost:5000/api/synergy/tasks/${taskId}/complete`, {
+            const res = await fetch(`http://localhost:5001/api/synergy/tasks/${taskId}/complete`, {
                 method: 'PATCH'
             });
             const data = await res.json();
