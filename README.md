@@ -95,7 +95,7 @@ npm run dev                   # Starts Vite dev server on http://localhost:5173
 |---|---|
 | `MONGODB_URI` | MongoDB connection string |
 | `JWT_SECRET` | Secret key for signing JWT tokens |
-| `PORT` | Backend port (default `5000`) |
+| `PORT` | Backend port (default `5001`) |
 
 ---
 
@@ -336,7 +336,7 @@ Each module exposes its own CSS theme class (`.theme-soulsync`, etc.) applied at
 
 ## API Reference Summary
 
-Base URL: `http://localhost:5000/api`
+Base URL: `http://localhost:5001/api`
 
 | Prefix | Module |
 |---|---|
