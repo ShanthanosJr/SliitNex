@@ -463,12 +463,15 @@ const StationeryPage = () => {
                                                             </div>
                                                         ) : (
                                                             <>
-                                                                <span className="text-text cursor-pointer hover:text-primary transition" onClick={(e) => {
-                                                                    e.stopPropagation();
-                                                                    setEditingCartItem({ bookingId: booking.bookingId, itemIndex: idx });
-                                                                    setEditingCartItemQuantity(item.quantity);
-                                                                }}>{item.itemName}</span>
-                                                                <span className="text-text-secondary">x{item.quantity}</span>
+                                                                <div className="flex-1">
+                                                                    <span className="text-text cursor-pointer hover:text-primary transition" onClick={(e) => {
+                                                                        e.stopPropagation();
+                                                                        setEditingCartItem({ bookingId: booking.bookingId, itemIndex: idx });
+                                                                        setEditingCartItemQuantity(item.quantity);
+                                                                    }}>{item.itemName}</span>
+                                                                    <span className="text-xs text-primary ml-2">(click to edit)</span>
+                                                                    <span className="text-text-secondary ml-2">x{item.quantity}</span>
+                                                                </div>
                                                             </>
                                                         )}
                                                     </div>
