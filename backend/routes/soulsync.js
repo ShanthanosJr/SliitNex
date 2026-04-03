@@ -2,6 +2,15 @@ const express = require('express');
 const router = express.Router();
 const { protect } = require('../middleware/auth');
 const soulsyncController = require('../controllers/soulsync.controller');
+const nexiaController = require('../controllers/nexia.controller');
+
+// Nexia AI Companion
+router.post('/nexia/chat', protect, nexiaController.chat);
+router.get('/nexia/sessions', protect, nexiaController.getSessions);
+router.get('/nexia/sessions/:id', protect, nexiaController.getSession);
+router.patch('/nexia/sessions/:id/pin', protect, nexiaController.togglePinSession);
+router.delete('/nexia/sessions/:id', protect, nexiaController.deleteSession);
+
 
 // Profile & Settings Routes
 router.get('/profile/me', protect, soulsyncController.getProfile);
@@ -28,6 +37,7 @@ router.delete('/connections/:targetUserId', protect, soulsyncController.removeCo
 // Group & Community Routes
 router.post('/groups', protect, soulsyncController.createGroup);
 router.get('/groups', protect, soulsyncController.getGroups);
+router.post('/groups/:groupId/leave', protect, soulsyncController.leaveGroup);
 router.get('/communities', protect, soulsyncController.getCommunities);
 router.get('/communities/discover', protect, soulsyncController.getDiscoverableCommunities);
 router.post('/communities/:communityId/join', protect, soulsyncController.joinCommunity);

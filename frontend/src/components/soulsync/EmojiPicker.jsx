@@ -32,7 +32,7 @@ const EmojiPicker = ({ onSelectEmoji, isOpen, onClose }) => {
                         initial={{ opacity: 0, scale: 0.8, y: 10 }}
                         animate={{ opacity: 1, scale: 1, y: 0 }}
                         exit={{ opacity: 0, scale: 0.8, y: 10 }}
-                        className="absolute bottom-full right-0 mb-2 p-3 bg-surface border border-divider rounded-2xl shadow-strong z-50 w-64"
+                        className="absolute bottom-full left-0 mb-2 p-3 bg-surface border border-divider rounded-2xl shadow-strong z-50 w-64"
                     >
                         <div className="grid grid-cols-8 gap-2">
                             {emojis.map((emoji, index) => (

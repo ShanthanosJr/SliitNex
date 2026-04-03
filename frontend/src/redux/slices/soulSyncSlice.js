@@ -43,7 +43,6 @@ export const fetchConnections = createAsyncThunk(
             const params = new URLSearchParams();
             if (filters.searchQuery) params.append('name', filters.searchQuery);
             if (filters.interests.length > 0) params.append('interests', filters.interests.join(','));
-            if (filters.hobbies && filters.hobbies.length > 0) params.append('hobbies', filters.hobbies.join(','));
             if (filters.vibeTags.length > 0) params.append('vibeTags', filters.vibeTags.join(','));
             if (filters.relationshipGoals && filters.relationshipGoals !== 'any') params.append('relationshipGoals', filters.relationshipGoals);
             
@@ -59,11 +58,54 @@ export const fetchConnections = createAsyncThunk(
     }
 );
 
+// Async thunk to fetch discoverable communities
+export const fetchDiscoverableCommunities = createAsyncThunk(
+    'soulSync/fetchDiscoverableCommunities',
+    async (_, { getState, rejectWithValue }) => {
+        try {
+            const { token } = getState().auth;
+            const response = await fetch('/api/soulsync/communities/discover', {
+                headers: { Authorization: `Bearer ${token}` }
+            });
+            const data = await response.json();
+            if (!data.success) throw new Error(data.message);
+            return data.communities || [];
+        } catch (error) {
+            return rejectWithValue(error.message);
+        }
+    }
+);
+
+export const joinCommunity = createAsyncThunk(
+    'soulSync/joinCommunity',
+    async (communityId, { getState, rejectWithValue, dispatch }) => {
+        try {
+            const { token } = getState().auth;
+            const response = await fetch(`/api/soulsync/communities/${communityId}/join`, {
+                method: 'POST',
+                headers: { 
+                    Authorization: `Bearer ${token}`,
+                    'Content-Type': 'application/json'
+                }
+            });
+            const data = await response.json();
+            if (!data.success) throw new Error(data.message);
+            // Refresh connections since joined status changed
+            dispatch(fetchConnections());
+            return communityId;
+        } catch (error) {
+            return rejectWithValue(error.message);
+        }
+    }
+);
+
 const initialState = {
     feed: [],
     connections: { accepted: [], pending: [], saved: [], groups: [], communities: [] },
+    discoverableCommunities: [],
     loadingFeed: false,
     loadingConnections: false,
+    loadingCommunities: false,
     error: null,
     needsRefresh: true, // Start with true to fetch on first load
     filters: {
@@ -100,8 +142,13 @@ const soulSyncSlice = createSlice({
             state.needsRefresh = false;
         },
         updateFilters: (state, action) => {
-            state.filters = { ...state.filters, ...action.payload };
-            state.needsRefresh = true; // Trigger refresh when filters change
+            const hasChanges = Object.keys(action.payload).some(
+                key => JSON.stringify(state.filters[key]) !== JSON.stringify(action.payload[key])
+            );
+            if (hasChanges) {
+                state.filters = { ...state.filters, ...action.payload };
+                state.needsRefresh = true; // Trigger refresh only when filters actually change
+            }
         },
         clearFilters: (state) => {
             state.filters = initialState.filters;
@@ -138,6 +185,19 @@ const soulSyncSlice = createSlice({
             })
             .addCase(fetchConnections.rejected, (state, action) => {
                 state.loadingConnections = false;
+                state.error = action.payload;
+            })
+            // Fetch discoverable communities
+            .addCase(fetchDiscoverableCommunities.pending, (state) => {
+                state.loadingCommunities = true;
+                state.error = null;
+            })
+            .addCase(fetchDiscoverableCommunities.fulfilled, (state, action) => {
+                state.loadingCommunities = false;
+                state.discoverableCommunities = action.payload;
+            })
+            .addCase(fetchDiscoverableCommunities.rejected, (state, action) => {
+                state.loadingCommunities = false;
                 state.error = action.payload;
             });
     }

@@ -17,7 +17,7 @@ import SoulSyncProfilePage from './pages/soulsync/SoulSyncProfilePage';
 import ChatPage from './pages/soulsync/ChatPage';
 import ProfileEditPage from './pages/soulsync/ProfileEditPage';
 import SoulSyncMusicPage from './pages/soulsync/SoulSyncMusicPage';
-
+import NexiaPage from './pages/soulsync/NexiaPage';
 
 import ProjectDetails from './pages/modules/ProjectDetails';
 import BountyDetails from './pages/modules/synergy/BountyDetails';
@@ -66,6 +66,7 @@ function App() {
           <Route path="/soulsync/chat/:conversationId" element={<ProtectedRoute><ChatPage /></ProtectedRoute>} />
           <Route path="/soulsync/profile" element={<ProtectedRoute><ProfileEditPage /></ProtectedRoute>} />
           <Route path="/soulsync/music" element={<ProtectedRoute><SoulSyncMusicPage /></ProtectedRoute>} />
+          <Route path="/soulsync/nexia" element={<ProtectedRoute><NexiaPage /></ProtectedRoute>} />
 
         </Routes>
       </main>

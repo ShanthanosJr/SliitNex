@@ -73,16 +73,28 @@ const SwipeFeedPage = () => {
         dispatch(removeProfileFromFeed(profileId));
 
         try {
+            console.log(`[SWIPE DEBUG] Sending API call for ${profileId} with action ${action}`);
             const res = await apiCall('/swipe', 'POST', { targetUserId: profileId, action });
+            console.log(`[SWIPE DEBUG] API Response:`, res);
 
             dispatch(triggerRefresh());
             dispatch(fetchConnections());
 
-            if (res.isMatch) {
+            if (res.success === false) {
+                console.error(`[SWIPE DEBUG] API returned success: false!`, res.message);
+                addToast("Error: " + res.message, 'info');
+            } else if (res.isMatch) {
                 addToast("It's a mutual connection — say hello!", 'match');
+            } else if (res.message === 'Already swiped') {
+                addToast("You already swiped this user.", 'info');
+            } else if (action === 'like') {
+                addToast("Connection request sent!", 'info');
+            } else {
+                console.log(`[SWIPE DEBUG] Valid pass action`);
             }
         } catch (err) {
-            console.error('Swipe error:', err);
+            console.error('[SWIPE DEBUG] Swipe error catch block:', err);
+            addToast(`Network Error: ${err.message}`, 'info');
         }
 
         if (stack.length <= 3) {

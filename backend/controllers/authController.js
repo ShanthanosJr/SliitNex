@@ -88,10 +88,20 @@ const registerUser = async (req, res) => {
             bio,
             profilePicture: profilePictures[0] || '', // Keep backward compatibility
             profilePictures,
-            themePrefs // Overwritten by themeGenMiddleware if interests exist
+            themePrefs, // Overwritten by themeGenMiddleware if interests exist
+            reputationScore: 100 // Starting score
         });
 
         if (user) {
+            // Import notification utility (it's better to do this at top, but for minor change let's require here)
+            const { createNotification } = require('../utils/notification');
+            await createNotification(
+                user._id,
+                "Welcome to SLIITNEX! 🎓",
+                `Hi ${firstName}, we're glad you're here. Your journey to a smarter campus life starts now. Check out Soul-Sync to find your first match!`,
+                'General'
+            );
+
             const userObj = user.toObject();
             delete userObj.password;
 

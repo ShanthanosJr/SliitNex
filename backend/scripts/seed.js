@@ -1,6 +1,8 @@
 const mongoose = require('mongoose');
 const dotenv = require('dotenv');
 const User = require('../models/User');
+const Community = require('../models/Community');
+const Conversation = require('../models/Conversation');
 
 dotenv.config();
 
@@ -11,10 +13,12 @@ mongoose.connect(process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/sliitnex'
 const seedData = async () => {
     try {
         await User.deleteMany();
+        await Community.deleteMany();
+        await Conversation.deleteMany({ type: { $in: ['group', 'community'] } });
 
         const users = [
             {
-                username: 'kavishka_raj',
+                username: 'kavishka_rajapaksa',
                 sliitId: 'IT23000001',
                 firstName: 'Kavishka',
                 lastName: 'Rajapaksa',
@@ -105,39 +109,39 @@ const seedData = async () => {
                 semester: 2,
                 gender: 'Male',
                 age: 24,
-                interests: ['Mobile Development', 'IoT', 'Robotics'],
-                hobbies: ['Building Projects', 'Drone Racing', 'Swimming'],
-                funActivities: 'Maker faires and robotics competitions',
+                interests: ['Mobile Development', 'iOS Development', 'Swift'],
+                hobbies: ['Apple Ecosystem', 'Podcasts', 'Gym'],
+                funActivities: 'App development challenges',
                 relationshipGoals: 'networking',
-                bio: 'Builder at heart. Love creating apps and working with hardware. Always have a new project!',
+                bio: 'iOS developer who loves creating seamless mobile experiences. Always exploring the latest Apple technologies.',
                 profilePicture: '',
-                vibeTags: ['Innovator', 'Active', 'Hands-on Learner']
+                vibeTags: ['Apple Fan', 'Fitness Enthusiast', 'Detail Oriented']
             },
             {
-                username: 'tharindi_bandara',
+                username: 'malith_jayasinghe',
                 sliitId: 'IT23000006',
-                firstName: 'Tharindi',
-                lastName: 'Bandara',
+                firstName: 'Malith',
+                lastName: 'Jayasinghe',
                 email: 'it23000006@my.sliit.lk',
                 password: 'password123',
                 phone: '0776789012',
                 year: 2,
                 semester: 1,
-                gender: 'Female',
+                gender: 'Male',
                 age: 22,
-                interests: ['Software Engineering', 'Agile Methodologies', 'Project Management'],
-                hobbies: ['Volunteering', 'Dancing', 'Writing'],
-                funActivities: 'Community service and cultural events',
+                interests: ['Game Development', 'Unity', 'C#'],
+                hobbies: ['Gaming', 'Anime', 'Music Production'],
+                funActivities: 'Game jams and indie game development',
                 relationshipGoals: 'friends',
-                bio: 'Organized and people-oriented. Love working in teams and making things happen.',
+                bio: 'Game developer at heart! Love creating immersive worlds and interactive experiences.',
                 profilePicture: '',
-                vibeTags: ['Leader', 'Empathetic', 'Organized']
+                vibeTags: ['Gamer', 'Creative', 'Imaginative']
             },
             {
-                username: 'vimukthi_jayasinghe',
+                username: 'yasith_wijesinghe',
                 sliitId: 'IT23000007',
-                firstName: 'Vimukthi',
-                lastName: 'Jayasinghe',
+                firstName: 'Yasith',
+                lastName: 'Wijesinghe',
                 email: 'it23000007@my.sliit.lk',
                 password: 'password123',
                 phone: '0777890123',
@@ -145,13 +149,13 @@ const seedData = async () => {
                 semester: 1,
                 gender: 'Male',
                 age: 25,
-                interests: ['Blockchain', 'Cryptocurrency', 'Fintech'],
-                hobbies: ['Trading', 'Research', 'Meditation'],
-                funActivities: 'Crypto meetups and blockchain workshops',
-                relationshipGoals: 'relationship',
-                bio: 'Fascinated by decentralized technologies. Looking for meaningful connections.',
+                interests: ['Software Architecture', 'Microservices', 'DevOps'],
+                hobbies: ['Reading', 'Mentoring', 'Open Source'],
+                funActivities: 'Tech conferences and community events',
+                relationshipGoals: 'networking',
+                bio: 'Final year student passionate about scalable systems and helping others grow in tech.',
                 profilePicture: '',
-                vibeTags: ['Visionary', 'Focused', 'Philosophical']
+                vibeTags: ['Mentor', 'Leader', 'Knowledge Seeker']
             },
             {
                 username: 'piyumi_wijesuriya',
@@ -194,7 +198,8 @@ const seedData = async () => {
                 vibeTags: ['Problem Solver', 'Eco-conscious', 'Collaborative']
             },
             {
-                username: 'sandali_karunaratne',                username: 'sandali_karunaratne',                sliitId: 'IT23000010',
+                username: 'sandali_karunaratne',
+                sliitId: 'IT23000010',
                 firstName: 'Sandali',
                 lastName: 'Karunaratne',
                 email: 'it23000010@my.sliit.lk',
@@ -216,12 +221,105 @@ const seedData = async () => {
 
         await User.create(users);
 
-        console.log(`Successfully seeded ${users.length} users to the database!`);
+        // Seed Communities
+        const communities = [
+            {
+                name: 'SLIIT Tech Enthusiasts',
+                description: 'A community for tech lovers at SLIIT. Discuss latest technologies, share projects, and collaborate on innovative ideas.',
+                category: 'Technology',
+                rules: ['Be respectful', 'Share knowledge', 'No spam'],
+                icon: '💻',
+                banner: '',
+                memberCount: 0,
+                isPublic: true,
+                tags: ['Technology', 'Innovation', 'Collaboration']
+            },
+            {
+                name: 'SLIIT Creative Minds',
+                description: 'For artists, designers, and creative souls. Share your work, get feedback, and inspire each other.',
+                category: 'Creative',
+                rules: ['Be constructive with feedback', 'Respect copyrights', 'Keep it positive'],
+                icon: '🎨',
+                banner: '',
+                memberCount: 0,
+                isPublic: true,
+                tags: ['Art', 'Design', 'Creativity']
+            },
+            {
+                name: 'SLIIT Study Buddies',
+                description: 'Find study partners, share notes, and help each other excel academically.',
+                category: 'Academic',
+                rules: ['Academic integrity', 'Help others learn', 'No cheating'],
+                icon: '📚',
+                banner: '',
+                memberCount: 0,
+                isPublic: true,
+                tags: ['Study', 'Academic', 'Learning']
+            },
+            {
+                name: 'SLIIT Sports & Fitness',
+                description: 'Stay active and healthy! Organize sports events, share fitness tips, and motivate each other.',
+                category: 'Sports',
+                rules: ['Be inclusive', 'Respect different fitness levels', 'Safety first'],
+                icon: '⚽',
+                banner: '',
+                memberCount: 0,
+                isPublic: true,
+                tags: ['Sports', 'Fitness', 'Health']
+            },
+            {
+                name: 'SLIIT Music & Culture',
+                description: 'Celebrate music, culture, and entertainment. Share playlists, discuss concerts, and connect over shared interests.',
+                category: 'Entertainment',
+                rules: ['Respect diverse tastes', 'No hate speech', 'Keep discussions civil'],
+                icon: '🎵',
+                banner: '',
+                memberCount: 0,
+                isPublic: true,
+                tags: ['Music', 'Culture', 'Entertainment']
+            }
+        ];
+
+        const createdCommunities = await Community.create(communities);
+
+        // Create community conversations and add some users
+        const seededUsers = await User.find({});
+
+        for (const community of createdCommunities) {
+            // Create conversation for the community
+            const conversation = await Conversation.create({
+                participants: [], // Will be populated when users join
+                name: community.name,
+                type: 'community',
+                description: community.description,
+                groupIcon: community.icon,
+                admin: seededUsers[0]._id, // First user as admin
+                lastMessage: `Welcome to ${community.name}!`,
+                lastUpdated: new Date()
+            });
+
+            // Update community with conversation ID
+            community.conversationId = conversation._id;
+            await community.save();
+
+            // Add first 3 users to each community
+            const membersToAdd = seededUsers.slice(0, 3);
+            for (const user of membersToAdd) {
+                conversation.participants.push(user._id);
+            }
+            await conversation.save();
+
+            // Update member count
+            community.memberCount = conversation.participants.length;
+            await community.save();
+        }
+
+        console.log(`Successfully seeded ${users.length} users and ${communities.length} communities to the database!`);
         console.log('\nLogin credentials for all users:');
         console.log('Email: it2300000X@my.sliit.lk (replace X with 1-10)');
         console.log('Password: password123');
         console.log('\nExample: Email: it23000001@my.sliit.lk, Password: password123');
-        
+
         process.exit();
     } catch (error) {
         console.error('Error seeding data: ', error);

@@ -74,9 +74,9 @@ const ConversationList = ({
                 {hasConversations && conversations.map((conv, i) => {
                     const isGroup = conv.type === 'group';
                     const isCommunity = conv.type === 'community';
-                    const partner  = !isGroup && !isCommunity ? conv.participants.find(p => p._id !== user._id) || conv.participants[0] : null;
+                    const partner  = !isGroup && !isCommunity ? conv?.participants?.find(p => p && (p._id ? p._id : p) !== user?._id) || conv?.participants?.[0] : null;
                     const isActive = activeConversationId === conv._id;
-                    const displayName = isGroup || isCommunity ? conv.name : `${partner?.firstName} ${partner?.lastName}`;
+                    const displayName = isGroup || isCommunity ? conv.name : (partner ? `${partner.firstName || 'User'} ${partner.lastName || ''}` : 'Unknown');
 
                     return (
                         <motion.div
@@ -211,11 +211,15 @@ const ConversationList = ({
                                             </button>
                                             <div className="border-t border-divider"></div>
                                             <button
-                                                onClick={(e) => { e.stopPropagation(); onDeleteConversation(conv._id); setOpenMenuId(null); }}
+                                                onClick={(e) => { e.stopPropagation(); onDeleteConversation(conv._id, conv.type); setOpenMenuId(null); }}
                                                 className="w-full text-left px-4 py-3 text-sm hover:bg-error/10 text-error transition-colors flex items-center space-x-3"
                                             >
-                                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18"></path><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"></path><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"></path></svg>
-                                                <span>Delete Chat</span>
+                                                {conv.type === 'group' || conv.type === 'community' ? (
+                                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
+                                                ) : (
+                                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18"></path><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"></path><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"></path></svg>
+                                                )}
+                                                <span>{conv.type === 'group' ? 'Leave Group' : conv.type === 'community' ? 'Leave Community' : 'Delete Chat'}</span>
                                             </button>
                                         </motion.div>
                                     )}

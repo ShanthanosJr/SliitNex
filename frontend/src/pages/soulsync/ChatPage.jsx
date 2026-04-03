@@ -5,6 +5,7 @@ import { useSoulSync } from '../../hooks/useSoulSync';
 import { useChatSocket } from '../../hooks/useChatSocket';
 import ConversationList from '../../components/soulsync/ConversationList';
 import ChatWindow from '../../components/soulsync/ChatWindow';
+import SoulSyncConfirmModal from '../../components/soulsync/SoulSyncConfirmModal';
 
 const ChatPage = () => {
     const { conversationId } = useParams();
@@ -12,6 +13,7 @@ const ChatPage = () => {
     const navigate = useNavigate();
     const { apiCall } = useSoulSync();
     const [conversations, setConversations] = useState([]);
+    const [confirmConfig, setConfirmConfig] = useState({ isOpen: false, title: '', message: '', onConfirm: () => {}, isDanger: false });
 
     const queryParams = new URLSearchParams(location.search);
     const targetUserId = queryParams.get('userId');
@@ -153,16 +155,46 @@ const ChatPage = () => {
                                             console.error('Failed to favorite conversation', err);
                                         }
                                     }}
-                                    onDeleteConversation={async (id) => {
-                                        if (window.confirm('Are you sure you want to delete this chat?')) {
-                                            try {
-                                                await apiCall(`/conversations/${id}`, 'DELETE');
-                                                if (conversationId === id) navigate('/soulsync/chat');
-                                                fetchConversations();
-                                            } catch (err) {
-                                                console.error('Failed to delete conversation', err);
-                                            }
+                                     onDeleteConversation={async (id, type) => {
+                                        let title   = 'Delete Chat?';
+                                        let message = 'Are you sure you want to delete this chat? This action cannot be undone.';
+                                        let confirmLabel = 'Delete Chat';
+
+                                        if (type === 'group') {
+                                            title = 'Leave Group?';
+                                            message = 'Are you sure you want to leave this group chat? You won\'t be able to re-join unless someone invites you back.';
+                                            confirmLabel = 'Leave Group';
                                         }
+                                        if (type === 'community') {
+                                            title = 'Leave Community?';
+                                            message = 'Are you sure you want to leave this community? You will lose access to its discussions and events.';
+                                            confirmLabel = 'Leave Community';
+                                        }
+
+                                        setConfirmConfig({
+                                            isOpen: true,
+                                            title,
+                                            message,
+                                            confirmLabel,
+                                            isDanger: true,
+                                            onConfirm: async () => {
+                                                try {
+                                                    if (type === 'group') {
+                                                        await apiCall(`/groups/${id}/leave`, 'POST');
+                                                    } else if (type === 'community') {
+                                                        await apiCall(`/communities/${id}/leave`, 'POST');
+                                                    } else {
+                                                        await apiCall(`/conversations/${id}`, 'DELETE');
+                                                    }
+                                                    if (conversationId === id) navigate('/soulsync/chat');
+                                                    fetchConversations();
+                                                } catch (err) {
+                                                    console.error('Failed to remove conversation', err);
+                                                } finally {
+                                                    setConfirmConfig(prev => ({ ...prev, isOpen: false }));
+                                                }
+                                            }
+                                        });
                                     }}
                                 />
                             </div>
@@ -202,6 +234,11 @@ const ChatPage = () => {
                     </AnimatePresence>
                 </motion.div>
             </div>
+            
+            <SoulSyncConfirmModal 
+                {...confirmConfig}
+                onCancel={() => setConfirmConfig(prev => ({ ...prev, isOpen: false }))}
+            />
         </div>
     );
 };

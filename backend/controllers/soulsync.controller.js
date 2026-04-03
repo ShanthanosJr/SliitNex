@@ -3,16 +3,25 @@ const User = require('../models/User');
 const Conversation = require('../models/Conversation');
 const Message = require('../models/Message');
 const Community = require('../models/Community');
+const { createNotification } = require('../utils/notification');
+const { addReputation } = require('../utils/reputation');
 const { encryptMessage, decryptMessage } = require('../utils/crypto');
 const { getSuggestedMatches } = require('../services/soulsyncMatching.service');
 
 // Sanitize user data recursively based on incognito context
 const sanitizeUser = (userData) => {
     if (!userData) return null;
+
+    // Handle Case where userData is just an ID (not populated)
+    if (typeof userData === 'string') return { _id: userData, firstName: 'User', lastName: '' };
+    if (userData instanceof mongoose.Types.ObjectId) return { _id: userData.toString(), firstName: 'User', lastName: '' };
+
     let u = (typeof userData.toObject === 'function') ? userData.toObject() : (userData._doc || userData);
-    
+
+    if (!u || !u._id) return { _id: String(u || userData), firstName: 'User', lastName: '' };
+
     // Log profile picture size if it's large (over 100KB)
-    if (u.profilePicture && u.profilePicture.length > 102400) {
+    if (u.profilePicture && typeof u.profilePicture === 'string' && u.profilePicture.length > 102400) {
         console.warn(`[SoulSync] Large profile picture detected for user ${u._id}: ${Math.round(u.profilePicture.length / 1024)} KB`);
     }
 
@@ -26,7 +35,7 @@ const sanitizeUser = (userData) => {
             _realId: u._id.toString() // Private usage
         };
     }
-    
+
     // Ensure ID is a string for all users
     return {
         ...u,
@@ -50,11 +59,11 @@ exports.getProfileById = async (req, res) => {
     try {
         const user = await User.findById(req.params.id)
             .select('-password -email -phone');
-        
+
         if (!user) return res.status(404).json({ success: false, message: 'User not found' });
 
         let displayUser = user.toObject();
-        
+
         // Log profile picture size
         if (displayUser.profilePicture && displayUser.profilePicture.length > 102400) {
             console.warn(`[SoulSync] Large profile picture in getProfileById for ${user._id}: ${Math.round(displayUser.profilePicture.length / 1024)} KB`);
@@ -65,7 +74,7 @@ exports.getProfileById = async (req, res) => {
             displayUser.lastName = '';
             displayUser.profilePicture = displayUser.incognitoAvatar || '🕵️‍♂️';
         }
-        
+
         // Always ensure _id is a string
         displayUser._id = user._id.toString();
 
@@ -135,7 +144,7 @@ exports.updateProfile = async (req, res) => {
         if (semester !== undefined) updates.semester = parseInt(semester);
         if (interests !== undefined) updates.interests = Array.isArray(interests) ? interests : (interests ? interests.split(',').map(i => i.trim()).filter(i => i) : []);
         if (hobbies !== undefined) updates.hobbies = Array.isArray(hobbies) ? hobbies : (hobbies ? hobbies.split(',').map(h => h.trim()).filter(h => h) : []);
-        if (funActivities !== undefined) updates.funActivities = funActivities;
+        if (funActivities !== undefined) updates.funActivities = Array.isArray(funActivities) ? funActivities : (funActivities ? funActivities.split(',').map(f => f.trim()).filter(f => f) : []);
         if (relationshipGoals !== undefined) updates.relationshipGoals = relationshipGoals;
         if (bio !== undefined) updates.bio = bio;
         if (vibeTags !== undefined) updates.vibeTags = Array.isArray(vibeTags) ? vibeTags : (vibeTags ? vibeTags.split(',').map(v => v.trim()).filter(v => v) : []);
@@ -227,9 +236,9 @@ exports.getConversations = async (req, res) => {
     const start = Date.now();
     try {
         const userId = req.user._id;
-        
+
         // Find conversations where user is a participant AND NOT hidden
-        const conversations = await Conversation.find({ 
+        const conversations = await Conversation.find({
             participants: userId,
             hiddenFor: { $ne: userId }
         })
@@ -246,20 +255,22 @@ exports.getConversations = async (req, res) => {
 
         // Build clean conversations array applying incognito filter for other participant
         const responseList = await Promise.all(conversations.map(async c => {
-            const doc = c.toObject(); // Use toObject to allow adding properties
-            
+            const doc = c.toObject();
+
             if (doc.type === 'dm') {
-                doc.participants = doc.participants.map(p => {
-                    if (p._id.toString() === userId.toString()) return p;
+                doc.participants = (doc.participants || []).map(p => {
+                    if (!p) return null;
+                    const pId = p._id ? p._id.toString() : p.toString();
+                    if (pId === userId.toString()) return p;
                     return sanitizeUser(p);
-                });
+                }).filter(Boolean);
             } else {
-                // For groups and communities, the name and icon are already in the doc
-                // We still want to sanitize participants but maybe not as strictly as DMs
-                doc.participants = doc.participants.map(p => {
-                    if (p._id.toString() === userId.toString()) return p;
+                doc.participants = (doc.participants || []).map(p => {
+                    if (!p) return null;
+                    const pId = p._id ? p._id.toString() : p.toString();
+                    if (pId === userId.toString()) return p;
                     return sanitizeUser(p);
-                });
+                }).filter(Boolean);
             }
 
             // Calculate unread count
@@ -272,11 +283,11 @@ exports.getConversations = async (req, res) => {
             });
 
             doc.unreadCount = unreadCount;
-            
+
             // Add feature flags
             doc.isPinned = c.pinnedBy.some(id => id.toString() === userId.toString());
             doc.isFavorite = c.favoritedBy.some(id => id.toString() === userId.toString());
-            
+
             return doc;
         }));
 
@@ -299,17 +310,17 @@ exports.togglePinConversation = async (req, res) => {
         const { id } = req.params;
         const userId = req.user._id;
         const conversation = await Conversation.findById(id);
-        
+
         if (!conversation) return res.status(404).json({ success: false, message: 'Conversation not found' });
-        
+
         const isPinned = conversation.pinnedBy.some(pid => pid.toString() === userId.toString());
-        
+
         if (isPinned) {
             conversation.pinnedBy = conversation.pinnedBy.filter(pid => pid.toString() !== userId.toString());
         } else {
             conversation.pinnedBy.push(userId);
         }
-        
+
         await conversation.save();
         res.json({ success: true, isPinned: !isPinned });
     } catch (error) {
@@ -322,17 +333,17 @@ exports.toggleFavoriteConversation = async (req, res) => {
         const { id } = req.params;
         const userId = req.user._id;
         const conversation = await Conversation.findById(id);
-        
+
         if (!conversation) return res.status(404).json({ success: false, message: 'Conversation not found' });
-        
+
         const isFavorite = conversation.favoritedBy.some(fid => fid.toString() === userId.toString());
-        
+
         if (isFavorite) {
             conversation.favoritedBy = conversation.favoritedBy.filter(fid => fid.toString() !== userId.toString());
         } else {
             conversation.favoritedBy.push(userId);
         }
-        
+
         await conversation.save();
         res.json({ success: true, isFavorite: !isFavorite });
     } catch (error) {
@@ -345,14 +356,14 @@ exports.deleteConversation = async (req, res) => {
         const { id } = req.params;
         const userId = req.user._id;
         const conversation = await Conversation.findById(id);
-        
+
         if (!conversation) return res.status(404).json({ success: false, message: 'Conversation not found' });
-        
+
         // Soft delete for this user
         if (!conversation.hiddenFor.some(hid => hid.toString() === userId.toString())) {
             conversation.hiddenFor.push(userId);
         }
-        
+
         await conversation.save();
         res.json({ success: true, message: 'Conversation deleted' });
     } catch (error) {
@@ -384,11 +395,13 @@ exports.getConversationById = async (req, res) => {
         });
 
         // Ensure incognito sanitization
-        const doc = conversation._doc;
-        doc.participants = doc.participants.map(p => {
-            if (p._id.toString() === req.user._id.toString()) return p;
+        const doc = conversation.toObject();
+        doc.participants = (doc.participants || []).map(p => {
+            if (!p) return null;
+            const pId = p._id ? p._id.toString() : p.toString();
+            if (pId === req.user._id.toString()) return p;
             return sanitizeUser(p);
-        });
+        }).filter(Boolean);
 
         // Update last read time efficiently
         await User.updateOne(
@@ -507,6 +520,19 @@ exports.sendMessage = async (req, res) => {
             // For new conversations, we might want to tell the user they've been added
             if (receiverId) {
                 req.io.to(receiverId.toString()).emit('new_conversation_refresh');
+                
+                // Also trigger a real-time notification for the message
+                await createNotification(
+                    receiverId,
+                    `New message from ${req.user.firstName}`,
+                    type === 'text' ? content.slice(0, 50) + (content.length > 50 ? '...' : '') : `Sent you a ${type}`,
+                    'Soul-Sync',
+                    req.io
+                );
+                
+                // Add minor reputation for active interaction (+5 for the sender for the first message today?)
+                // For simplicity, just add +1 for every message sent
+                await addReputation(req.user._id, 1, 'Sent a message in Soul-Sync', 'Soul-Sync');
             }
         }
 
@@ -526,7 +552,7 @@ exports.swipeProfile = async (req, res) => {
         console.log('Current User ID:', req.user._id);
         console.log('Target User ID:', targetUserId);
         console.log('Action:', action);
-        
+
         if (!['like', 'pass', 'superlike'].includes(action)) {
             return res.status(400).json({ success: false, message: 'Invalid action' });
         }
@@ -537,14 +563,14 @@ exports.swipeProfile = async (req, res) => {
         if (!targetUser) return res.status(404).json({ success: false, message: 'User not found' });
 
         console.log('Current user swipes count:', currentUser.swipes.length);
-        
+
         // Check if already swiped
         const existingSwipe = currentUser.swipes.find(s => {
-            const match = s.targetUserId.toString() === targetUserId.toString();
+            const match = s.targetUserId?.toString() === targetUserId.toString();
             console.log('Checking swipe:', s.targetUserId, 'vs', targetUserId, '- Match:', match);
             return match;
         });
-        
+
         if (existingSwipe) {
             console.log('Already swiped this user');
             return res.json({ success: true, isMatch: false, targetUserId, message: 'Already swiped' });
@@ -553,7 +579,7 @@ exports.swipeProfile = async (req, res) => {
         // Record the swipe on current user
         console.log('Adding new swipe:', { targetUserId, action });
         currentUser.swipes.push({ targetUserId, action });
-        await currentUser.save();
+        await currentUser.save({ validateBeforeSave: false });
         console.log('Swipe saved successfully');
 
         let isMatch = false;
@@ -564,41 +590,61 @@ exports.swipeProfile = async (req, res) => {
             console.log('Checking for mutual swipe...');
             const mutualSwipe = (targetUser.swipes || []).find(
                 s => {
-                    const match = s.targetUserId.toString() === currentUser._id.toString() && (s.action === 'like' || s.action === 'superlike');
+                    const match = s.targetUserId?.toString() === currentUser._id.toString() && (s.action === 'like' || s.action === 'superlike');
                     console.log('Target swiped current user?', s.targetUserId, 'vs', currentUser._id, '- Action:', s.action, '- Match:', match);
                     return match;
                 }
             );
-            
+
             // Always add accepted for current user (their like)
-            const cHasAcc = currentUser.connections.find(c => c.userId.toString() === targetUserId && c.status === 'accepted');
+            const cHasAcc = currentUser.connections.find(c => c.userId?.toString() === targetUserId && c.status === 'accepted');
             if (!cHasAcc) {
                 currentUser.connections.push({ userId: new mongoose.Types.ObjectId(targetUserId), status: 'accepted' });
                 console.log('Added accepted connection for current user');
             }
-            
+
             if (mutualSwipe) {
                 console.log('IT\'S A MATCH!');
                 isMatch = true;
                 connectionStatus = 'accepted';
-                
+
                 // Clear any pending statuses before accepting
-                currentUser.connections = currentUser.connections.filter(c => !(c.userId.toString() === targetUser._id.toString() && c.status === 'pending'));
+                currentUser.connections = currentUser.connections.filter(c => !(c.userId?.toString() === targetUser._id.toString() && c.status === 'pending'));
 
                 // Add accepted connections for target user
-                const tHasAcc = targetUser.connections.find(c => c.userId.toString() === currentUser._id.toString() && c.status === 'accepted');
+                const tHasAcc = targetUser.connections.find(c => c.userId?.toString() === currentUser._id.toString() && c.status === 'accepted');
                 if (!tHasAcc) {
                     targetUser.connections.push({ userId: new mongoose.Types.ObjectId(currentUser._id), status: 'accepted' });
                     console.log('Added accepted connection for target user');
                 }
-                
+
                 // Bump trust scores slightly for mutual connection
                 currentUser.trustScore = Math.min(100, (currentUser.trustScore || 50) + 2);
                 targetUser.trustScore = Math.min(100, (targetUser.trustScore || 50) + 2);
+
+                // Add Reputation points (+25 for mutual match)
+                await addReputation(currentUser._id, 25, `New match with ${targetUser.firstName}`, 'Soul-Sync');
+                await addReputation(targetUser._id, 25, `New match with ${currentUser.firstName}`, 'Soul-Sync');
+
+                // Trigger Notifications
+                await createNotification(
+                    currentUser._id,
+                    "It's a Match! ✦",
+                    `You and ${targetUser.firstName} liked each other. Start a conversation!`,
+                    'Soul-Sync',
+                    req.io
+                );
+                await createNotification(
+                    targetUser._id,
+                    "It's a Match! ✦",
+                    `You and ${currentUser.firstName} liked each other. Start a conversation!`,
+                    'Soul-Sync',
+                    req.io
+                );
             } else {
                 console.log('Not a match yet - adding pending connection');
                 // Store a pending connection alert for the target user
-                const alreadyPending = targetUser.connections.find(c => c.userId.toString() === currentUser._id.toString());
+                const alreadyPending = targetUser.connections.find(c => c.userId?.toString() === currentUser._id.toString());
                 if (!alreadyPending) {
                     targetUser.connections.push({ userId: currentUser._id, status: 'pending' });
                     console.log('Pending connection added to target user');
@@ -606,8 +652,8 @@ exports.swipeProfile = async (req, res) => {
                 connectionStatus = 'pending';
             }
 
-            await currentUser.save();
-            await targetUser.save();
+            await currentUser.save({ validateBeforeSave: false });
+            await targetUser.save({ validateBeforeSave: false });
             console.log('Users saved with connections');
         } else {
             console.log('Action was pass - no connection changes');
@@ -615,7 +661,7 @@ exports.swipeProfile = async (req, res) => {
 
         console.log('Response:', { success: true, isMatch, targetUserId, connectionStatus });
         console.log('====================');
-        
+
         console.log('[SoulSync] swipeProfile took', Date.now() - start, 'ms');
         res.json({ success: true, isMatch, targetUserId, connectionStatus });
     } catch (error) {
@@ -629,31 +675,35 @@ exports.getConnections = async (req, res) => {
     try {
         const user = await User.findById(req.user._id).populate({
             path: 'connections.userId',
-            select: 'firstName lastName age year semester profilePicture isIncognito incognitoAlias incognitoAvatar trustScore interests hobbies vibeTags relationshipGoals'
+            select: 'firstName lastName age year semester profilePicture isIncognito incognitoAlias incognitoAvatar trustScore interests hobbies vibeTags relationshipGoals connections'
         });
-        
+
+        if (!user) {
+            return res.status(404).json({ success: false, message: 'User profile not found' });
+        }
+
         // Remove heavy JSON stringify logging
         // console.log('User connections:', JSON.stringify(user.connections, null, 2));
-        
+
         let accepted = [];
         let pending = [];
         let saved = [];
-        
+
         // Get search filters from query params
         const { name, interests, hobbies, vibeTags, relationshipGoals } = req.query;
-        
+
         // Populate saved profiles without filters first
         if (user.savedProfiles && user.savedProfiles.length > 0) {
             const populatedSaved = await User.find({ _id: { $in: user.savedProfiles } })
-                .select('firstName lastName age year semester profilePicture isIncognito incognitoAlias incognitoAvatar trustScore interests hobbies vibeTags relationshipGoals');
-            
+                .select('firstName lastName age year semester profilePicture isIncognito incognitoAlias incognitoAvatar trustScore interests hobbies vibeTags relationshipGoals connections');
+
             // Apply search filters to the populated array
             let filteredSaved = populatedSaved;
             if (name) {
                 const nameRegex = new RegExp(name, 'i');
-                filteredSaved = filteredSaved.filter(su => 
-                    nameRegex.test(su.firstName) || 
-                    nameRegex.test(su.lastName) || 
+                filteredSaved = filteredSaved.filter(su =>
+                    nameRegex.test(su.firstName) ||
+                    nameRegex.test(su.lastName) ||
                     (su.incognitoAlias && nameRegex.test(su.incognitoAlias))
                 );
             }
@@ -672,15 +722,17 @@ exports.getConnections = async (req, res) => {
             if (relationshipGoals && relationshipGoals !== 'any') {
                 filteredSaved = filteredSaved.filter(su => su.relationshipGoals === relationshipGoals);
             }
-            
+
             console.log('Saved profiles count:', filteredSaved.length);
-            
+
             saved = filteredSaved.map(su => {
                 let s = su.toObject();
                 let displayUser = {
                     ...s,
                     _id: s._id.toString()
                 };
+                delete displayUser.connections;
+
                 if (displayUser.isIncognito) {
                     displayUser.firstName = displayUser.incognitoAlias || 'Anonymous Student';
                     displayUser.lastName = '';
@@ -692,44 +744,61 @@ exports.getConnections = async (req, res) => {
 
         (user.connections || []).forEach(conn => {
             if (!conn.userId) return;
-            let su = conn.userId.toObject();
-            
+
+            let su = (typeof conn.userId.toObject === 'function') ? conn.userId.toObject() : (conn.userId._doc || conn.userId);
+
+            if (!su || (!su._id && typeof su !== 'string')) return;
+
             // Log profile picture size
-            if (su.profilePicture && su.profilePicture.length > 102400) {
-                console.warn(`[SoulSync] Large profile picture in connections for ${su._id}: ${Math.round(su.profilePicture.length / 1024)} KB`);
+            if (su.profilePicture && typeof su.profilePicture === 'string' && su.profilePicture.length > 102400) {
+                console.warn(`[SoulSync] Large profile picture in connections for ${su._id || 'unknown'}: ${Math.round(su.profilePicture.length / 1024)} KB`);
             }
 
             let displayUser = {
                 ...su,
-                _id: su._id.toString()
+                _id: (su._id || su).toString()
             };
-            
+
             // Apply incognito masking logic
             if (displayUser.isIncognito) {
                 displayUser.firstName = displayUser.incognitoAlias || 'Anonymous Student';
                 displayUser.lastName = '';
                 displayUser.profilePicture = displayUser.incognitoAvatar || '🕵️‍♂️';
             }
-            
+
             if (conn.status === 'accepted') {
-                accepted.push(displayUser);
-            }
-            if (conn.status === 'pending') {
+                const isMutual = su.connections && su.connections.some(c =>
+                    c.userId?.toString() === user._id.toString() && c.status === 'accepted'
+                );
+
+                delete displayUser.connections;
+
+                if (isMutual) {
+                    accepted.push(displayUser);
+                } else {
+                    displayUser.isOutgoingRequest = true;
+                    pending.push(displayUser);
+                }
+            } else if (conn.status === 'pending') {
+                delete displayUser.connections;
+                displayUser.isOutgoingRequest = false;
                 pending.push(displayUser);
+            } else {
+                delete displayUser.connections;
             }
         });
 
         // Apply search filters to the lists if present
         if (name) {
             const nameRegex = new RegExp(name, 'i');
-            accepted = accepted.filter(u => 
-                nameRegex.test(u.firstName) || 
-                nameRegex.test(u.lastName) || 
+            accepted = accepted.filter(u =>
+                nameRegex.test(u.firstName) ||
+                nameRegex.test(u.lastName) ||
                 (u.incognitoAlias && nameRegex.test(u.incognitoAlias))
             );
-            pending = pending.filter(u => 
-                nameRegex.test(u.firstName) || 
-                nameRegex.test(u.lastName) || 
+            pending = pending.filter(u =>
+                nameRegex.test(u.firstName) ||
+                nameRegex.test(u.lastName) ||
                 (u.incognitoAlias && nameRegex.test(u.incognitoAlias))
             );
         }
@@ -753,21 +822,41 @@ exports.getConnections = async (req, res) => {
             pending = pending.filter(u => u.relationshipGoals === relationshipGoals);
         }
 
-        // Fetch Groups and Communities
-        const groups = await Conversation.find({ 
-            participants: req.user._id, 
-            type: 'group' 
-        }).populate('participants', 'firstName lastName profilePicture');
+        // Fetch Groups and Communities with search filtering
+        const groupQuery = {
+            participants: req.user._id,
+            type: 'group'
+        };
+        if (name) groupQuery.name = { $regex: name, $options: 'i' };
 
-        const communityConvs = await Conversation.find({ 
-            participants: req.user._id, 
-            type: 'community' 
+        const groups = await Conversation.find(groupQuery)
+            .populate('participants', 'firstName lastName profilePicture');
+
+        const communityConvQuery = {
+            participants: req.user._id,
+            type: 'community'
+        };
+        const communityConvs = await Conversation.find(communityConvQuery);
+        const joinedCommunityNames = communityConvs.map(c => c.name);
+
+        const communityMatchQuery = {};
+        if (name) communityMatchQuery.name = { $regex: name, $options: 'i' };
+        
+        const allCommunities = await Community.find(communityMatchQuery);
+        
+        const communities = [];
+        const discoverableCommunities = [];
+        
+        allCommunities.forEach(comm => {
+            if (joinedCommunityNames.includes(comm.name)) {
+                communities.push(comm);
+            } else {
+                discoverableCommunities.push(comm);
+            }
         });
-        const communityNames = communityConvs.map(c => c.name);
-        const communities = await Community.find({ name: { $in: communityNames } });
 
         console.log('[SoulSync] getConnections took', Date.now() - start, 'ms');
-        res.json({ success: true, connections: { accepted, pending, saved, groups, communities } });
+        res.json({ success: true, connections: { accepted, pending, saved, groups, communities, discoverableCommunities } });
     } catch (error) {
         console.error('Get connections error:', error);
         res.status(500).json({ success: false, message: error.message });
@@ -781,13 +870,13 @@ exports.saveProfile = async (req, res) => {
         console.log('=== SAVE PROFILE REQUEST ===');
         console.log('Current User ID:', req.user._id);
         console.log('Target User ID to save:', targetUserId);
-        
+
         const currentUser = await User.findById(req.user._id);
         console.log('Current saved profiles count:', currentUser.savedProfiles.length);
-        
+
         const alreadySaved = currentUser.savedProfiles.includes(targetUserId);
         console.log('Already saved?', alreadySaved);
-        
+
         if (alreadySaved) {
             console.log('Removing from saved');
             currentUser.savedProfiles = currentUser.savedProfiles.filter(id => id.toString() !== targetUserId.toString());
@@ -796,10 +885,10 @@ exports.saveProfile = async (req, res) => {
             currentUser.savedProfiles.push(new mongoose.Types.ObjectId(targetUserId));
         }
 
-        await currentUser.save();
+        await currentUser.save({ validateBeforeSave: false });
         console.log('Saved profiles updated. New count:', currentUser.savedProfiles.length);
         console.log('========================');
-        
+
         console.log('[SoulSync] saveProfile took', Date.now() - start, 'ms');
         res.json({ success: true, isSaved: !alreadySaved, targetUserId });
     } catch (error) {
@@ -854,17 +943,17 @@ exports.checkConnectionStatus = async (req, res) => {
     try {
         const { targetUserId } = req.params;
         const currentUser = await User.findById(req.user._id);
-        
+
         // Check if users are connected
         const connection = currentUser.connections.find(c => c.userId.toString() === targetUserId);
         const isConnected = connection && connection.status === 'accepted';
         const isPending = connection && connection.status === 'pending';
-        
+
         // Check if profile is saved/bookmarked
         const isSaved = currentUser.savedProfiles.includes(targetUserId);
-        
-        res.json({ 
-            success: true, 
+
+        res.json({
+            success: true,
             connectionStatus: {
                 isConnected,
                 isPending,
@@ -883,28 +972,28 @@ exports.connectUser = async (req, res) => {
         const { targetUserId } = req.body;
         const currentUser = await User.findById(req.user._id);
         const targetUser = await User.findById(targetUserId);
-        
+
         if (!targetUser) {
             return res.status(404).json({ success: false, message: 'User not found' });
         }
-        
+
         // Check if already connected
-        const existingConnection = currentUser.connections.find(c => c.userId.toString() === targetUserId);
+        const existingConnection = currentUser.connections.find(c => c.userId?.toString() === targetUserId);
         if (existingConnection && existingConnection.status === 'accepted') {
             return res.json({ success: true, message: 'Already connected' });
         }
-        
+
         // Add accepted connection for current user
         if (!existingConnection) {
             currentUser.connections.push({ userId: new mongoose.Types.ObjectId(targetUserId), status: 'accepted' });
         } else {
             existingConnection.status = 'accepted';
         }
-        
+
         // Check if target user has liked current user (mutual connection)
-        const mutualConnection = targetUser.connections.find(c => c.userId.toString() === currentUser._id.toString());
+        const mutualConnection = targetUser.connections.find(c => c.userId?.toString() === currentUser._id.toString());
         let isMutual = false;
-        
+
         if (mutualConnection && mutualConnection.status === 'accepted') {
             isMutual = true;
         } else {
@@ -913,12 +1002,12 @@ exports.connectUser = async (req, res) => {
                 targetUser.connections.push({ userId: currentUser._id, status: 'pending' });
             }
         }
-        
-        await currentUser.save();
-        await targetUser.save();
-        
-        res.json({ 
-            success: true, 
+
+        await currentUser.save({ validateBeforeSave: false });
+        await targetUser.save({ validateBeforeSave: false });
+
+        res.json({
+            success: true,
             isMutual,
             message: isMutual ? 'Mutual connection established!' : 'Connection request sent!'
         });
@@ -1016,7 +1105,7 @@ exports.uploadMedia = async (req, res) => {
             // For now, we'll use local storage with a simple URL
             const fileUrl = `/uploads/${file.filename}`;
             const fileType = file.mimetype.startsWith('image/') ? 'image' :
-                           file.mimetype.startsWith('audio/') ? 'audio' : 'document';
+                file.mimetype.startsWith('audio/') ? 'audio' : 'document';
 
             uploadedFiles.push({
                 url: fileUrl,
@@ -1056,6 +1145,30 @@ exports.createGroup = async (req, res) => {
             lastMessage: `Group "${name}" created`
         });
 
+        // Add Reputation points for creator (+50 for creating a group/community)
+        await addReputation(userId, 50, `Created group: ${name}`, 'Soul-Sync');
+
+        // Trigger Notification for creator
+        await createNotification(
+            userId,
+            "Group Created Successfully! ✦",
+            `Your new group "${name}" is ready. Start chatting!`,
+            'Soul-Sync',
+            req.io
+        );
+
+        // Notify other participants
+        const otherParticipants = participants.filter(id => id.toString() !== userId.toString());
+        for (const pId of otherParticipants) {
+            await createNotification(
+                pId,
+                "You joined a new group!",
+                `${req.user.firstName} added you to the group "${name}".`,
+                'Soul-Sync',
+                req.io
+            );
+        }
+
         res.status(201).json({ success: true, conversation });
     } catch (error) {
         res.status(500).json({ success: false, message: error.message });
@@ -1064,12 +1177,32 @@ exports.createGroup = async (req, res) => {
 
 exports.getGroups = async (req, res) => {
     try {
-        const groups = await Conversation.find({ 
-            participants: req.user._id, 
-            type: 'group' 
+        const groups = await Conversation.find({
+            participants: req.user._id,
+            type: 'group'
         }).populate('participants', 'firstName lastName profilePicture');
-        
+
         res.json({ success: true, groups });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+exports.leaveGroup = async (req, res) => {
+    try {
+        const { groupId } = req.params;
+        const userId = req.user._id;
+
+        const conversation = await Conversation.findById(groupId);
+        if (!conversation || conversation.type !== 'group') {
+            return res.status(404).json({ success: false, message: 'Group not found' });
+        }
+
+        // Remove the user from the participants
+        conversation.participants = conversation.participants.filter(p => p.toString() !== userId.toString());
+        await conversation.save();
+
+        res.json({ success: true, message: 'Left group successfully' });
     } catch (error) {
         res.status(500).json({ success: false, message: error.message });
     }
@@ -1078,14 +1211,14 @@ exports.getGroups = async (req, res) => {
 exports.getCommunities = async (req, res) => {
     try {
         // Find communities the user is a member of (via conversations)
-        const conversations = await Conversation.find({ 
-            participants: req.user._id, 
-            type: 'community' 
+        const conversations = await Conversation.find({
+            participants: req.user._id,
+            type: 'community'
         });
-        
+
         const communityIds = conversations.map(c => c.name); // Using name as a link for now or we could use metadata
         const communities = await Community.find({ name: { $in: communityIds } });
-        
+
         res.json({ success: true, communities });
     } catch (error) {
         res.status(500).json({ success: false, message: error.message });
@@ -1130,6 +1263,18 @@ exports.joinCommunity = async (req, res) => {
 
         community.memberCount = conversation.participants.length;
         await community.save();
+
+        // Add Reputation points (+20 for joining community)
+        await addReputation(userId, 20, `Joined community: ${community.name}`, 'Soul-Sync');
+
+        // Trigger Notification
+        await createNotification(
+            userId,
+            "Welcome to the Community!",
+            `You are now a member of ${community.name}. Start exploring!`,
+            'Soul-Sync',
+            req.io
+        );
 
         res.json({ success: true, message: `Joined ${community.name}` });
     } catch (error) {
