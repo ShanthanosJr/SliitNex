@@ -156,7 +156,12 @@ const UserSchema = new mongoose.Schema({
             url: String
         }
     ],
-    musicProfileUrl: { type: String, default: '' }
+    musicProfileUrl: { type: String, default: '' },
+    role: {
+        type: String,
+        enum: ['user', 'staff', 'admin', 'management'],
+        default: 'user'
+    }
 }, { timestamps: true });
 
 UserSchema.pre('save', async function() {
