@@ -221,7 +221,8 @@ exports.getConversationByParticipant = async (req, res) => {
     try {
         const { userId } = req.params;
         const existing = await Conversation.findOne({
-            participants: { $all: [req.user._id, new mongoose.Types.ObjectId(userId)] }
+            participants: { $all: [req.user._id, new mongoose.Types.ObjectId(userId)] },
+            type: 'dm'
         });
         if (!existing) {
             return res.json({ success: true, conversationId: null });
@@ -475,7 +476,8 @@ exports.sendMessage = async (req, res) => {
         if (!convId && receiverId) {
             // Check if conversation already exists (cast receiverId to ObjectId for $all query to match properly)
             let existing = await Conversation.findOne({
-                participants: { $all: [req.user._id, new mongoose.Types.ObjectId(receiverId)] }
+                participants: { $all: [req.user._id, new mongoose.Types.ObjectId(receiverId)] },
+                type: 'dm'
             });
             if (existing) {
                 convId = existing._id;

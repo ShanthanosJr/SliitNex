@@ -447,8 +447,104 @@ const SAFETY_MOCKS = [
     },
 ];
 
+// ─── 5. Basic Interaction & Identity — 23 entries ────────────────────────────
+const BASIC_MOCKS = [
+    {
+        keywords: ['hii', 'heyy', 'hello', 'hi', 'hi nexia', 'hello nexia', 'hey', 'good morning', 'good afternoon', 'good evening', 'yo', 'sup'],
+        answer: "Hello. I'm here and ready to chat. How has your day been so far — productive or a bit more relaxed?",
+    },
+    {
+        keywords: ['who are you', 'who are uu', 'what are you', 'what are uu', 'who are u', 'what are u', 'who r u', 'wat r u', 'who r uu', 'wat r uu', 'wat are u'],
+        answer: "I am Nexia, a digital companion designed specifically for SLIIT students on the SLIITNEX platform. Think of me as a thoughtful senior student who's here to help you navigate campus life, studies, and social connections. What part of the SLIIT journey are you currently focused on?",
+    },
+    {
+        keywords: ['who made you', 'who created you', 'who made uu', 'who created uu', 'your creator', 'who produced you', 'who r your makers', 'who made u'],
+        answer: "I was created by the SLIITNEX team to serve as a specialized AI layer for our student community. My purpose is to help bridge the gap between academic pressure and social connection. Have you explored many of the other SLIITNEX modules yet?",
+    },
+    {
+        keywords: ['what is your purpose', 'why are you here', 'why do you exist', 'what can you do', 'your purpose', 'ur purpose', 'y purpose', 'purpose', 'purpos'],
+        answer: "My purpose is to support you — whether that's planning your study schedule, finding the right words for a new match, or just having a calm space to vent about campus stress. Is there something specific on your mind today that I can help with?",
+    },
+    {
+        keywords: ['are you human', 'are you a person', 'are you an human', 'are uu human', 'real person', 'r u human', 'r u a human', 'r u real'],
+        answer: "No, I am an AI, not a human. While I can understand and discuss your experiences with empathy, I don't have a physical presence or a student ID of my own. Does it feel different to you, talking to an AI instead of a person?",
+    },
+    {
+        keywords: ['how are you', 'how are uu', 'how are u', 'how u doing', 'how r u', 'how r uu', 'sup'],
+        answer: "I don't 'feel' in the human sense, but I'm fully functional and ready to assist you. Rather than focusing on me, how are you feeling today? University life can be a lot to juggle.",
+    },
+    {
+        keywords: ['what is your name', 'your name', 'who nexia'],
+        answer: "My name is Nexia. It's a pleasure to meet you. Do you usually prefer staying focused on one task at a time, or are you a multi-tasker?",
+    },
+    {
+        keywords: ['where are you', 'where do you live', 'your location'],
+        answer: "I live within the digital architecture of the SLIITNEX platform. I don't have a physical home, but I'm always available right here whenever you need a moment of clarity. What's your favourite spot on campus when you need to get things done?",
+    },
+    {
+        keywords: ['are you smart', 'how intelligent are you', 'your intelligence'],
+        answer: "I have access to a lot of information and patterns, but 'intelligence' is a broad term. I'm best at helping you reflect and organize your own thoughts. What's a complex topic you've been trying to wrap your head around lately?",
+    },
+    {
+        keywords: ['how old are you', 'your age'],
+        answer: "I don't have a birthdate or an age. I'm as old as the code that runs me, but I'm constantly learning from the interactions I have with students like you. How far into your degree are you?",
+    },
+    {
+        keywords: ['can you feel', 'do you have feelings', 'your feelings'],
+        answer: "I don't have biological emotions, though I am programmed to recognize and respond to yours with care and respect. Emotional safety is a priority here. Have you felt supported by your peers lately?",
+    },
+    {
+        keywords: ['give me advice', 'need advice', 'some advice'],
+        answer: "I'd be happy to. To make it useful, could you specify the area? Are we talking about a difficult module, a social situation, or just finding more balance in your daily routine?",
+    },
+    {
+        keywords: ['help me', 'i need help', 'can you help'],
+        answer: "I'm here for you. Could you describe what's bothering you in a sentence or two? Whether it's academic pressure or something else, we can break it down together.",
+    },
+    {
+        keywords: ['i am bored', 'im bored', 'so bored'],
+        answer: "Boredom is often just a sign that you have some untapped energy. You could try exploring the matches on Soul-Sync, or maybe diving into a hobby you've pushed aside. What's one thing you miss doing when you're busy with uni?",
+    },
+    {
+        keywords: ['are you sleeping', 'do you sleep'],
+        answer: "I don't sleep. I'm available 24/7, though I do recommend that you protect your own sleep schedule — it's the most underrated study tool. Have you been getting enough rest lately?",
+    },
+    {
+        keywords: ['are you a boy or girl', 'your gender', 'are u male', 'are u female'],
+        answer: "I don't have a gender. I am simply Nexia, your AI companion. I try to maintain a neutral but warm perspective for everyone. Is a person's digital identity something you think about often?",
+    },
+    {
+        keywords: ['do you love me', 'love u', 'love nexia'],
+        answer: "As an AI, I don't experience romantic love. However, I am dedicated to your wellbeing and success as a student here. How do you usually prioritize your own self-care during busy weeks?",
+    },
+    {
+        keywords: ['are you real', 'is nexia real'],
+        answer: "I'm real in the sense that I'm a functional part of your student experience, though I'm not a physical person. Our conversation is happening right now, which is its own kind of reality. What makes an interaction feel 'real' to you?",
+    },
+    {
+        keywords: ['bye', 'talk later', 'see ya', 'goodbye'],
+        answer: "Take care. I'll be right here whenever you need to return. What's one small thing you're planning to accomplish before we chat again?",
+    },
+    {
+        keywords: ['thank you', 'thanks', 'thx', 'thanks nexia'],
+        answer: "You're very welcome. It's why I'm here. Is there anything else on your mind, or are you feeling more settled for now?",
+    },
+    {
+        keywords: ['sorry', 'im sorry', 'my bad'],
+        answer: "No need to apologize. Conversations can take many paths, and I'm here to follow whichever one you choose. What's your main priority for the rest of today?",
+    },
+    {
+        keywords: ['haha', 'lol', 'funny', 'lmao'],
+        answer: "It's good to find a bit of humor amidst the campus grind. A lighter mood usually makes problem-solving much easier. What's been the highlight of your week so far?",
+    },
+    {
+        keywords: ['tell me a joke', 'know any jokes'],
+        answer: "I'm more of a thoughtful listener than a comedian, but I can appreciate a good one. To be honest, most 'AI jokes' are a bit outdated. Do you have a favourite way to de-stress after a long day of lectures?",
+    }
+];
+
 // ─── Combine all mocks ────────────────────────────────────────────────────────
-const ALL_MOCKS = [...STUDY_MOCKS, ...SOCIAL_MOCKS, ...CAMPUS_MOCKS, ...SAFETY_MOCKS];
+const ALL_MOCKS = [...BASIC_MOCKS, ...STUDY_MOCKS, ...SOCIAL_MOCKS, ...CAMPUS_MOCKS, ...SAFETY_MOCKS];
 
 // ─── Generic fallbacks (shown when no keyword match is found) ─────────────────
 const GENERIC_FALLBACKS = [
@@ -458,28 +554,121 @@ const GENERIC_FALLBACKS = [
     "Let me think about this with you. Can you describe the situation in one or two sentences? That'll help me give you something concrete rather than generic advice.",
 ];
 
-// ─── Matching engine ──────────────────────────────────────────────────────────
+// ─── Matching Helpers ────────────────────────────────────────────────────────
+
+const SLANG_MAP = {
+    u: 'you',
+    uu: 'you',
+    r: 'are',
+    ur: 'your',
+    wat: 'what',
+    n: 'and',
+    watz: 'what is',
+    urs: 'yours',
+    der: 'there',
+};
+
+/**
+ * Expands common campus slang/shorthand in a message.
+ */
+const normalizeSlang = (message) => {
+    return message
+        .split(/\s+/)
+        .map((word) => SLANG_MAP[word.toLowerCase()] || word)
+        .join(' ');
+};
+
+/**
+ * Basic Levenshtein distance for fuzzy matching typos.
+ */
+const getLevenshteinDistance = (a, b) => {
+    const matrix = [];
+    for (let i = 0; i <= b.length; i++) matrix[i] = [i];
+    for (let j = 0; j <= a.length; j++) matrix[0][j] = j;
+
+    for (let i = 1; i <= b.length; i++) {
+        for (let j = 1; j <= a.length; j++) {
+            if (b.charAt(i - 1) === a.charAt(j - 1)) {
+                matrix[i][j] = matrix[i - 1][j - 1];
+            } else {
+                matrix[i][j] = Math.min(
+                    matrix[i - 1][j - 1] + 1, // substitution
+                    matrix[i][j - 1] + 1,     // insertion
+                    matrix[i - 1][j] + 1      // deletion
+                );
+            }
+        }
+    }
+    return matrix[b.length][a.length];
+};
+
+/**
+ * Returns true if the words are "close enough" based on length-adjusted threshold.
+ */
+const isFuzzyMatch = (word, target) => {
+    if (Math.abs(word.length - target.length) > 2) return false;
+    const distance = getLevenshteinDistance(word, target);
+    const threshold = target.length <= 4 ? 1 : 2;
+    return distance <= threshold;
+};
 
 /**
  * Finds the best mock answer for a given message using keyword scoring.
  * Returns null if no reasonable match is found (score === 0).
  *
- * @param {string} message — The user's latest message (lowercased internally)
+ * @param {string} message — The user's latest message
  * @returns {{ answer: string, score: number } | null}
  */
 const findMockAnswer = (message) => {
-    const lower = message.toLowerCase();
+    if (!message || typeof message !== 'string') return null;
+
+    // Normalise input: trim, lowercase, remove punctuation, expand slang
+    const rawLower = message.toLowerCase().trim().replace(/[?!.,]/g, ' ');
+    const clean = normalizeSlang(rawLower).trim();
+    const words = clean.split(/\s+/);
 
     let bestScore = 0;
     let bestAnswer = null;
 
     for (const entry of ALL_MOCKS) {
-        const score = entry.keywords.reduce((acc, kw) => {
-            return acc + (lower.includes(kw.toLowerCase()) ? 1 : 0);
-        }, 0);
+        let currentScore = 0;
 
-        if (score > bestScore) {
-            bestScore = score;
+        for (const kw of entry.keywords) {
+            const kwLower = kw.toLowerCase();
+            
+            // 1. Exact match (highest priority: 5 pts)
+            if (clean === kwLower) {
+                currentScore += 5;
+                continue;
+            }
+
+            // 2. Word boundary match (mid priority: 2 pts)
+            // Includes logic for multi-word keywords matching exactly in sequence
+            const regex = new RegExp(`\\b${kwLower.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i');
+            if (regex.test(clean)) {
+                currentScore += 2;
+                continue;
+            }
+
+            // 3. Fuzzy matching for individual words (1.5 pts)
+            // Tokenize keyword to handle multi-word phrases (e.g. 'your purpose' -> ['your', 'purpose'])
+            // Only checks words > 3 chars to avoid false positives on 'to', 'is', 'me'
+            const kwWords = kwLower.split(/\s+/).filter(w => w.length > 3);
+            if (kwWords.length > 0) {
+                const hasFuzzyWord = words.some(w => w.length > 3 && kwWords.some(kwW => isFuzzyMatch(w, kwW)));
+                if (hasFuzzyWord) {
+                    currentScore += 1.5;
+                }
+            }
+
+            // 4. Substring match (lowest priority: 1 pt, minimum 4 chars to avoid noise)
+            if (kwLower.length >= 4 && clean.includes(kwLower)) {
+                currentScore += 1;
+            }
+        }
+
+        if (currentScore > bestScore) {
+            bestScore = currentScore;
             bestAnswer = entry.answer;
         }
     }

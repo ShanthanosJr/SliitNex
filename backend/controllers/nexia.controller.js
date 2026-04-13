@@ -107,6 +107,7 @@ exports.chat = async (req, res) => {
 
         // ── Logic Chain ──────────────────────────────────────────────────────
         if (!model) {
+            console.log(`[Nexia] No Gemini model available, using mock fallback.`);
             reply = getMockReply(messages);
             isMock = true;
         } else {
@@ -122,6 +123,7 @@ exports.chat = async (req, res) => {
 
                 const chat = model.startChat({ history });
                 const contentWithContext = userMsg.content + contextNote;
+                console.log(`[Nexia] Sending query to Gemini...`);
                 const result = await chat.sendMessage(contentWithContext);
                 reply = result.response.text();
             } catch (geminiError) {
