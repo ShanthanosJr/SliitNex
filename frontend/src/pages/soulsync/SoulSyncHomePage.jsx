@@ -62,7 +62,7 @@ const SoulSyncHomePage = () => {
             offset: 'lg:translate-y-6',
             num: '02',
             label: 'Network',
-            title: 'Connect',
+            title: 'Relations',
             desc: 'Manage your accepted matches, pending requests, bookmarks and groups with your friends.',
             cta: 'View Base',
         },
