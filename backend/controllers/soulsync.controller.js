@@ -529,7 +529,8 @@ exports.sendMessage = async (req, res) => {
                     `New message from ${req.user.firstName}`,
                     type === 'text' ? content.slice(0, 50) + (content.length > 50 ? '...' : '') : `Sent you a ${type}`,
                     'Soul-Sync',
-                    req.io
+                    req.io,
+                    `/soulsync/chat/${convId}`
                 );
                 
                 // Add minor reputation for active interaction (+5 for the sender for the first message today?)
@@ -634,14 +635,16 @@ exports.swipeProfile = async (req, res) => {
                     "It's a Match! ✦",
                     `You and ${targetUser.firstName} liked each other. Start a conversation!`,
                     'Soul-Sync',
-                    req.io
+                    req.io,
+                    '/soulsync/connections'
                 );
                 await createNotification(
                     targetUser._id,
                     "It's a Match! ✦",
                     `You and ${currentUser.firstName} liked each other. Start a conversation!`,
                     'Soul-Sync',
-                    req.io
+                    req.io,
+                    '/soulsync/connections'
                 );
             } else {
                 console.log('Not a match yet - adding pending connection');
@@ -650,6 +653,16 @@ exports.swipeProfile = async (req, res) => {
                 if (!alreadyPending) {
                     targetUser.connections.push({ userId: currentUser._id, status: 'pending' });
                     console.log('Pending connection added to target user');
+                    
+                    // Notify target user of the new interest
+                    await createNotification(
+                        targetUserId,
+                        "New Interest! ✦",
+                        "Someone is interested in connecting with you. Peek in your connections!",
+                        'Soul-Sync',
+                        req.io,
+                        '/soulsync/connections'
+                    );
                 }
                 connectionStatus = 'pending';
             }
@@ -1008,6 +1021,36 @@ exports.connectUser = async (req, res) => {
         await currentUser.save({ validateBeforeSave: false });
         await targetUser.save({ validateBeforeSave: false });
 
+        // Notifications
+        if (isMutual) {
+            await createNotification(
+                currentUser._id,
+                "Mutual Connection! ✦",
+                `You and ${targetUser.firstName} are now connected.`,
+                'Soul-Sync',
+                req.io,
+                '/soulsync/connections'
+            );
+            await createNotification(
+                targetUser._id,
+                "Mutual Connection! ✦",
+                `You and ${currentUser.firstName} are now connected.`,
+                'Soul-Sync',
+                req.io,
+                '/soulsync/connections'
+            );
+        } else {
+            // Only notify target user of the request
+            await createNotification(
+                targetUser._id,
+                "New Connection Request",
+                `${req.user.firstName} wants to connect with you.`,
+                'Soul-Sync',
+                req.io,
+                '/soulsync/connections'
+            );
+        }
+
         res.json({
             success: true,
             isMutual,
@@ -1156,7 +1199,8 @@ exports.createGroup = async (req, res) => {
             "Group Created Successfully! ✦",
             `Your new group "${name}" is ready. Start chatting!`,
             'Soul-Sync',
-            req.io
+            req.io,
+            `/soulsync/chat/${conversation._id}`
         );
 
         // Notify other participants
@@ -1167,11 +1211,67 @@ exports.createGroup = async (req, res) => {
                 "You joined a new group!",
                 `${req.user.firstName} added you to the group "${name}".`,
                 'Soul-Sync',
-                req.io
+                req.io,
+                `/soulsync/chat/${conversation._id}`
             );
         }
 
         res.status(201).json({ success: true, conversation });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+exports.createCommunity = async (req, res) => {
+    try {
+        const { name, description, category, icon } = req.body;
+        const userId = req.user._id;
+
+        if (!name || !description) {
+            return res.status(400).json({ success: false, message: 'Name and description are required' });
+        }
+
+        // Check if community with same name exists
+        const existing = await Community.findOne({ name });
+        if (existing) {
+            return res.status(400).json({ success: false, message: 'A community with this name already exists' });
+        }
+
+        // 1. Create the Conversation first
+        const conversation = await Conversation.create({
+            name,
+            type: 'community',
+            participants: [userId],
+            groupIcon: icon || '🌍',
+            description,
+            lastMessage: `Community "${name}" created`
+        });
+
+        // 2. Create the Community document
+        const community = await Community.create({
+            name,
+            description,
+            category: category || 'General',
+            icon: icon || '🌍',
+            conversationId: conversation._id,
+            isPublic: true,
+            memberCount: 1
+        });
+
+        // Add Reputation points for creator (+75 for creating a community)
+        await addReputation(userId, 75, `Started a new community: ${name}`, 'Soul-Sync');
+
+        // Trigger Notification
+        await createNotification(
+            userId,
+            "Community Created! ✦",
+            `Your community "${name}" is now live for everyone to join.`,
+            'Soul-Sync',
+            req.io,
+            `/soulsync/chat/${conversation._id}`
+        );
+
+        res.status(201).json({ success: true, community, conversation });
     } catch (error) {
         res.status(500).json({ success: false, message: error.message });
     }
@@ -1275,7 +1375,8 @@ exports.joinCommunity = async (req, res) => {
             "Welcome to the Community!",
             `You are now a member of ${community.name}. Start exploring!`,
             'Soul-Sync',
-            req.io
+            req.io,
+            `/soulsync/chat/${community.conversationId}`
         );
 
         res.json({ success: true, message: `Joined ${community.name}` });

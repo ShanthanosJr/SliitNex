@@ -118,6 +118,15 @@ const Navbar = () => {
         setShowMobileMenu(false);
     }, [location]);
 
+    const { fetchNotifications } = useNotifications();
+
+    // Fetch notifications on mount
+    useEffect(() => {
+        if (isAuthenticated) {
+            fetchNotifications();
+        }
+    }, [isAuthenticated, fetchNotifications]);
+
     return (
         <>
             <nav className="fixed top-0 left-0 right-0 z-50 bg-background/90 backdrop-blur-xl border-b border-divider/30 shadow-lg transition-all duration-300">
