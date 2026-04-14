@@ -46,6 +46,17 @@ router.post('/communities/:communityId/leave', protect, soulsyncController.leave
 
 router.get('/music/feed', protect, soulsyncController.getMusicFeed);
 
+// Story Feed Routes
+router.post('/stories', protect, soulsyncController.createStory);
+router.get('/stories', protect, soulsyncController.getStories);
+
+// Post Feed Routes
+router.post('/posts', protect, soulsyncController.createPost);
+router.get('/posts', protect, soulsyncController.getPosts);
+router.post('/posts/:id/like', protect, soulsyncController.toggleLikePost);
+router.post('/posts/:id/comment', protect, soulsyncController.commentPost);
+router.delete('/posts/:id', protect, soulsyncController.deletePost);
+
 
 // Conversations & Chat Routes
 router.get('/conversations', protect, soulsyncController.getConversations);
