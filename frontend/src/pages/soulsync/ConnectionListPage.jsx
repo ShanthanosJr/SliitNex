@@ -128,6 +128,120 @@ const CreateGroupModal = ({ isOpen, onClose, mutuals, onCreate }) => {
     );
 };
 
+const CreateCommunityModal = ({ isOpen, onClose, onCreate }) => {
+    const [name, setName] = useState('');
+    const [description, setDescription] = useState('');
+    const [category, setCategory] = useState('General');
+    const [icon, setIcon] = useState('🌍');
+
+    const categories = ['Technology', 'Gaming', 'Academic', 'General', 'Social', 'Music', 'Sports'];
+    const emojis = ['🌍', '💻', '🎮', '📚', '🎨', '🎵', '🏀', '🎭', '🌱', '🚀'];
+
+    const handleCreate = () => {
+        if (!name.trim() || !description.trim()) return;
+        onCreate({ name, description, category, icon });
+        setName('');
+        setDescription('');
+        setCategory('General');
+        setIcon('🌍');
+    };
+
+    return (
+        <AnimatePresence>
+            {isOpen && (
+                <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6">
+                    <motion.div
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        onClick={onClose}
+                        className="absolute inset-0 bg-background/80 backdrop-blur-md"
+                    />
+                    <motion.div
+                        initial={{ opacity: 0, scale: 0.95, y: 20 }}
+                        animate={{ opacity: 1, scale: 1, y: 0 }}
+                        exit={{ opacity: 0, scale: 0.95, y: 20 }}
+                        className="relative w-full max-w-lg bg-surface border border-divider rounded-3xl shadow-strong overflow-hidden flex flex-col max-h-[90vh]"
+                    >
+                        <div className="p-8 border-b border-divider">
+                            <h2 className="font-serif text-3xl text-primary mb-2">Start a Community.</h2>
+                            <p className="text-xs text-text-muted uppercase tracking-[0.2em]">Create a space for everyone</p>
+                        </div>
+
+                        <div className="p-8 space-y-6 overflow-y-auto">
+                            <div className="space-y-2">
+                                <label className="text-[10px] font-bold uppercase tracking-widest text-text-muted">Community Name</label>
+                                <input
+                                    type="text"
+                                    value={name}
+                                    onChange={(e) => setName(e.target.value)}
+                                    placeholder="e.g. SLIIT Chess Enthusiasts"
+                                    className="w-full bg-soft-surface border-b border-divider p-3 text-sm focus:outline-none focus:border-primary transition-colors text-text"
+                                />
+                            </div>
+
+                            <div className="space-y-2">
+                                <label className="text-[10px] font-bold uppercase tracking-widest text-text-muted">Description</label>
+                                <textarea
+                                    value={description}
+                                    onChange={(e) => setDescription(e.target.value)}
+                                    placeholder="What is this community about? Be descriptive."
+                                    className="w-full bg-soft-surface border-b border-divider p-3 text-sm focus:outline-none focus:border-primary transition-colors text-text resize-none"
+                                    rows="3"
+                                />
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-6">
+                                <div className="space-y-2">
+                                    <label className="text-[10px] font-bold uppercase tracking-widest text-text-muted">Category</label>
+                                    <select
+                                        value={category}
+                                        onChange={(e) => setCategory(e.target.value)}
+                                        className="w-full bg-soft-surface border-b border-divider p-3 text-sm focus:outline-none focus:border-primary transition-colors text-text"
+                                    >
+                                        {categories.map(cat => <option key={cat} value={cat}>{cat}</option>)}
+                                    </select>
+                                </div>
+
+                                <div className="space-y-2">
+                                    <label className="text-[10px] font-bold uppercase tracking-widest text-text-muted">Pick an Icon</label>
+                                    <div className="flex flex-wrap gap-2 p-2 bg-soft-surface rounded-xl border border-divider">
+                                        {emojis.map(e => (
+                                            <button
+                                                key={e}
+                                                onClick={() => setIcon(e)}
+                                                className={`w-8 h-8 flex items-center justify-center rounded-lg transition-all ${icon === e ? 'bg-primary text-background' : 'hover:bg-background/50'}`}
+                                            >
+                                                {e}
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="p-8 bg-soft-surface flex gap-4">
+                            <button
+                                onClick={onClose}
+                                className="flex-1 py-3 border border-divider text-[10px] font-bold uppercase tracking-widest text-text-muted hover:text-text transition-colors rounded-xl"
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                onClick={handleCreate}
+                                disabled={!name.trim() || !description.trim()}
+                                className="flex-1 py-3 bg-primary text-background text-[10px] font-bold uppercase tracking-widest hover:shadow-strong transition-all rounded-xl disabled:opacity-50"
+                            >
+                                Launch Community
+                            </button>
+                        </div>
+                    </motion.div>
+                </div>
+            )}
+        </AnimatePresence>
+    );
+};
+
 // ─── Animation variants ───────────────────────────────────────────────────────
 
 const headerVariants = {
@@ -167,6 +281,7 @@ const ConnectionListPage = () => {
         useSelector(state => state.soulSync);
     const [activeTab, setActiveTab] = useState('accepted');
     const [showCreateGroupModal, setShowCreateGroupModal] = useState(false);
+    const [showCreateCommunityModal, setShowCreateCommunityModal] = useState(false);
     const [confirmConfig, setConfirmConfig] = useState({ isOpen: false, title: '', message: '', onConfirm: () => {}, isDanger: false });
 
     useEffect(() => {
@@ -205,6 +320,19 @@ const ConnectionListPage = () => {
             }
         } catch (err) {
             console.error('Create group error:', err);
+        }
+    }, [apiCall, dispatch, navigate]);
+
+    const handleCreateCommunity = useCallback(async (communityData) => {
+        try {
+            const data = await apiCall('/communities', 'POST', communityData);
+            if (data.success) {
+                setShowCreateCommunityModal(false);
+                dispatch(triggerRefresh());
+                navigate(`/soulsync/chat/${data.conversation._id}`);
+            }
+        } catch (err) {
+            console.error('Create community error:', err);
         }
     }, [apiCall, dispatch, navigate]);
 
@@ -621,6 +749,16 @@ const ConnectionListPage = () => {
                                 <span className="text-sm">+</span> Create Group
                             </motion.button>
                         )}
+                        {activeTab === 'communities' && (
+                            <motion.button
+                                whileHover={{ scale: 1.05 }}
+                                whileTap={{ scale: 0.95 }}
+                                className="px-4 py-2 bg-primary text-background text-[10px] font-bold tracking-widest uppercase rounded-md flex items-center gap-2"
+                                onClick={() => setShowCreateCommunityModal(true)}
+                            >
+                                <span className="text-sm">+</span> Create Community
+                            </motion.button>
+                        )}
                         <Link
                             to="/soulsync"
                             className="text-xs font-bold tracking-widest uppercase text-primary border-b border-primary pb-1 hover:text-text hover:border-text transition-colors"
@@ -686,6 +824,12 @@ const ConnectionListPage = () => {
                     onClose={() => setShowCreateGroupModal(false)}
                     mutuals={connections?.accepted || []}
                     onCreate={handleCreateGroup}
+                />
+
+                <CreateCommunityModal
+                    isOpen={showCreateCommunityModal}
+                    onClose={() => setShowCreateCommunityModal(false)}
+                    onCreate={handleCreateCommunity}
                 />
 
                 <SoulSyncConfirmModal

@@ -40,6 +40,7 @@ router.get('/groups', protect, soulsyncController.getGroups);
 router.post('/groups/:groupId/leave', protect, soulsyncController.leaveGroup);
 router.get('/communities', protect, soulsyncController.getCommunities);
 router.get('/communities/discover', protect, soulsyncController.getDiscoverableCommunities);
+router.post('/communities', protect, soulsyncController.createCommunity);
 router.post('/communities/:communityId/join', protect, soulsyncController.joinCommunity);
 router.post('/communities/:communityId/leave', protect, soulsyncController.leaveCommunity);
 

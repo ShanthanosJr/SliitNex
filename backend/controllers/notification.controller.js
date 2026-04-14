@@ -61,3 +61,14 @@ exports.deleteNotification = async (req, res) => {
         res.status(500).json({ success: false, message: 'Failed to delete notification.' });
     }
 };
+/**
+ * Delete all notifications for the current user
+ */
+exports.clearAllNotifications = async (req, res) => {
+    try {
+        await Notification.deleteMany({ user: req.user.id });
+        res.json({ success: true, message: 'All notifications cleared.' });
+    } catch (error) {
+        res.status(500).json({ success: false, message: 'Failed to clear notifications.' });
+    }
+};

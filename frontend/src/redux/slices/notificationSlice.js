@@ -21,9 +21,13 @@ const notificationSlice = createSlice({
                 target.read = true;
                 state.unreadCount -= 1;
             }
+        },
+        clearNotifications: (state) => {
+            state.items = [];
+            state.unreadCount = 0;
         }
     }
 });
 
-export const { setNotifications, addNotification, markAsRead } = notificationSlice.actions;
+export const { setNotifications, addNotification, markAsRead, clearNotifications } = notificationSlice.actions;
 export default notificationSlice.reducer;
