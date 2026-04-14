@@ -6,6 +6,11 @@ import { useSoulSync } from '../../hooks/useSoulSync';
 import { fetchConnections, updateFilters, triggerRefresh } from '../../redux/slices/soulSyncSlice';
 import SoulSyncSearchBar from '../../components/soulsync/SoulSyncSearchBar';
 import SoulSyncConfirmModal from '../../components/soulsync/SoulSyncConfirmModal';
+import StoryStrip from '../../components/soulsync/StoryStrip';
+import StoryViewer from '../../components/soulsync/StoryViewer';
+import PostFeed from '../../components/soulsync/PostFeed';
+import StoryCreateModal from '../../components/soulsync/StoryCreateModal';
+import { fetchStories, fetchPosts, createStory, createPost, toggleLike, addComment, deletePost } from '../../redux/slices/soulSyncFeedSlice';
 
 // ── Components ──────────────────────────────────────────────────────────
 
@@ -279,15 +284,23 @@ const ConnectionListPage = () => {
 
     const { connections, loadingConnections: loading, needsRefresh, filters } =
         useSelector(state => state.soulSync);
+    const { stories, posts, loadingStories, loadingPosts, pagination } = 
+        useSelector(state => state.soulSyncFeed);
+    const { user: currentUser } = useSelector(state => state.auth);
+
     const [activeTab, setActiveTab] = useState('accepted');
     const [showCreateGroupModal, setShowCreateGroupModal] = useState(false);
     const [showCreateCommunityModal, setShowCreateCommunityModal] = useState(false);
     const [confirmConfig, setConfirmConfig] = useState({ isOpen: false, title: '', message: '', onConfirm: () => {}, isDanger: false });
+    const [viewingStoryAuthorId, setViewingStoryAuthorId] = useState(null);
+    const [showStoryCreateModal, setShowStoryCreateModal] = useState(false);
 
     useEffect(() => {
         if (needsRefresh) {
             dispatch(fetchConnections());
         }
+        dispatch(fetchStories());
+        dispatch(fetchPosts({ page: 1 }));
     }, [dispatch, needsRefresh]);
 
     const handleChat = useCallback((id) => navigate(`/soulsync/chat?userId=${id}`), [navigate]);
@@ -418,7 +431,21 @@ const ConnectionListPage = () => {
         });
     }, [apiCall, dispatch]);
 
+    const handleAddStory = () => {
+        setShowStoryCreateModal(true);
+    };
+
+    const handleCreateStorySubmit = (data) => {
+        dispatch(createStory(data));
+    };
+
+    const handlePostLike = (id) => dispatch(toggleLike(id));
+    const handlePostComment = (id, text) => dispatch(addComment({ postId: id, text }));
+    const handlePostDelete = (id) => dispatch(deletePost(id));
+    const handleLoadMorePosts = () => dispatch(fetchPosts({ page: pagination.page + 1 }));
+
     const tabs = [
+        { key: 'feed', label: 'Feed', count: pagination.total || 0 },
         { key: 'accepted', label: 'Mutual', count: connections?.accepted?.length || 0 },
         { key: 'pending', label: 'Pending', count: connections?.pending?.length || 0 },
         { key: 'saved', label: 'Bookmarks', count: connections?.saved?.length || 0 },
@@ -432,8 +459,25 @@ const ConnectionListPage = () => {
     const renderList = () => {
         const isGroup = activeTab === 'groups';
         const isCommunity = activeTab === 'communities';
+        const isFeed = activeTab === 'feed';
         const list = connections?.[activeTab] ?? [];
         const discoverable = isCommunity ? (connections?.discoverableCommunities || []) : [];
+
+        if (isFeed) {
+            return (
+                <PostFeed
+                    posts={posts}
+                    currentUser={currentUser}
+                    onLike={handlePostLike}
+                    onComment={handlePostComment}
+                    onDelete={handlePostDelete}
+                    onCreatePost={(data) => dispatch(createPost(data))}
+                    loading={loadingPosts}
+                    pagination={pagination}
+                    onLoadMore={handleLoadMorePosts}
+                />
+            );
+        }
 
         if (loading && list.length === 0 && discoverable.length === 0) {
             return (
@@ -768,6 +812,21 @@ const ConnectionListPage = () => {
                     </motion.div>
                 </motion.header>
 
+                {/* Stories */}
+                <motion.div
+                    className="mb-12"
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ delay: 0.25 }}
+                >
+                    <StoryStrip 
+                        stories={stories} 
+                        currentUser={currentUser} 
+                        onAddStory={handleAddStory}
+                        onViewStory={(id) => setViewingStoryAuthorId(id)}
+                    />
+                </motion.div>
+
                 {/* Search */}
                 <motion.div
                     className="mb-8"
@@ -837,6 +896,21 @@ const ConnectionListPage = () => {
                     onCancel={() => setConfirmConfig(prev => ({ ...prev, isOpen: false }))}
                 />
 
+                {/* Story Viewer */}
+                {viewingStoryAuthorId && (
+                    <StoryViewer 
+                        groups={stories} 
+                        initialAuthorId={viewingStoryAuthorId} 
+                        onClose={() => setViewingStoryAuthorId(null)} 
+                    />
+                )}
+
+                <StoryCreateModal 
+                    isOpen={showStoryCreateModal}
+                    onClose={() => setShowStoryCreateModal(false)}
+                    onCreateStory={handleCreateStorySubmit}
+                    currentUser={currentUser}
+                />
             </div>
         </div>
     );

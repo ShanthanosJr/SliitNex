@@ -18,7 +18,6 @@ const Navbar = () => {
 
     const { user, isAuthenticated } = useSelector((state) => state.auth);
     const { unreadCount } = useSelector((state) => state.notifications);
-    const { score } = useSelector((state) => state.reputation);
     const dispatch = useDispatch();
     const navigate = useNavigate();
     const location = useLocation();
@@ -225,9 +224,9 @@ const Navbar = () => {
                                     title="Your trust score is calculated based on your activity and community feedback">
                                     <div className="flex items-center">
                                         <span className="font-serif text-primary mr-2 text-lg">T</span>
-                                        <span className="font-semibold text-text-secondary">{score || 100}</span>
+                                        <span className="font-semibold text-text-secondary">{user?.trustScore ?? 50}</span>
                                     </div>
-                                    <Badge score={score} size="sm" />
+                                    <Badge score={user?.reputationScore ?? 100} size="sm" />
                                 </div>
                             )}
 
@@ -254,8 +253,8 @@ const Navbar = () => {
                                             <div className="px-6 py-3 border-b border-divider/30 mb-3">
                                                 <div className="font-serif text-lg text-primary font-light">{user?.firstName} {user?.lastName}</div>
                                                 <div className="flex items-center justify-between mt-2">
-                                                    <div className="text-sm text-text-muted">Trust: <span className="text-primary font-semibold">{score || 100}</span></div>
-                                                    <Badge score={score} size="sm" />
+                                                    <div className="text-sm text-text-muted">Trust: <span className="text-primary font-semibold">{user?.trustScore ?? 50}</span></div>
+                                                    <Badge score={user?.reputationScore ?? 100} size="sm" />
                                                 </div>
                                             </div>
                                             <div className="space-y-1">

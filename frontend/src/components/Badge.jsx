@@ -2,11 +2,11 @@ import React from 'react';
 
 const Badge = ({ score = 0, size = 'md' }) => {
     const getBadgeConfig = (s) => {
-        if (s >= 1001) return { label: 'Elite', color: 'text-[#E5E4E2]', bg: 'bg-[#E5E4E2]/10', border: 'border-[#E5E4E2]/20', icon: '✦', glow: 'shadow-[0_0_15px_rgba(229,228,226,0.3)]' };
-        if (s >= 751) return { label: 'Diamond', color: 'text-[#B9F2FF]', bg: 'bg-[#B9F2FF]/10', border: 'border-[#B9F2FF]/20', icon: '💎', glow: 'shadow-[0_0_12px_rgba(185,242,255,0.2)]' };
-        if (s >= 501) return { label: 'Platinum', color: 'text-[#E5E4E2]', bg: 'bg-[#E5E4E2]/5', border: 'border-[#E5E4E2]/20', icon: '💍', glow: 'shadow-[0_0_10px_rgba(229,228,226,0.1)]' };
-        if (s >= 251) return { label: 'Gold', color: 'text-[#FFD700]', bg: 'bg-[#FFD700]/10', border: 'border-[#FFD700]/20', icon: '🏆', glow: '' };
-        if (s >= 101) return { label: 'Silver', color: 'text-[#C0C0C0]', bg: 'bg-[#C0C0C0]/10', border: 'border-[#C0C0C0]/20', icon: '🛡️', glow: '' };
+        if (s >= 2501) return { label: 'Elite', color: 'text-[#A855F7]', bg: 'bg-[#A855F7]/10', border: 'border-[#A855F7]/30', icon: '✦', glow: 'shadow-[0_0_20px_rgba(168,85,247,0.4)]' };
+        if (s >= 1501) return { label: 'Diamond', color: 'text-[#00E5FF]', bg: 'bg-[#00E5FF]/10', border: 'border-[#00E5FF]/30', icon: '💎', glow: 'shadow-[0_0_15px_rgba(0,229,255,0.3)]' };
+        if (s >= 1001) return { label: 'Platinum', color: 'text-[#E2E8F0]', bg: 'bg-[#E2E8F0]/10', border: 'border-[#E2E8F0]/30', icon: '💍', glow: 'shadow-[0_0_10px_rgba(226,232,240,0.2)]' };
+        if (s >= 501) return { label: 'Gold', color: 'text-[#FACC15]', bg: 'bg-[#FACC15]/10', border: 'border-[#FACC15]/30', icon: '🏆', glow: 'shadow-[0_0_8px_rgba(250,204,21,0.2)]' };
+        if (s >= 201) return { label: 'Silver', color: 'text-[#94A3B8]', bg: 'bg-[#94A3B8]/10', border: 'border-[#94A3B8]/20', icon: '🛡️', glow: '' };
         return { label: 'Bronze', color: 'text-[#CD7F32]', bg: 'bg-[#CD7F32]/10', border: 'border-[#CD7F32]/20', icon: '🎖️', glow: '' };
     };
 

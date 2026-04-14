@@ -3,6 +3,8 @@ const User = require('../models/User');
 const Conversation = require('../models/Conversation');
 const Message = require('../models/Message');
 const Community = require('../models/Community');
+const Story = require('../models/Story');
+const Post = require('../models/Post');
 const { createNotification } = require('../utils/notification');
 const { addReputation } = require('../utils/reputation');
 const { encryptMessage, decryptMessage } = require('../utils/crypto');
@@ -1150,6 +1152,7 @@ exports.uploadMedia = async (req, res) => {
             // For now, we'll use local storage with a simple URL
             const fileUrl = `/uploads/${file.filename}`;
             const fileType = file.mimetype.startsWith('image/') ? 'image' :
+                file.mimetype.startsWith('video/') ? 'video' :
                 file.mimetype.startsWith('audio/') ? 'audio' : 'document';
 
             uploadedFiles.push({
@@ -1402,6 +1405,225 @@ exports.leaveCommunity = async (req, res) => {
         }
 
         res.json({ success: true, message: `Left ${community.name}` });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+// --- Story Feed Controllers ---
+
+exports.createStory = async (req, res) => {
+    try {
+        const { mediaUrl, mediaType, caption } = req.body;
+        if (!mediaUrl || !mediaType) {
+            return res.status(400).json({ success: false, message: 'Media URL and type are required' });
+        }
+
+        const story = await Story.create({
+            author: req.user._id,
+            media: { url: mediaUrl, type: mediaType },
+            caption,
+            expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000)
+        });
+
+        await addReputation(req.user._id, 5, 'Shared a story on Soul-Sync', 'Soul-Sync');
+
+        res.status(201).json({ success: true, story });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+exports.getStories = async (req, res) => {
+    try {
+        const userId = req.user._id;
+        const user = await User.findById(userId).select('connections');
+        const acceptedConnections = user.connections
+            .filter(c => c.status === 'accepted')
+            .map(c => c.userId);
+
+        // Include self and mutual connections
+        const authors = [userId, ...acceptedConnections];
+
+        const stories = await Story.find({
+            author: { $in: authors },
+            expiresAt: { $gt: new Date() }
+        })
+        .populate('author', 'firstName lastName profilePicture isIncognito incognitoAlias incognitoAvatar')
+        .sort({ createdAt: 1 });
+
+        // Group stories by author
+        const grouped = stories.reduce((acc, story) => {
+            const authorId = story.author._id.toString();
+            if (!acc[authorId]) {
+                acc[authorId] = {
+                    author: sanitizeUser(story.author),
+                    stories: []
+                };
+            }
+            acc[authorId].stories.push(story);
+            return acc;
+        }, {});
+
+        res.json({ success: true, grouped: Object.values(grouped) });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+// --- Post Feed Controllers ---
+
+exports.createPost = async (req, res) => {
+    try {
+        const { text, media, visibility } = req.body;
+        if (!text) {
+            return res.status(400).json({ success: false, message: 'Post text is required' });
+        }
+
+        const post = await Post.create({
+            author: req.user._id,
+            text,
+            media: media || [],
+            visibility: visibility || 'connections'
+        });
+
+        await addReputation(req.user._id, 15, 'Published a post on Soul-Sync', 'Soul-Sync');
+
+        res.status(201).json({ success: true, post });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+exports.getPosts = async (req, res) => {
+    try {
+        const page = parseInt(req.query.page) || 1;
+        const limit = parseInt(req.query.limit) || 10;
+        const skip = (page - 1) * limit;
+
+        const userId = req.user._id;
+        const user = await User.findById(userId).select('connections');
+        const acceptedConnections = user.connections
+            .filter(c => c.status === 'accepted')
+            .map(c => c.userId);
+
+        const authors = [userId, ...acceptedConnections];
+
+        const posts = await Post.find({ author: { $in: authors } })
+            .populate('author', 'firstName lastName profilePicture isIncognito incognitoAlias incognitoAvatar')
+            .populate('comments.userId', 'firstName lastName profilePicture isIncognito incognitoAlias incognitoAvatar')
+            .sort({ createdAt: -1 })
+            .skip(skip)
+            .limit(limit);
+
+        const sanitizedPosts = posts.map(post => {
+            const p = post.toObject();
+            p.author = sanitizeUser(p.author);
+            p.comments = p.comments.map(c => ({
+                ...c,
+                userId: sanitizeUser(c.userId)
+            }));
+            return p;
+        });
+
+        const total = await Post.countDocuments({ author: { $in: authors } });
+
+        res.json({
+            success: true,
+            posts: sanitizedPosts,
+            pagination: {
+                total,
+                page,
+                pages: Math.ceil(total / limit)
+            }
+        });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+exports.toggleLikePost = async (req, res) => {
+    try {
+        const post = await Post.findById(req.params.id);
+        if (!post) return res.status(404).json({ success: false, message: 'Post not found' });
+
+        const isLiked = post.likes.includes(req.user._id);
+        if (isLiked) {
+            post.likes = post.likes.filter(id => id.toString() !== req.user._id.toString());
+        } else {
+            post.likes.push(req.user._id);
+            // Notify author if it's not their own post
+            if (post.author.toString() !== req.user._id.toString()) {
+                await createNotification(
+                    post.author,
+                    'New Like! ❤️',
+                    `${req.user.firstName} liked your post.`,
+                    'Soul-Sync',
+                    req.io,
+                    `/soulsync/feed`
+                );
+            }
+        }
+
+        await post.save();
+        res.json({ success: true, isLiked: !isLiked, likeCount: post.likes.length });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+exports.commentPost = async (req, res) => {
+    try {
+        const { text } = req.body;
+        if (!text) return res.status(400).json({ success: false, message: 'Comment text is required' });
+
+        const post = await Post.findById(req.params.id);
+        if (!post) return res.status(404).json({ success: false, message: 'Post not found' });
+
+        const comment = {
+            userId: req.user._id,
+            text,
+            createdAt: new Date()
+        };
+
+        post.comments.push(comment);
+        await post.save();
+
+        // Notify author if it's not their own post
+        if (post.author.toString() !== req.user._id.toString()) {
+            await createNotification(
+                post.author,
+                'New Comment! 💬',
+                `${req.user.firstName} commented: "${text.substring(0, 20)}..."`,
+                'Soul-Sync',
+                req.io,
+                `/soulsync/feed`
+            );
+        }
+
+        const populatedPost = await Post.findById(post._id)
+            .populate('comments.userId', 'firstName lastName profilePicture isIncognito incognitoAlias incognitoAvatar');
+        
+        const lastComment = populatedPost.comments[populatedPost.comments.length - 1].toObject();
+        lastComment.userId = sanitizeUser(lastComment.userId);
+
+        res.json({ success: true, comment: lastComment });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+exports.deletePost = async (req, res) => {
+    try {
+        const post = await Post.findById(req.params.id);
+        if (!post) return res.status(404).json({ success: false, message: 'Post not found' });
+
+        if (post.author.toString() !== req.user._id.toString()) {
+            return res.status(403).json({ success: false, message: 'Unauthorized' });
+        }
+
+        await Post.findByIdAndDelete(req.params.id);
+        res.json({ success: true, message: 'Post deleted successfully' });
     } catch (error) {
         res.status(500).json({ success: false, message: error.message });
     }
