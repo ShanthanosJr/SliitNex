@@ -80,7 +80,7 @@ const Dashboard = () => {
                             transition={{ duration: 0.8, delay: 0.2, ease: [0.25, 0.46, 0.45, 0.94] }}
                             className="font-serif text-6xl md:text-7xl lg:text-8xl font-normal text-primary leading-[1.1] mb-8"
                         >
-                            Refined.<br/>Unified.<br/>Yours.
+                            Refined.<br />Unified.<br />Yours.
                         </motion.h1>
 
                         <motion.p
@@ -125,7 +125,7 @@ const Dashboard = () => {
                         className="lg:col-span-7 relative h-[600px] w-full"
                     >
                         <div className="absolute inset-0 bg-surface shadow-soft rounded-[2px] overflow-hidden">
-                            <img src="/images/dashboard/hero.png" alt="Minimalist warm interior" className="w-full h-full object-cover opacity-90 hover:opacity-100 transition-opacity duration-1000" />
+                            <img src="/images/dashboard/SLIITNEX_hero.png" alt="Minimalist warm interior" className="w-full h-full object-cover opacity-90 hover:opacity-100 transition-opacity duration-1000" />
                         </div>
                     </motion.div>
                 </div>
@@ -135,14 +135,14 @@ const Dashboard = () => {
             <section className="py-32 px-6 md:px-12 lg:px-24 bg-soft-surface w-full">
                 <div className="mx-auto grid grid-cols-1 md:grid-cols-2 gap-20 items-center lg:max-w-[1400px]">
                     <FadeInSection delay={0} direction="right" className="order-2 md:order-1 relative h-[500px]">
-                        <img src="/images/dashboard/collage_1.png" alt="Abstract texture" className="w-[85%] h-[90%] object-cover shadow-strong absolute bottom-0 left-0" />
+                        <img src="/images/dashboard/SLIITNEX_synergy.png" alt="Abstract texture" className="w-[85%] h-[90%] object-cover shadow-strong absolute bottom-0 left-0" />
                         <div className="absolute top-0 right-0 w-[60%] h-[70%] bg-surface border border-divider shadow-soft flex items-center justify-center p-8">
                             <p className="font-serif italic text-2xl text-primary text-center">"A quiet space amidst the noise."</p>
                         </div>
                     </FadeInSection>
                     <FadeInSection delay={0.15} direction="left" className="order-1 md:order-2 flex flex-col justify-center">
                         <span className="text-[10px] font-bold tracking-[0.2em] uppercase text-text-muted mb-4">Philosophy</span>
-                        <h2 className="font-serif text-4xl md:text-5xl text-primary mb-8 leading-tight">Design that<br/>respects your focus.</h2>
+                        <h2 className="font-serif text-4xl md:text-5xl text-primary mb-8 leading-tight">Design that<br />respects your focus.</h2>
                         <p className="text-text-secondary leading-relaxed font-light mb-6">
                             SLIITNEX abandons the chaotic, fragmented app experiences of the past. We bring commerce, collaboration, and connection under one luxurious, intentional roof.
                         </p>
@@ -239,7 +239,7 @@ const Dashboard = () => {
                         className="grid grid-cols-1 md:grid-cols-12 gap-8 h-auto md:h-[600px]"
                     >
                         <motion.div variants={staggerItem} className="md:col-span-7 h-[400px] md:h-full relative overflow-hidden group">
-                            <img src="/images/dashboard/feature_room.png" alt="Luxurious reading room" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-1000 ease-out" />
+                            <img src="/images/dashboard/SLIITNEX_unimart.png" alt="Luxurious reading room" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-1000 ease-out" />
                             <div className="absolute inset-0 bg-primary/10 group-hover:bg-transparent transition-colors duration-700"></div>
                             <div className="absolute bottom-8 left-8 bg-surface/90 backdrop-blur-sm p-6 max-w-xs">
                                 <h4 className="font-serif text-xl text-primary mb-2">Space to Think</h4>
@@ -247,7 +247,7 @@ const Dashboard = () => {
                             </div>
                         </motion.div>
                         <motion.div variants={staggerItem} className="md:col-span-5 h-[400px] md:h-full relative overflow-hidden group">
-                            <img src="/images/dashboard/feature_abstract.png" alt="Soft taupe gradient" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-1000 ease-out" />
+                            <img src="/images/dashboard/SLIITNEX_soulsync.png" alt="Soft taupe gradient" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-1000 ease-out" />
                             <div className="absolute inset-0 bg-primary/10 group-hover:bg-transparent transition-colors duration-700"></div>
                             <div className="absolute top-8 right-8 text-right flex flex-col items-end">
                                 <span className="text-[10px] font-bold uppercase tracking-widest text-text bg-surface px-3 py-1">Editorial</span>
@@ -269,7 +269,7 @@ const Dashboard = () => {
                                 to="/soulsync"
                                 className="cursor-pointer inline-block px-10 py-5 bg-primary text-background text-sm font-bold uppercase tracking-widest hover:shadow-strong transition-all duration-500 mb-24"
                             >
-                                Explore Soul-Sync
+                                Explore SLIITNEX
                             </Link>
                         </motion.div>
                     </FadeInSection>
@@ -282,6 +282,7 @@ const Dashboard = () => {
                             <Link to="/unimart" className="hover:text-primary transition-colors">Uni-Mart</Link>
                             <Link to="/marketplace" className="hover:text-primary transition-colors">Marketplace</Link>
                             <Link to="/synergy" className="hover:text-primary transition-colors">Synergy</Link>
+                            <Link to="/soulsync" className="hover:text-primary transition-colors">Soul-Sync</Link>
                         </div>
                     </div>
                 </div>
