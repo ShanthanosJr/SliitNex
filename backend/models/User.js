@@ -132,6 +132,10 @@ const UserSchema = new mongoose.Schema({
         min: 0,
         max: 100
     },
+    isVerified: {
+        type: Boolean,
+        default: false
+    },
     blockedUsers: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
     themePrefs: {
         type: themePrefferenceSchema,
@@ -160,10 +164,18 @@ const UserSchema = new mongoose.Schema({
 }, { timestamps: true });
 
 UserSchema.pre('save', async function() {
-    if (!this.isModified('password')) return;
-    
-    const salt = await bcrypt.genSalt(10);
-    this.password = await bcrypt.hash(this.password, salt);
+    // 1. Handle Password hashing
+    if (this.isModified('password')) {
+        const salt = await bcrypt.genSalt(10);
+        this.password = await bcrypt.hash(this.password, salt);
+    }
+
+    // 2. Handle Verification Boost (Plan: Trust Score jump to 80 on verification)
+    if (this.isModified('isVerified') && this.isVerified === true) {
+        if (this.trustScore < 80) {
+            this.trustScore = 80;
+        }
+    }
 });
 
 UserSchema.methods.matchPassword = async function (enteredPassword) {

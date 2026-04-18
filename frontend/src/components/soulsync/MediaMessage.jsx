@@ -1,6 +1,42 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 
+export const StoryReplyContext = ({ storyReply, isMe }) => {
+    // Guard against empty Mongoose subdocuments ({}) that have no real story data
+    if (!storyReply || (!storyReply.storyId && !storyReply.mediaUrl)) return null;
+
+    return (
+        <div className={`mb-3 p-3 rounded-[14px] border-l-[3px] flex items-center gap-3 overflow-hidden backdrop-blur-md transition-all
+            ${isMe 
+                ? 'bg-black/10 border-white/40' 
+                : 'bg-primary/5 border-primary/50'}`}
+        >
+            {storyReply.mediaUrl && (
+                <div className="w-11 h-11 rounded-lg overflow-hidden bg-background/20 shrink-0 border border-divider/20">
+                    {storyReply.mediaType === 'video' ? (
+                        <div className="w-full h-full flex items-center justify-center bg-black/20">
+                            <span className="text-sm">🎥</span>
+                        </div>
+                    ) : (
+                        <img src={storyReply.mediaUrl} alt="" className="w-full h-full object-cover" />
+                    )}
+                </div>
+            )}
+            <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-1.5 mb-1">
+                    <div className={`w-1.5 h-1.5 rounded-full ${isMe ? 'bg-white/40' : 'bg-primary/40'}`} />
+                    <p className={`text-[9px] font-bold uppercase tracking-[0.15em] ${isMe ? 'text-white/70' : 'text-primary'}`}>
+                        {isMe ? 'You replied to their story' : 'Replied to your story'}
+                    </p>
+                </div>
+                <p className={`text-xs italic truncate line-clamp-1 ${isMe ? 'text-white/80' : 'text-text-muted'}`}>
+                    {storyReply.caption || "View story glimpse..."}
+                </p>
+            </div>
+        </div>
+    );
+};
+
 const MediaMessage = ({ message, isMe }) => {
     const [showLightbox, setShowLightbox] = useState(false);
     const [selectedImageIndex, setSelectedImageIndex] = useState(0);
@@ -156,6 +192,7 @@ const MediaMessage = ({ message, isMe }) => {
 
     return (
         <>
+            <StoryReplyContext storyReply={message.storyReply} isMe={isMe} />
             {message.type === 'image' && renderImageMessage()}
             {message.type === 'document' && renderDocumentMessage()}
             {message.type === 'audio' && renderAudioMessage()}

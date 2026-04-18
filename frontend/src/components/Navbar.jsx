@@ -271,7 +271,7 @@ const Navbar = () => {
                                                     Connections
                                                 </Link>
                                                 <Link
-                                                    to="/"
+                                                    to="/soulsync/profile"
                                                     className="block px-6 py-3 text-base text-text-secondary hover:text-text hover:bg-soft-surface/80 transition-all duration-300"
                                                 >
                                                     Settings

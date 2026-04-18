@@ -155,10 +155,15 @@ exports.updateProfile = async (req, res) => {
 
         // Music fields
         if (favoriteGenres !== undefined) {
-            updates.favoriteGenres = Array.isArray(favoriteGenres) ? favoriteGenres : (favoriteGenres ? favoriteGenres.split(',').map(g => g.trim()).filter(Boolean) : []);
+            let genres = favoriteGenres;
+            try { if (typeof genres === 'string' && (genres.startsWith('[') || genres.startsWith('{'))) genres = JSON.parse(genres); } catch (e) {}
+            updates.favoriteGenres = Array.isArray(genres) ? genres : (genres ? String(genres).split(',').map(g => g.trim()).filter(Boolean) : []);
         }
+
         if (favoriteArtists !== undefined) {
-            updates.favoriteArtists = Array.isArray(favoriteArtists) ? favoriteArtists : (favoriteArtists ? favoriteArtists.split(',').map(a => a.trim()).filter(Boolean) : []);
+            let artists = favoriteArtists;
+            try { if (typeof artists === 'string' && (artists.startsWith('[') || artists.startsWith('{'))) artists = JSON.parse(artists); } catch (e) {}
+            updates.favoriteArtists = Array.isArray(artists) ? artists : (artists ? String(artists).split(',').map(a => a.trim()).filter(Boolean) : []);
         }
         if (favoriteTracks !== undefined) {
             try {
@@ -503,7 +508,8 @@ exports.sendMessage = async (req, res) => {
             fileName,
             fileSize,
             duration,
-            music: type === 'music' ? req.body.music : undefined
+            music: type === 'music' ? req.body.music : undefined,
+            storyReply: req.body.storyReply // storyId, mediaUrl, mediaType, caption
         });
 
         // Update conversation last updated
@@ -514,6 +520,12 @@ exports.sendMessage = async (req, res) => {
         const msgDoc = { ...message._doc };
         if (type === 'text' && content) {
             msgDoc.content = content;
+        }
+        // Remove storyReply if it has no meaningful data (Mongoose initialises subdocuments
+        // as empty objects {} which causes the frontend to show the story-reply banner on
+        // every subsequent message in the same conversation).
+        if (!msgDoc.storyReply || !msgDoc.storyReply.storyId) {
+            delete msgDoc.storyReply;
         }
 
         // Emit via Socket.IO
@@ -623,10 +635,6 @@ exports.swipeProfile = async (req, res) => {
                     console.log('Added accepted connection for target user');
                 }
 
-                // Bump trust scores slightly for mutual connection
-                currentUser.trustScore = Math.min(100, (currentUser.trustScore || 50) + 2);
-                targetUser.trustScore = Math.min(100, (targetUser.trustScore || 50) + 2);
-
                 // Add Reputation points (+25 for mutual match)
                 await addReputation(currentUser._id, 25, `New match with ${targetUser.firstName}`, 'Soul-Sync');
                 await addReputation(targetUser._id, 25, `New match with ${currentUser.firstName}`, 'Soul-Sync');
@@ -692,7 +700,7 @@ exports.getConnections = async (req, res) => {
     try {
         const user = await User.findById(req.user._id).populate({
             path: 'connections.userId',
-            select: 'firstName lastName age year semester profilePicture isIncognito incognitoAlias incognitoAvatar trustScore interests hobbies vibeTags relationshipGoals connections'
+            select: 'firstName lastName age year semester profilePicture isIncognito incognitoAlias incognitoAvatar trustScore interests hobbies vibeTags relationshipGoals connections favoriteGenres favoriteArtists favoriteTracks musicProfileUrl'
         });
 
         if (!user) {
@@ -712,7 +720,7 @@ exports.getConnections = async (req, res) => {
         // Populate saved profiles without filters first
         if (user.savedProfiles && user.savedProfiles.length > 0) {
             const populatedSaved = await User.find({ _id: { $in: user.savedProfiles } })
-                .select('firstName lastName age year semester profilePicture isIncognito incognitoAlias incognitoAvatar trustScore interests hobbies vibeTags relationshipGoals connections');
+                .select('firstName lastName age year semester profilePicture isIncognito incognitoAlias incognitoAvatar trustScore interests hobbies vibeTags relationshipGoals connections favoriteGenres favoriteArtists favoriteTracks musicProfileUrl');
 
             // Apply search filters to the populated array
             let filteredSaved = populatedSaved;

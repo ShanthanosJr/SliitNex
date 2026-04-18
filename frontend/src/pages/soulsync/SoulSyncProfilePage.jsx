@@ -452,17 +452,19 @@ const SoulSyncProfilePage = () => {
                             )}
 
                             {/* Top Artists */}
-                            {profile.favoriteArtists && profile.favoriteArtists.length > 0 && (
+                            {(profile.favoriteArtists && profile.favoriteArtists.length > 0) ? (
                                 <div className="mb-6">
                                     <span className="text-[10px] font-bold uppercase text-text-muted mb-3 block opacity-70">Top Artists</span>
                                     <div className="space-y-1">
-                                        {profile.favoriteArtists.slice(0, 3).map((artist, idx) => (
+                                        {profile.favoriteArtists.filter(Boolean).slice(0, 5).map((artist, idx) => (
                                             <p key={idx} className="text-sm text-text-secondary font-serif italic">
-                                                {artist}
+                                                {typeof artist === 'string' ? artist : (artist.name || artist.title || 'Unknown Artist')}
                                             </p>
                                         ))}
                                     </div>
                                 </div>
+                            ) : (
+                                profile.favoriteArtists && console.log('[ProfileView Debug] favoriteArtists existed but length was 0:', profile.favoriteArtists)
                             )}
 
                             {/* Favorite Tracks */}
