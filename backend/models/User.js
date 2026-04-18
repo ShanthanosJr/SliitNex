@@ -129,8 +129,7 @@ const UserSchema = new mongoose.Schema({
     trustScore: {
         type: Number,
         default: 50,
-        min: 0,
-        max: 100
+        min: 0
     },
     isVerified: {
         type: Boolean,

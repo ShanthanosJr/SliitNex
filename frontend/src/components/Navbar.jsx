@@ -221,12 +221,12 @@ const Navbar = () => {
                             {/* Trust Score & Badge */}
                             {isAuthenticated && (
                                 <div className="hidden sm:flex items-center gap-3 px-4 py-2 border border-divider/40 rounded-full text-sm font-medium hover:border-primary/50 transition-all duration-300 cursor-help bg-surface/40 backdrop-blur-md shadow-sm"
-                                    title="Your trust score is calculated based on your activity and community feedback">
+                                    title="Your trust score grows with every interaction — messages, matches, posts & more">
                                     <div className="flex items-center">
                                         <span className="font-serif text-primary mr-2 text-lg">T</span>
                                         <span className="font-semibold text-text-secondary">{user?.trustScore ?? 50}</span>
                                     </div>
-                                    <Badge score={user?.reputationScore ?? 100} size="sm" />
+                                    <Badge score={user?.trustScore ?? 50} size="sm" />
                                 </div>
                             )}
 
@@ -254,7 +254,7 @@ const Navbar = () => {
                                                 <div className="font-serif text-lg text-primary font-light">{user?.firstName} {user?.lastName}</div>
                                                 <div className="flex items-center justify-between mt-2">
                                                     <div className="text-sm text-text-muted">Trust: <span className="text-primary font-semibold">{user?.trustScore ?? 50}</span></div>
-                                                    <Badge score={user?.reputationScore ?? 100} size="sm" />
+                                                    <Badge score={user?.trustScore ?? 50} size="sm" />
                                                 </div>
                                             </div>
                                             <div className="space-y-1">

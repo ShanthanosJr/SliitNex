@@ -278,7 +278,7 @@ const ChatWindow = ({ conversationId, targetUserId, onConversationCreated }) => 
                                             )}
                                         </div>
                                     )}
-                                    <div className="relative max-w-[75%]">
+                                    <div className="relative max-w-[75%] overflow-visible">
                                         {!isMe && (isGroup || isCommunity) && (
                                             <p className="text-[9px] font-bold text-primary/60 ml-2 mb-1 uppercase tracking-widest">
                                                 {msg.sender?.firstName}
@@ -323,6 +323,7 @@ const ChatWindow = ({ conversationId, targetUserId, onConversationCreated }) => 
                                             messageId={msg._id}
                                             reactions={msg.reactions || []}
                                             onReactionUpdate={handleReactionUpdate}
+                                            isMe={isMe}
                                         />
                                     </div>
                                 </div>
