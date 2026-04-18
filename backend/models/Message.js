@@ -21,7 +21,13 @@ const MessageSchema = new mongoose.Schema({
         userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
         emoji: { type: String, required: true },
         createdAt: { type: Date, default: Date.now }
-    }]
+    }],
+    storyReply: {
+        storyId: { type: mongoose.Schema.Types.ObjectId, ref: 'Story' },
+        mediaUrl: String,
+        mediaType: { type: String, enum: ['image', 'video'] },
+        caption: String
+    }
 }, { timestamps: true });
 
 // Middleware to encrypt before save

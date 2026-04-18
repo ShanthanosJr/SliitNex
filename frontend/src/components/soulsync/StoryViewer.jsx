@@ -2,12 +2,14 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, ChevronLeft, ChevronRight, MoreHorizontal, Trash2 } from 'lucide-react';
 
-const StoryViewer = ({ groups, initialAuthorId, currentUser, onDelete, onClose }) => {
+const StoryViewer = ({ groups, initialAuthorId, currentUser, onDelete, onClose, onReply }) => {
     const [groupIndex, setGroupIndex] = useState(
         groups.findIndex(g => g.author._id === initialAuthorId) || 0
     );
     const [storyIndex, setStoryIndex] = useState(0);
     const [progress, setProgress] = useState(0);
+    const [replyText, setReplyText] = useState('');
+    const [isInputFocused, setIsInputFocused] = useState(false);
 
     const currentGroup = groups[groupIndex];
     const currentStory = currentGroup?.stories[storyIndex];
@@ -38,6 +40,8 @@ const StoryViewer = ({ groups, initialAuthorId, currentUser, onDelete, onClose }
     }, [storyIndex, groupIndex, groups]);
 
     useEffect(() => {
+        if (isInputFocused) return; // Pause timer when replying
+
         const interval = setInterval(() => {
             setProgress(prev => {
                 if (prev >= 100) {
@@ -46,10 +50,19 @@ const StoryViewer = ({ groups, initialAuthorId, currentUser, onDelete, onClose }
                 }
                 return prev + 1;
             });
-        }, 50); // 5 seconds per story (100 * 50ms)
+        }, 50); // 5 seconds per story
 
         return () => clearInterval(interval);
-    }, [nextStory, storyIndex, groupIndex]);
+    }, [nextStory, storyIndex, groupIndex, isInputFocused]);
+
+    const handleSendReply = (e) => {
+        e?.preventDefault();
+        if (!replyText.trim() || !onReply) return;
+        
+        onReply(currentGroup.author._id, currentStory, replyText);
+        setReplyText('');
+        setIsInputFocused(false);
+    };
 
     if (!currentGroup || !currentStory) return null;
 
@@ -87,7 +100,7 @@ const StoryViewer = ({ groups, initialAuthorId, currentUser, onDelete, onClose }
                     </div>
 
                     {/* Header */}
-                    <div className="absolute top-8 left-4 right-4 z-20 flex items-center justify-between">
+                    <div className="absolute top-10 left-4 right-4 z-20 flex items-center justify-between">
                         <div className="flex items-center gap-3">
                             <div className="w-10 h-10 rounded-full border-2 border-white overflow-hidden bg-surface">
                                 <img src={currentGroup.author.profilePicture} alt="" className="w-full h-full object-cover" />
@@ -103,8 +116,6 @@ const StoryViewer = ({ groups, initialAuthorId, currentUser, onDelete, onClose }
                                     onClick={(e) => {
                                         e.stopPropagation();
                                         onDelete(currentStory._id);
-                                        // The slice will update the groups prop, 
-                                        // but we should probably trigger a transition or close here
                                         if (currentGroup.stories.length === 1) {
                                             onClose();
                                         } else {
@@ -145,10 +156,37 @@ const StoryViewer = ({ groups, initialAuthorId, currentUser, onDelete, onClose }
 
                     {/* Caption Overlay */}
                     {currentStory.caption && (
-                        <div className="absolute bottom-10 inset-x-0 z-20 px-6 py-8 bg-gradient-to-t from-black/80 to-transparent">
+                        <div className="absolute bottom-24 inset-x-0 z-20 px-6 py-8 bg-gradient-to-t from-black/80 to-transparent">
                             <p className="text-white text-sm text-center font-serif leading-relaxed italic">
                                 "{currentStory.caption}"
                             </p>
+                        </div>
+                    )}
+
+                    {/* Reply Input (WhatsApp style) */}
+                    {currentGroup.author._id !== currentUser._id && (
+                        <div className="absolute bottom-6 inset-x-0 z-[30] px-4 flex items-center gap-2">
+                            <form 
+                                onSubmit={handleSendReply}
+                                className="flex-1 flex items-center gap-2 bg-white/10 backdrop-blur-md border border-white/20 rounded-full px-4 py-2"
+                            >
+                                <input 
+                                    type="text"
+                                    value={replyText}
+                                    onChange={(e) => setReplyText(e.target.value)}
+                                    onFocus={() => setIsInputFocused(true)}
+                                    onBlur={() => !replyText && setIsInputFocused(false)}
+                                    placeholder="Reply to story..."
+                                    className="flex-1 bg-transparent border-none outline-none text-white text-sm placeholder:text-white/60"
+                                />
+                                <button 
+                                    type="submit"
+                                    disabled={!replyText.trim()}
+                                    className="p-1 text-white hover:text-primary transition-colors disabled:opacity-30"
+                                >
+                                    <ChevronRight size={24} />
+                                </button>
+                            </form>
                         </div>
                     )}
                 </motion.div>

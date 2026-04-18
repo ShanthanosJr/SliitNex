@@ -8,7 +8,7 @@ import SuggestedOpeners from './SuggestedOpeners';
 import EmojiPicker from './EmojiPicker';
 import MediaUpload from './MediaUpload';
 import VoiceRecorder from './VoiceRecorder';
-import MediaMessage from './MediaMessage';
+import MediaMessage, { StoryReplyContext } from './MediaMessage';
 import MessageReactions from './MessageReactions';
 
 // Normalise sender field: can be a string ID or a populated { _id, ... } object
@@ -286,7 +286,10 @@ const ChatWindow = ({ conversationId, targetUserId, onConversationCreated }) => 
                                         )}
                                         <div className={`px-6 py-4 shadow-sm transition-all duration-300 ${isMe ? 'bg-primary text-background rounded-[20px] rounded-br-[4px]' : 'bg-soft-surface text-text rounded-[20px] rounded-bl-[4px] border border-divider/40'}`}>
                                             {(!msg.type || msg.type === 'text') && msg.content ? (
-                                                <p className="text-sm font-light leading-relaxed">{msg.content}</p>
+                                                <>
+                                                    <StoryReplyContext storyReply={msg.storyReply} isMe={isMe} />
+                                                    <p className="text-sm font-light leading-relaxed">{msg.content}</p>
+                                                </>
                                             ) : (msg.type === 'image' || msg.type === 'document' || msg.type === 'audio') ? (
                                                 <MediaMessage message={msg} isMe={isMe} />
                                             ) : msg.type === 'music' ? (

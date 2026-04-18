@@ -445,6 +445,30 @@ const ConnectionListPage = () => {
     const handleLoadMorePosts = () => dispatch(fetchPosts({ page: pagination.page + 1 }));
     const handleStoryDelete = (id) => dispatch(deleteStory(id));
 
+    const handleStoryReply = useCallback(async (authorId, story, text) => {
+        try {
+            const payload = {
+                receiverId: authorId,
+                content: text,
+                type: 'text',
+                storyReply: {
+                    storyId: story._id,
+                    mediaUrl: story.media.url,
+                    mediaType: story.media.type,
+                    caption: story.caption
+                }
+            };
+            const data = await apiCall('/conversations/message', 'POST', payload);
+            if (data.success) {
+                // We don't necessarily want to navigate away, just show success
+                console.log('Story reply sent');
+                setViewingStoryAuthorId(null); // Close viewer after reply
+            }
+        } catch (err) {
+            console.error('Story reply error:', err);
+        }
+    }, [apiCall]);
+
     const tabs = [
         { key: 'feed', label: 'Feed', count: pagination.total || 0 },
         { key: 'accepted', label: 'Mutual', count: connections?.accepted?.length || 0 },
@@ -911,6 +935,7 @@ const ConnectionListPage = () => {
                         currentUser={currentUser}
                         onDelete={handleStoryDelete}
                         onClose={() => setViewingStoryAuthorId(null)} 
+                        onReply={handleStoryReply}
                     />
                 )}
 

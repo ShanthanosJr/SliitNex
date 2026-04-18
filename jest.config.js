@@ -1,7 +1,7 @@
 module.exports = {
     testEnvironment: 'node',
     rootDir: '.',
-    testMatch: ['<rootDir>/tests/unimart.spec.js'],
+    testMatch: ['<rootDir>/tests/unimart.spec.js', '<rootDir>/tests/soulsync_backend.spec.js'],
     moduleDirectories: ['node_modules', 'backend/node_modules'],
     coveragePathIgnorePatterns: ['/node_modules/'],
     collectCoverageFrom: [
