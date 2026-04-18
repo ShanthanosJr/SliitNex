@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, ChevronLeft, ChevronRight, MoreHorizontal } from 'lucide-react';
+import { X, ChevronLeft, ChevronRight, MoreHorizontal, Trash2 } from 'lucide-react';
 
-const StoryViewer = ({ groups, initialAuthorId, onClose }) => {
+const StoryViewer = ({ groups, initialAuthorId, currentUser, onDelete, onClose }) => {
     const [groupIndex, setGroupIndex] = useState(
         groups.findIndex(g => g.author._id === initialAuthorId) || 0
     );
@@ -98,6 +98,25 @@ const StoryViewer = ({ groups, initialAuthorId, onClose }) => {
                             </div>
                         </div>
                         <div className="flex items-center gap-4 text-white">
+                            {currentGroup.author._id === currentUser._id && (
+                                <button 
+                                    onClick={(e) => {
+                                        e.stopPropagation();
+                                        onDelete(currentStory._id);
+                                        // The slice will update the groups prop, 
+                                        // but we should probably trigger a transition or close here
+                                        if (currentGroup.stories.length === 1) {
+                                            onClose();
+                                        } else {
+                                            nextStory();
+                                        }
+                                    }}
+                                    className="p-2 hover:bg-red-500/20 text-red-400 rounded-full transition-colors"
+                                    title="Delete Story"
+                                >
+                                    <Trash2 size={20} />
+                                </button>
+                            )}
                             <button className="p-2 hover:bg-white/10 rounded-full transition-colors"><MoreHorizontal size={20} /></button>
                             <button onClick={onClose} className="p-2 hover:bg-white/10 rounded-full transition-colors"><X size={20} /></button>
                         </div>

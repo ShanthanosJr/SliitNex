@@ -49,6 +49,7 @@ router.get('/music/feed', protect, soulsyncController.getMusicFeed);
 // Story Feed Routes
 router.post('/stories', protect, soulsyncController.createStory);
 router.get('/stories', protect, soulsyncController.getStories);
+router.delete('/stories/:id', protect, soulsyncController.deleteStory);
 
 // Post Feed Routes
 router.post('/posts', protect, soulsyncController.createPost);

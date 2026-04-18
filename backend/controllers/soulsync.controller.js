@@ -1471,6 +1471,22 @@ exports.getStories = async (req, res) => {
     }
 };
 
+exports.deleteStory = async (req, res) => {
+    try {
+        const story = await Story.findById(req.params.id);
+        if (!story) return res.status(404).json({ success: false, message: 'Story not found' });
+
+        if (story.author.toString() !== req.user._id.toString()) {
+            return res.status(403).json({ success: false, message: 'Unauthorized' });
+        }
+
+        await Story.findByIdAndDelete(req.params.id);
+        res.json({ success: true, message: 'Story deleted successfully' });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
 // --- Post Feed Controllers ---
 
 exports.createPost = async (req, res) => {
