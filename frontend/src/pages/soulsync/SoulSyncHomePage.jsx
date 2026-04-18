@@ -1,9 +1,9 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useSelector, useDispatch } from 'react-redux';
 import { motion } from 'framer-motion';
 import { useSoulSync } from '../../hooks/useSoulSync';
-import { setCredentials } from '../../redux/slices/authSlice';
+import { setCredentials, updateUser } from '../../redux/slices/authSlice';
 
 const containerVariants = {
     hidden: {},
@@ -34,6 +34,25 @@ const SoulSyncHomePage = () => {
     const dispatch = useDispatch();
 
     const [isIncognito, setIsIncognito] = useState(user?.isIncognito || false);
+
+    // Refresh trustScore & reputationScore from the server on every SoulSync home visit
+    useEffect(() => {
+        const refreshScores = async () => {
+            try {
+                const data = await apiCall('/profile/me', 'GET');
+                if (data?.profile) {
+                    dispatch(updateUser({
+                        trustScore: data.profile.trustScore,
+                        reputationScore: data.profile.reputationScore
+                    }));
+                }
+            } catch (err) {
+                // Non-critical – silently ignore
+            }
+        };
+        refreshScores();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
 
     const toggleIncognito = async () => {
         try {

@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useSoulSync } from '../../hooks/useSoulSync';
 
-const MessageReactions = ({ messageId, reactions = [], onReactionUpdate }) => {
+const MessageReactions = ({ messageId, reactions = [], onReactionUpdate, isMe = false }) => {
     const { apiCall } = useSoulSync();
     const [showPicker, setShowPicker] = useState(false);
     const [isLoading, setIsLoading] = useState(false);
@@ -44,7 +44,7 @@ const MessageReactions = ({ messageId, reactions = [], onReactionUpdate }) => {
     }, {});
 
     return (
-        <div className="relative">
+        <div className="relative overflow-visible">
             {/* Reaction Display */}
             {Object.keys(groupedReactions).length > 0 && (
                 <div className="flex flex-wrap gap-1 mt-2">
@@ -82,7 +82,7 @@ const MessageReactions = ({ messageId, reactions = [], onReactionUpdate }) => {
                         initial={{ opacity: 0, scale: 0.8, y: 10 }}
                         animate={{ opacity: 1, scale: 1, y: 0 }}
                         exit={{ opacity: 0, scale: 0.8, y: 10 }}
-                        className="absolute bottom-full right-0 mb-2 p-2 bg-surface border border-divider rounded-xl shadow-strong z-50"
+                        className={`absolute bottom-full mb-2 p-2 bg-surface border border-divider rounded-xl shadow-strong z-[60] ${isMe ? 'right-0' : 'left-0'}`}
                     >
                         <div className="flex gap-1">
                             {quickEmojis.map((emoji) => (

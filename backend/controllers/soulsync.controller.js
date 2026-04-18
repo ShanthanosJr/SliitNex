@@ -533,11 +533,11 @@ exports.sendMessage = async (req, res) => {
             // we will emit to all participants in this conversation room
             req.io.to(convId.toString()).emit('receive_message', msgDoc);
 
-            // For new conversations, we might want to tell the user they've been added
+            // For new conversations, notify the target user
             if (receiverId) {
                 req.io.to(receiverId.toString()).emit('new_conversation_refresh');
-                
-                // Also trigger a real-time notification for the message
+
+                // Trigger a real-time notification for the first message
                 await createNotification(
                     receiverId,
                     `New message from ${req.user.firstName}`,
@@ -546,12 +546,11 @@ exports.sendMessage = async (req, res) => {
                     req.io,
                     `/soulsync/chat/${convId}`
                 );
-                
-                // Add minor reputation for active interaction (+5 for the sender for the first message today?)
-                // For simplicity, just add +1 for every message sent
-                await addReputation(req.user._id, 1, 'Sent a message in Soul-Sync', 'Soul-Sync');
             }
         }
+
+        // Award +1 trust for every message sent (encourages active engagement)
+        await addReputation(req.user._id, 1, 'Sent a message in Soul-Sync', 'Soul-Sync');
 
         // Return message unencrypted via API
         console.log('[SoulSync] sendMessage took', Date.now() - start, 'ms');
@@ -1033,6 +1032,10 @@ exports.connectUser = async (req, res) => {
 
         // Notifications
         if (isMutual) {
+            // Reputation for both users on mutual connection
+            await addReputation(currentUser._id, 30, `Mutual connection with ${targetUser.firstName}`, 'Soul-Sync');
+            await addReputation(targetUser._id, 30, `Mutual connection with ${currentUser.firstName}`, 'Soul-Sync');
+
             await createNotification(
                 currentUser._id,
                 "Mutual Connection! ✦",
@@ -1099,6 +1102,9 @@ exports.addReaction = async (req, res) => {
         });
 
         await message.save();
+
+        // Earn reputation for reacting (small but consistent engagement signal)
+        await addReputation(req.user._id, 1, 'Reacted to a message in Soul-Sync', 'Soul-Sync');
 
         // Emit via Socket.IO
         if (req.io) {
@@ -1576,8 +1582,12 @@ exports.toggleLikePost = async (req, res) => {
             post.likes = post.likes.filter(id => id.toString() !== req.user._id.toString());
         } else {
             post.likes.push(req.user._id);
+            // Earn reputation for liking (encourages engagement)
+            await addReputation(req.user._id, 2, 'Liked a post on Soul-Sync', 'Soul-Sync');
             // Notify author if it's not their own post
             if (post.author.toString() !== req.user._id.toString()) {
+                // Author earns points when their post is liked
+                await addReputation(post.author, 3, `Post liked by ${req.user.firstName}`, 'Soul-Sync');
                 await createNotification(
                     post.author,
                     'New Like! ❤️',
@@ -1613,8 +1623,13 @@ exports.commentPost = async (req, res) => {
         post.comments.push(comment);
         await post.save();
 
+        // Commenter earns reputation for engaging
+        await addReputation(req.user._id, 5, 'Commented on a post in Soul-Sync', 'Soul-Sync');
+
         // Notify author if it's not their own post
         if (post.author.toString() !== req.user._id.toString()) {
+            // Post author earns points when someone comments
+            await addReputation(post.author, 3, `Post commented on by ${req.user.firstName}`, 'Soul-Sync');
             await createNotification(
                 post.author,
                 'New Comment! 💬',
