@@ -199,7 +199,7 @@ const SwipeFeedPage = () => {
                                         whileDrag={{ scale: 1.05 }}
                                     >
                                         {/* Image Section */}
-                                        <div className="h-[400px] bg-soft-surface relative select-none">
+                                        <div className="h-[300px] bg-soft-surface relative select-none">
                                             {photoSrc ? (
                                                 <img
                                                     src={photoSrc}
@@ -274,7 +274,7 @@ const SwipeFeedPage = () => {
 
                     {/* Action Buttons */}
                     {stack.length > 0 && (
-                        <div className="absolute bottom-[-120px] left-1/2 transform -translate-x-1/2 flex gap-8 z-50 pointer-events-auto">
+                        <div className="absolute bottom-[-50px] left-1/2 transform -translate-x-1/2 flex gap-8 z-50 pointer-events-auto">
                             <motion.button
                                 onClick={(e) => { e.preventDefault(); e.stopPropagation(); handleSwipeAction('left', stack[0].profile._id); }}
                                 whileHover={{ scale: 1.08 }}

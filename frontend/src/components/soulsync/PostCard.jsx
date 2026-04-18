@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Heart, MessageCircle, Send, MoreHorizontal, Trash2, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Heart, MessageCircle, Send, MoreHorizontal, Trash2, ChevronLeft, ChevronRight, Bookmark } from 'lucide-react';
 
 const PostCard = ({ post, currentUser, onLike, onComment, onDelete }) => {
     const [commentText, setCommentText] = useState('');
@@ -17,125 +17,148 @@ const PostCard = ({ post, currentUser, onLike, onComment, onDelete }) => {
         setCommentText('');
     };
 
+    const [isExpanded, setIsExpanded] = useState(false);
+    const MAX_CHAR_COUNT = 150;
+    const isLongText = post.text && post.text.length > MAX_CHAR_COUNT;
+    const displayText = isExpanded ? post.text : (post.text ? post.text.slice(0, MAX_CHAR_COUNT) : '');
+
     return (
         <motion.div
-            initial={{ opacity: 0, y: 20 }}
+            initial={{ opacity: 0, y: 30 }}
             animate={{ opacity: 1, y: 0 }}
-            className="bg-surface border border-divider rounded-3xl overflow-hidden shadow-sm hover:shadow-strong transition-all duration-500 mb-8"
+            className="group mb-12 last:mb-0"
         >
-            {/* Header */}
-            <div className="p-6 flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-full bg-soft-surface border border-divider overflow-hidden flex-shrink-0">
-                        {post.author.profilePicture ? (
-                            <img src={post.author.profilePicture} alt="" className="w-full h-full object-cover" />
-                        ) : (
-                            <div className="w-full h-full flex items-center justify-center text-primary font-serif">{post.author.firstName[0]}</div>
-                        )}
-                    </div>
-                    <div>
-                        <h4 className="font-serif text-lg text-primary">{post.author.firstName} {post.author.lastName}</h4>
-                        <p className="text-[10px] text-text-muted uppercase tracking-widest">
-                            {new Date(post.createdAt).toLocaleDateString()} • {new Date(post.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                        </p>
-                    </div>
-                </div>
-                <div className="flex items-center gap-4">
-                    {isAuthor && (
-                        <button 
-                            onClick={() => onDelete(post._id)}
-                            className="p-2 text-text-muted hover:text-red-500 hover:bg-red-50 rounded-full transition-all"
-                        >
-                            <Trash2 size={18} />
-                        </button>
-                    )}
-                    <button className="p-2 text-text-muted hover:text-primary hover:bg-primary/5 rounded-full transition-all">
-                        <MoreHorizontal size={18} />
-                    </button>
-                </div>
-            </div>
-
-            {/* Media Carousel */}
-            {post.media && post.media.length > 0 && (
-                <div className="relative group aspect-square bg-soft-surface overflow-hidden">
-                    <AnimatePresence mode="wait">
-                        <motion.div
-                            key={currentMediaIndex}
-                            initial={{ opacity: 0 }}
-                            animate={{ opacity: 1 }}
-                            exit={{ opacity: 0 }}
-                            className="w-full h-full"
-                        >
-                            {post.media[currentMediaIndex].type === 'video' ? (
-                                <video src={post.media[currentMediaIndex].url} controls className="w-full h-full object-cover" />
+            {/* Entry Container - Paper Aesthetic */}
+            <div className="bg-surface/40 backdrop-blur-sm border border-divider/10 rounded-[2rem] p-6 md:p-8 hover:bg-surface/60 transition-all duration-700 shadow-sm hover:shadow-md">
+                
+                {/* Header Row */}
+                <div className="flex items-center justify-between mb-8">
+                    <div className="flex items-center gap-4">
+                        <div className="w-10 h-10 rounded-full border border-divider/20 overflow-hidden bg-background p-0.5">
+                            {post.author.profilePicture ? (
+                                <img src={post.author.profilePicture} alt="" className="w-full h-full object-cover rounded-full" />
                             ) : (
-                                <img src={post.media[currentMediaIndex].url} alt="" className="w-full h-full object-cover" />
+                                <div className="w-full h-full flex items-center justify-center text-primary font-serif text-sm bg-soft-surface">
+                                    {post.author.firstName[0]}
+                                </div>
                             )}
-                        </motion.div>
-                    </AnimatePresence>
+                        </div>
+                        <div>
+                            <h4 className="font-serif text-base text-primary leading-tight">
+                                {post.author.firstName} {post.author.lastName}
+                            </h4>
+                            <p className="text-[10px] text-text-muted mt-1 italic tracking-wide">
+                                Shared a moment · {new Date(post.createdAt).toLocaleDateString([], { month: 'short', day: 'numeric' })} · {new Date(post.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                            </p>
+                        </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                        {isAuthor && (
+                            <button 
+                                onClick={() => onDelete(post._id)}
+                                className="p-2 text-text-muted hover:text-red-400 hover:bg-red-50/50 rounded-full transition-all"
+                            >
+                                <Trash2 size={16} />
+                            </button>
+                        )}
+                        <button className="p-2 text-text-muted hover:text-primary hover:bg-primary/5 rounded-full transition-all">
+                            <MoreHorizontal size={18} />
+                        </button>
+                    </div>
+                </div>
 
-                    {post.media.length > 1 && (
-                        <>
-                            <div className="absolute inset-x-4 top-1/2 -translate-y-1/2 flex justify-between pointer-events-none">
-                                <button
-                                    onClick={() => setCurrentMediaIndex(prev => Math.max(0, prev - 1))}
-                                    className={`p-2 bg-background/80 backdrop-blur-md rounded-full text-primary pointer-events-auto transition-all ${currentMediaIndex === 0 ? 'opacity-0' : 'opacity-100'}`}
-                                >
-                                    <ChevronLeft size={20} />
-                                </button>
-                                <button
-                                    onClick={() => setCurrentMediaIndex(prev => Math.min(post.media.length - 1, prev + 1))}
-                                    className={`p-2 bg-background/80 backdrop-blur-md rounded-full text-primary pointer-events-auto transition-all ${currentMediaIndex === post.media.length - 1 ? 'opacity-0' : 'opacity-100'}`}
-                                >
-                                    <ChevronRight size={20} />
-                                </button>
+                {/* Entry Content Body */}
+                <div className={`grid grid-cols-1 ${post.media && post.media.length > 0 ? 'lg:grid-cols-5 gap-10' : 'max-w-2xl'}`}>
+                    
+                    {/* Media Frame (if exists) */}
+                    {post.media && post.media.length > 0 && (
+                        <div className="lg:col-span-3 flex justify-center items-center">
+                            <div className="relative w-[90%] md:w-[85%] aspect-[4/5] md:aspect-square bg-white p-2 md:p-3 rounded-lg border border-divider/10 shadow-sm transform hover:rotate-1 transition-transform duration-500">
+                                <div className="w-full h-full overflow-hidden rounded-md bg-soft-surface">
+                                    <AnimatePresence mode="wait">
+                                        <motion.div
+                                            key={currentMediaIndex}
+                                            initial={{ opacity: 0 }}
+                                            animate={{ opacity: 1 }}
+                                            exit={{ opacity: 0 }}
+                                            className="w-full h-full"
+                                        >
+                                            {post.media[currentMediaIndex].type === 'video' ? (
+                                                <video src={post.media[currentMediaIndex].url} controls className="w-full h-full object-cover" />
+                                            ) : (
+                                                <img src={post.media[currentMediaIndex].url} alt="" className="w-full h-full object-cover" />
+                                            )}
+                                        </motion.div>
+                                    </AnimatePresence>
+                                </div>
+
+                                {post.media.length > 1 && (
+                                    <div className="absolute inset-x-6 top-1/2 -translate-y-1/2 flex justify-between pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity">
+                                        <button
+                                            onClick={() => setCurrentMediaIndex(prev => Math.max(0, prev - 1))}
+                                            className={`p-2 bg-white/90 backdrop-blur shadow-sm rounded-full text-primary pointer-events-auto hover:bg-white transition-all ${currentMediaIndex === 0 ? 'hidden' : 'block'}`}
+                                        >
+                                            <ChevronLeft size={16} />
+                                        </button>
+                                        <button
+                                            onClick={() => setCurrentMediaIndex(prev => Math.min(post.media.length - 1, prev + 1))}
+                                            className={`p-2 bg-white/90 backdrop-blur shadow-sm rounded-full text-primary pointer-events-auto hover:bg-white transition-all ${currentMediaIndex === post.media.length - 1 ? 'hidden' : 'block'}`}
+                                        >
+                                            <ChevronRight size={16} />
+                                        </button>
+                                    </div>
+                                )}
                             </div>
-                            <div className="absolute bottom-4 inset-x-0 flex justify-center gap-1.5">
-                                {post.media.map((_, idx) => (
-                                    <div 
-                                        key={idx} 
-                                        className={`w-1.5 h-1.5 rounded-full transition-all ${idx === currentMediaIndex ? 'bg-primary w-4' : 'bg-background/50'}`} 
-                                    />
-                                ))}
-                            </div>
-                        </>
+                        </div>
                     )}
-                </div>
-            )}
 
-            {/* Content */}
-            <div className="p-8">
-                {post.text && (
-                    <div className="px-8 pb-6">
-                        <p className="text-[#333] text-[15px] font-normal leading-[1.7] tracking-dynamic whitespace-pre-wrap">
-                            {post.text}
-                        </p>
+                    {/* Content Section (Caption + Meta) */}
+                    <div className={`${post.media && post.media.length > 0 ? 'lg:col-span-2' : ''} flex flex-col justify-center`}>
+                        {post.text && (
+                            <div className={`relative ${!post.media || post.media.length === 0 ? 'bg-soft-surface/20 p-8 rounded-2xl border border-divider/5' : ''}`}>
+                                <p className="font-sans text-[15px] leading-relaxed text-text italic">
+                                    "{displayText}"
+                                    {isLongText && !isExpanded && (
+                                        <button 
+                                            onClick={() => setIsExpanded(true)}
+                                            className="text-primary/60 font-serif text-sm ml-2 hover:text-primary transition-colors not-italic"
+                                        >
+                                            — read more
+                                        </button>
+                                    )}
+                                </p>
+                            </div>
+                        )}
+
+                        {/* Minimalist Footer Strip */}
+                        <div className="mt-8 pt-6 border-t border-divider/10 flex items-center justify-between">
+                            <div className="flex items-center gap-4 text-[11px] text-text-muted font-medium">
+                                <button 
+                                    onClick={() => onLike(post._id)}
+                                    className={`flex items-center gap-1.5 transition-colors ${isLiked ? 'text-red-400' : 'hover:text-primary'}`}
+                                >
+                                    <span>{isLiked ? '♥' : '♡'}</span>
+                                    <span>{post.likes.length} connections</span>
+                                </button>
+                                <div className="w-1 h-1 rounded-full bg-divider/40" />
+                                <button 
+                                    onClick={() => setShowComments(!showComments)}
+                                    className="hover:text-primary transition-colors"
+                                >
+                                    💬 {post.comments.length} reflections
+                                </button>
+                            </div>
+                            <button 
+                                onClick={() => setShowComments(!showComments)}
+                                className="text-[11px] font-serif text-primary hover:underline"
+                            >
+                                Reply
+                            </button>
+                        </div>
                     </div>
-                )}
-                {/* Actions */}
-                <div className="flex items-center justify-between border-t border-divider pt-6">
-                    <div className="flex items-center gap-6">
-                        <button 
-                            onClick={() => onLike(post._id)}
-                            className={`flex items-center gap-2 transition-all ${isLiked ? 'text-red-500 scale-110' : 'text-text-muted hover:text-primary'}`}
-                        >
-                            <Heart size={20} fill={isLiked ? 'currentColor' : 'none'} />
-                            <span className="text-xs font-bold">{post.likes.length}</span>
-                        </button>
-                        <button 
-                            onClick={() => setShowComments(!showComments)}
-                            className="flex items-center gap-2 text-text-muted hover:text-primary transition-all"
-                        >
-                            <MessageCircle size={20} />
-                            <span className="text-xs font-bold">{post.comments.length}</span>
-                        </button>
-                    </div>
-                    <button className="text-text-muted hover:text-primary transition-all">
-                        <Send size={20} />
-                    </button>
                 </div>
 
-                {/* Comments Section */}
+                {/* Reflections Section (Comments) */}
                 <AnimatePresence>
                     {showComments && (
                         <motion.div
@@ -144,44 +167,38 @@ const PostCard = ({ post, currentUser, onLike, onComment, onDelete }) => {
                             exit={{ height: 0, opacity: 0 }}
                             className="overflow-hidden"
                         >
-                            <div className="mt-8 pt-8 border-t border-divider/50 space-y-6">
-                                {post.comments.map((comment, idx) => (
-                                    <div key={idx} className="flex gap-3">
-                                        <div className="w-8 h-8 rounded-full bg-soft-surface border border-divider overflow-hidden flex-shrink-0">
-                                            {comment.userId.profilePicture ? (
+                            <div className="mt-8 pt-8 border-t border-divider/10">
+                                <div className="space-y-6 mb-8 max-w-xl">
+                                    {post.comments.map((comment, idx) => (
+                                        <div key={idx} className="flex gap-4 items-start">
+                                            <div className="w-6 h-6 rounded-full overflow-hidden bg-soft-surface flex-shrink-0">
                                                 <img src={comment.userId.profilePicture} alt="" className="w-full h-full object-cover" />
-                                            ) : (
-                                                <div className="w-full h-full flex items-center justify-center text-[10px] text-primary font-serif">{comment.userId.firstName[0]}</div>
-                                            )}
-                                        </div>
-                                        <div className="flex-1">
-                                            <div className="bg-soft-surface p-3 rounded-2xl rounded-tl-none">
-                                                <p className="text-[10px] font-bold text-primary mb-1 uppercase tracking-tight">
+                                            </div>
+                                            <div>
+                                                <p className="text-[11px] font-serif text-primary">
                                                     {comment.userId.firstName} {comment.userId.lastName}
                                                 </p>
-                                                <p className="text-xs text-text-secondary leading-normal">{comment.text}</p>
+                                                <p className="text-xs text-text-secondary mt-1 leading-relaxed">
+                                                    {comment.text}
+                                                </p>
                                             </div>
-                                            <p className="text-[8px] text-text-muted mt-1 px-1 uppercase tracking-tighter">
-                                                {new Date(comment.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                                            </p>
                                         </div>
-                                    </div>
-                                ))}
+                                    ))}
+                                </div>
 
-                                <form onSubmit={handleCommentSubmit} className="flex gap-3 pt-4">
+                                <form onSubmit={handleCommentSubmit} className="flex gap-4 max-w-xl bg-soft-surface/30 p-2 rounded-full border border-divider/5">
                                     <input
                                         type="text"
-                                        placeholder="Add a thoughtful comment..."
+                                        placeholder="Add a reflection..."
                                         value={commentText}
                                         onChange={(e) => setCommentText(e.target.value)}
-                                        className="flex-1 bg-soft-surface border border-divider rounded-full px-4 py-2 text-xs focus:outline-none focus:border-primary transition-colors"
+                                        className="flex-1 bg-transparent border-none text-xs focus:ring-0 focus:outline-none placeholder:text-text-muted px-4"
                                     />
                                     <button 
                                         type="submit"
-                                        disabled={!commentText.trim()}
-                                        className="bg-primary text-background p-2 rounded-full disabled:opacity-50 transition-all hover:shadow-md"
+                                        className={`px-4 py-1.5 rounded-full text-[10px] font-bold uppercase tracking-wider transition-all ${commentText.trim() ? 'bg-primary text-background' : 'text-text-muted'}`}
                                     >
-                                        <ChevronRight size={18} />
+                                        Share
                                     </button>
                                 </form>
                             </div>

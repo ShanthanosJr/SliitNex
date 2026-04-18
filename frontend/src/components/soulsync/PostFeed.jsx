@@ -16,37 +16,39 @@ const PostFeed = ({ posts, currentUser, onLike, onComment, onDelete, onCreatePos
     }
 
     return (
-        <div className="space-y-4">
+        <div className="space-y-16 mt-8">
             <CreatePostCard currentUser={currentUser} onCreatePost={onCreatePost} />
 
             {posts.length === 0 ? (
-                <div className="py-20 text-center border border-dashed border-divider rounded-3xl bg-soft-surface">
-                    <p className="font-serif text-2xl text-primary opacity-40">The feed is quiet...</p>
-                    <p className="text-sm text-text-muted mt-2">Connect with more students to see their updates here.</p>
+                <div className="py-32 text-center border-y border-divider/10 bg-soft-surface/20 rounded-[3rem]">
+                    <p className="font-serif text-3xl text-primary opacity-30 italic">Silence of the Journal...</p>
+                    <p className="text-sm font-serif italic text-text-muted mt-4">Connect with others to fill these pages with moments.</p>
                 </div>
             ) : (
-                posts.map(post => (
-                    <PostCard
-                        key={post._id}
-                        post={post}
-                        currentUser={currentUser}
-                        onLike={onLike}
-                        onComment={onComment}
-                        onDelete={onDelete}
-                    />
-                ))
+                <div className="space-y-24">
+                    {posts.map(post => (
+                        <PostCard
+                            key={post._id}
+                            post={post}
+                            currentUser={currentUser}
+                            onLike={onLike}
+                            onComment={onComment}
+                            onDelete={onDelete}
+                        />
+                    ))}
+                </div>
             )}
 
             {pagination.page < pagination.pages && (
-                <div className="flex justify-center py-8">
+                <div className="flex justify-center py-16">
                     <motion.button
                         whileHover={{ scale: 1.05 }}
                         whileTap={{ scale: 0.95 }}
                         onClick={onLoadMore}
                         disabled={loading}
-                        className="px-8 py-3 bg-soft-surface border border-divider text-primary text-[10px] font-bold uppercase tracking-widest rounded-full hover:bg-surface transition-all disabled:opacity-50"
+                        className="px-12 py-4 bg-soft-surface/50 border border-divider/10 text-primary font-serif italic text-sm rounded-full hover:bg-surface transition-all disabled:opacity-50"
                     >
-                        {loading ? 'Gathering updates...' : 'Load more posts'}
+                        {loading ? 'gathering moments...' : 'read more entries'}
                     </motion.button>
                 </div>
             )}

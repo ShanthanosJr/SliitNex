@@ -10,7 +10,7 @@ import StoryStrip from '../../components/soulsync/StoryStrip';
 import StoryViewer from '../../components/soulsync/StoryViewer';
 import PostFeed from '../../components/soulsync/PostFeed';
 import StoryCreateModal from '../../components/soulsync/StoryCreateModal';
-import { fetchStories, fetchPosts, createStory, createPost, toggleLike, addComment, deletePost } from '../../redux/slices/soulSyncFeedSlice';
+import { fetchStories, fetchPosts, createStory, createPost, toggleLike, addComment, deletePost, deleteStory } from '../../redux/slices/soulSyncFeedSlice';
 
 // ── Components ──────────────────────────────────────────────────────────
 
@@ -443,6 +443,7 @@ const ConnectionListPage = () => {
     const handlePostComment = (id, text) => dispatch(addComment({ postId: id, text }));
     const handlePostDelete = (id) => dispatch(deletePost(id));
     const handleLoadMorePosts = () => dispatch(fetchPosts({ page: pagination.page + 1 }));
+    const handleStoryDelete = (id) => dispatch(deleteStory(id));
 
     const tabs = [
         { key: 'feed', label: 'Feed', count: pagination.total || 0 },
@@ -465,17 +466,36 @@ const ConnectionListPage = () => {
 
         if (isFeed) {
             return (
-                <PostFeed
-                    posts={posts}
-                    currentUser={currentUser}
-                    onLike={handlePostLike}
-                    onComment={handlePostComment}
-                    onDelete={handlePostDelete}
-                    onCreatePost={(data) => dispatch(createPost(data))}
-                    loading={loadingPosts}
-                    pagination={pagination}
-                    onLoadMore={handleLoadMorePosts}
-                />
+                <div className="max-w-3xl mx-auto bg-soft-surface/30 rounded-[3rem] p-6 md:p-12 shadow-sm border border-divider/20">
+                    <div className="space-y-12">
+                        {/* Stories moved here for Journal-style feed */}
+                    <motion.div
+                        className="mb-8"
+                        initial={{ opacity: 0, y: 10 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ delay: 0.1 }}
+                    >
+                        <StoryStrip 
+                            stories={stories} 
+                            currentUser={currentUser} 
+                            onAddStory={handleAddStory}
+                            onViewStory={(id) => setViewingStoryAuthorId(id)}
+                        />
+                    </motion.div>
+
+                    <PostFeed
+                        posts={posts}
+                        currentUser={currentUser}
+                        onLike={handlePostLike}
+                        onComment={handlePostComment}
+                        onDelete={handlePostDelete}
+                        onCreatePost={(data) => dispatch(createPost(data))}
+                        loading={loadingPosts}
+                        pagination={pagination}
+                        onLoadMore={handleLoadMorePosts}
+                    />
+                </div>
+            </div>
             );
         }
 
@@ -812,20 +832,7 @@ const ConnectionListPage = () => {
                     </motion.div>
                 </motion.header>
 
-                {/* Stories */}
-                <motion.div
-                    className="mb-12"
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: 0.25 }}
-                >
-                    <StoryStrip 
-                        stories={stories} 
-                        currentUser={currentUser} 
-                        onAddStory={handleAddStory}
-                        onViewStory={(id) => setViewingStoryAuthorId(id)}
-                    />
-                </motion.div>
+                {/* Stories row removed from here and moved into the Feed tab column */}
 
                 {/* Search */}
                 <motion.div
@@ -901,6 +908,8 @@ const ConnectionListPage = () => {
                     <StoryViewer 
                         groups={stories} 
                         initialAuthorId={viewingStoryAuthorId} 
+                        currentUser={currentUser}
+                        onDelete={handleStoryDelete}
                         onClose={() => setViewingStoryAuthorId(null)} 
                     />
                 )}

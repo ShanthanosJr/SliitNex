@@ -138,6 +138,23 @@ export const deletePost = createAsyncThunk(
       }
     }
   );
+export const deleteStory = createAsyncThunk(
+  'soulSyncFeed/deleteStory',
+  async (storyId, { rejectWithValue }) => {
+    try {
+      const token = localStorage.getItem('token');
+      const response = await fetch(`/api/soulsync/stories/${storyId}`, {
+        method: 'DELETE',
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      const data = await response.json();
+      if (!data.success) throw new Error(data.message);
+      return storyId;
+    } catch (err) {
+      return rejectWithValue(err.message);
+    }
+  }
+);
 
 const soulSyncFeedSlice = createSlice({
   name: 'soulSyncFeed',
@@ -162,6 +179,13 @@ const soulSyncFeedSlice = createSlice({
       .addCase(fetchStories.rejected, (state, action) => {
         state.loadingStories = false;
         state.error = action.payload;
+      })
+      .addCase(deleteStory.fulfilled, (state, action) => {
+        // Find and remove the story from its author's group
+        state.stories = state.stories.map(group => ({
+          ...group,
+          stories: group.stories.filter(s => s._id !== action.payload)
+        })).filter(group => group.stories.length > 0);
       })
       // Posts
       .addCase(fetchPosts.pending, (state) => { state.loadingPosts = true; })
