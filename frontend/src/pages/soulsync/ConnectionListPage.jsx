@@ -378,6 +378,26 @@ const ConnectionListPage = () => {
         });
     }, [apiCall, dispatch]);
 
+    const handleCancelRequest = useCallback(async (id) => {
+        setConfirmConfig({
+            isOpen: true,
+            title: 'Cancel Request?',
+            message: 'Are you sure you want to cancel your connection request? You can always swipe on them again later.',
+            confirmLabel: 'Yes, Cancel Request',
+            isDanger: true,
+            onConfirm: async () => {
+                try {
+                    const res = await apiCall(`/connections/${id}`, 'DELETE');
+                    if (res.success) dispatch(triggerRefresh());
+                } catch (err) {
+                    console.error('Cancel request error:', err);
+                } finally {
+                    setConfirmConfig(prev => ({ ...prev, isOpen: false }));
+                }
+            }
+        });
+    }, [apiCall, dispatch]);
+
     const handleRemoveBookmark = useCallback(async (id) => {
         try {
             const res = await apiCall('/save', 'POST', { targetUserId: id });
@@ -678,9 +698,14 @@ const ConnectionListPage = () => {
                         <div className="mt-auto pt-4 flex flex-wrap gap-3">
                             {activeTab === 'pending' ? (
                                 item.isOutgoingRequest ? (
-                                    <div className="flex-1 py-2.5 bg-background text-text-secondary border border-divider text-center text-[10px] font-bold tracking-widest uppercase rounded-lg">
-                                        Requested
-                                    </div>
+                                    <motion.button
+                                        whileHover={{ scale: 1.03 }}
+                                        whileTap={{ scale: 0.96 }}
+                                        onClick={(e) => { e.stopPropagation(); handleCancelRequest(item._id); }}
+                                        className="flex-1 py-2.5 bg-background text-red-500 border border-red-200 text-center text-[10px] font-bold tracking-widest uppercase rounded-lg hover:bg-red-50 transition-colors cursor-pointer"
+                                    >
+                                        Cancel Request
+                                    </motion.button>
                                 ) : (
                                     <motion.button
                                         whileHover={{ scale: 1.03 }}
