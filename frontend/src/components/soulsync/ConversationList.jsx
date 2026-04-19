@@ -275,7 +275,11 @@ const ConversationList = ({
                                     {profile.firstName} {profile.lastName}
                                 </p>
                                 <p className="text-xs font-light text-text-secondary truncate mt-1">
-                                    {profile.relationshipGoals || 'Networking'} • {profile.year ? `Year ${profile.year}` : ''}
+                                    {profile.relationshipGoals ? (
+                                        <span className="capitalize">{profile.relationshipGoals}</span>
+                                    ) : (
+                                        'Networking'
+                                    )} • {profile.year ? `Year ${profile.year}` : ''}
                                 </p>
                             </div>
 

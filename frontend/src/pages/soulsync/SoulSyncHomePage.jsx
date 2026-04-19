@@ -51,7 +51,7 @@ const SoulSyncHomePage = () => {
             }
         };
         refreshScores();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
     const toggleIncognito = async () => {
@@ -81,8 +81,8 @@ const SoulSyncHomePage = () => {
             offset: 'lg:translate-y-6',
             num: '02',
             label: 'Network',
-            title: 'Relations',
-            desc: 'Manage your accepted matches, pending requests, bookmarks and groups with your friends.',
+            title: 'Your Peers',
+            desc: 'Manage your accepted matches, pending requests, bookmarks and groups with peers.',
             cta: 'View Base',
         },
         {
@@ -96,24 +96,24 @@ const SoulSyncHomePage = () => {
             cta: 'View Messages',
         },
         {
-            to: '/soulsync/profile',
+            to: '/soulsync/nexia',
             bg: 'bg-soft-surface',
             offset: 'lg:translate-y-16',
             num: '04',
-            label: 'Persona',
-            title: 'Your Identity',
-            desc: 'Refine your digital presence. Update your aesthetic, hobbies, and the goals you seek.',
-            cta: 'Update Details',
-        },
-        {
-            to: '/soulsync/nexia',
-            bg: 'bg-surface',
-            offset: 'lg:translate-y-20',
-            num: '05',
             label: 'Companion',
             title: 'Nexia Chatbot',
             desc: 'Your AI campus companion. your Study partner, social guide, and thoughtful presence — always will be available.',
             cta: 'Talk to Nexia',
+        },
+        {
+            to: '/soulsync/profile',
+            bg: 'bg-surface',
+            offset: 'lg:translate-y-20',
+            num: '05',
+            label: 'Persona',
+            title: 'Your Identity',
+            desc: 'Refine your digital presence. Update your persona, aesthetic, hobbies, goals and the rhythm & vibe you seek.',
+            cta: 'Update Details',
         },
     ];
 

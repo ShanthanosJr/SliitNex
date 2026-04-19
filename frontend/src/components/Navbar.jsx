@@ -64,9 +64,9 @@ const Navbar = () => {
             path: '/soulsync',
             dropdown: [
                 { label: 'Find Matches', path: '/soulsync/discover', description: 'Discover new connections' },
-                { label: 'Relations', path: '/soulsync/connections', description: 'Manage your network' },
+                { label: 'Peers Hub', path: '/soulsync/connections', description: 'Manage your network' },
                 { label: 'Chat Feed', path: '/soulsync/chat', description: 'View your chats' },
-                { label: 'Nexia', path: '/soulsync/nexia', description: 'Your AI campus companion ✦' },
+                { label: 'Nexia AI ✦', path: '/soulsync/nexia', description: 'Your AI campus companion' },
                 { label: 'Profile', path: '/soulsync/profile', description: 'Edit your profile' },
             ]
         }
