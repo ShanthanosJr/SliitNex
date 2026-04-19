@@ -6,6 +6,7 @@ const nexiaController = require('../controllers/nexia.controller');
 
 // Nexia AI Companion
 router.get('/nexia/context', protect, nexiaController.getContext);
+router.post('/nexia/skill', protect, nexiaController.skill);
 router.post('/nexia/chat', protect, nexiaController.chat);
 router.get('/nexia/sessions', protect, nexiaController.getSessions);
 router.get('/nexia/sessions/:id', protect, nexiaController.getSession);
