@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Link, useNavigate } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
 import { useSoulSync } from '../../hooks/useSoulSync';
-import { fetchMatches, removeProfileFromFeed, triggerRefresh, fetchConnections, clearRefreshFlag, updateFilters } from '../../redux/slices/soulSyncSlice';
+import { fetchMatches, removeProfileFromFeed, triggerRefresh, fetchConnections, clearRefreshFlag, updateFilters, fetchSecondLookMatches, removeProfileFromSecondLook } from '../../redux/slices/soulSyncSlice';
 import SoulSyncSearchBar from '../../components/soulsync/SoulSyncSearchBar';
 import SoulSyncFilterDrawer from '../../components/soulsync/SoulSyncFilterDrawer';
 import SoulSyncToast from '../../components/soulsync/SoulSyncToast';
@@ -13,15 +13,25 @@ const SwipeFeedPage = () => {
     React.useEffect(() => {
         try {
             sessionStorage.setItem('soulsync_last_page', JSON.stringify({ page: 'Discover / Swipe', detail: null, ts: Date.now() }));
-        } catch (_) {}
+        } catch (_) { }
     }, []);
     const dispatch = useDispatch();
     const { apiCall } = useSoulSync();
     const navigate = useNavigate();
 
     // Global State
-    const { feed: stack, loadingFeed: loading, needsRefresh, filters } = useSelector(state => state.soulSync);
+    const { feed, secondLookFeed, loadingFeed, loadingSecondLook, needsRefresh, filters } = useSelector(state => state.soulSync);
     const [isFilterDrawerOpen, setIsFilterDrawerOpen] = useState(false);
+    const [isSecondLookMode, setIsSecondLookMode] = useState(false);
+
+    // Local Search Overlay State
+    const [searchQuery, setSearchQuery] = useState('');
+    const [searchResults, setSearchResults] = useState([]);
+    const [isSearchingPopup, setIsSearchingPopup] = useState(false);
+
+    // Active stack determination
+    const stack = isSecondLookMode && secondLookFeed ? secondLookFeed : feed;
+    const loading = isSecondLookMode ? loadingSecondLook : loadingFeed;
 
     // Toast state
     const [toasts, setToasts] = useState([]);
@@ -36,18 +46,41 @@ const SwipeFeedPage = () => {
     }, []);
 
     useEffect(() => {
-        if (stack.length === 0 || needsRefresh) {
+        if (!isSecondLookMode && (feed.length === 0 || needsRefresh)) {
             dispatch(fetchMatches(10));
         }
         // eslint-disable-next-line
-    }, [needsRefresh]);
+    }, [needsRefresh, isSecondLookMode]);
+
+    // If filters applied, turn off second look mode normally
+    useEffect(() => {
+        if (filters.year.length > 0 || filters.interests.length > 0) {
+            setIsSecondLookMode(false);
+        }
+    }, [filters]);
 
     const handleStartChat = (profileId) => {
         navigate(`/soulsync/profile/view/${profileId}`);
     };
 
-    const handleSearch = (query) => {
-        dispatch(updateFilters({ searchQuery: query }));
+    const handleSearch = async (query) => {
+        setSearchQuery(query);
+        if (!query || query.trim() === '') {
+            setSearchResults([]);
+            return;
+        }
+
+        setIsSearchingPopup(true);
+        try {
+            const res = await apiCall(`/matches?name=${encodeURIComponent(query)}&limit=10`, 'GET');
+            if (res.success) {
+                setSearchResults(res.matches || []);
+            }
+        } catch (err) {
+            console.error("Search popup error:", err);
+        } finally {
+            setIsSearchingPopup(false);
+        }
     };
 
     const handleFiltersChange = (newFilters) => {
@@ -76,7 +109,11 @@ const SwipeFeedPage = () => {
         const action = direction === 'right' ? 'like' : 'pass';
 
         // Optimistic UI Removal
-        dispatch(removeProfileFromFeed(profileId));
+        if (isSecondLookMode) {
+            dispatch(removeProfileFromSecondLook(profileId));
+        } else {
+            dispatch(removeProfileFromFeed(profileId));
+        }
 
         try {
             console.log(`[SWIPE DEBUG] Sending API call for ${profileId} with action ${action}`);
@@ -103,7 +140,10 @@ const SwipeFeedPage = () => {
             addToast(`Network Error: ${err.message}`, 'info');
         }
 
-        if (stack.length <= 3) {
+        if (isSecondLookMode && secondLookFeed && secondLookFeed.length <= 1) {
+            // Close mode after exhaustion
+            setTimeout(() => setIsSecondLookMode(false), 800);
+        } else if (!isSecondLookMode && feed.length <= 3) {
             dispatch(fetchMatches(10));
         }
     };
@@ -157,8 +197,64 @@ const SwipeFeedPage = () => {
 
                 {/* Search and Filter Controls */}
                 <div className="flex flex-col sm:flex-row gap-4 mb-8">
-                    <div className="flex-1">
+                    <div className="relative flex-1 z-50">
                         <SoulSyncSearchBar onSearch={handleSearch} />
+
+                        {/* Search Results Dropdown Overlay */}
+                        <AnimatePresence>
+                            {searchQuery.length > 0 && (
+                                <motion.div
+                                    initial={{ opacity: 0, y: -10 }}
+                                    animate={{ opacity: 1, y: 0 }}
+                                    exit={{ opacity: 0, y: -10 }}
+                                    className="absolute top-full left-0 right-0 mt-2 bg-surface/95 backdrop-blur-md border border-divider shadow-strong rounded-xl overflow-hidden max-h-96 overflow-y-auto"
+                                >
+                                    {isSearchingPopup && searchResults.length === 0 ? (
+                                        <div className="p-4 text-center text-text-muted text-sm font-serif">Searching...</div>
+                                    ) : searchResults.length > 0 ? (
+                                        <div className="flex flex-col">
+                                            {searchResults.map((match) => {
+                                                const p = match.profile;
+                                                const hasPhoto = p.profilePictures?.length > 0 || p.profilePicture;
+                                                const photoSrc = hasPhoto ? (p.profilePictures?.[0] || p.profilePicture) : null;
+                                                return (
+                                                    <div
+                                                        key={p._id}
+                                                        onClick={() => handleStartChat(p._id)}
+                                                        className="flex items-center gap-4 p-4 border-b border-divider/50 hover:bg-soft-surface cursor-pointer group transition-colors"
+                                                    >
+                                                        <div className="w-12 h-12 rounded-full overflow-hidden flex-shrink-0 bg-background border border-divider">
+                                                            {photoSrc ? (
+                                                                <img src={photoSrc} alt={p.firstName} className="w-full h-full object-cover" />
+                                                            ) : (
+                                                                <div className="w-full h-full flex items-center justify-center text-xl">
+                                                                    {p.incognitoAvatar || '✨'}
+                                                                </div>
+                                                            )}
+                                                        </div>
+                                                        <div className="flex-1">
+                                                            <div className="font-serif text-primary text-lg group-hover:text-text transition-colors">
+                                                                {p.firstName} {p.lastName}
+                                                            </div>
+                                                            <div className="text-xs text-text-muted">
+                                                                {p.year ? `Year ${p.year}` : 'Student'} {p.relationshipGoals ? ` • ${p.relationshipGoals}` : ''}
+                                                            </div>
+                                                        </div>
+                                                        <div className="text-primary opacity-0 group-hover:opacity-100 transition-opacity">
+                                                            &rarr;
+                                                        </div>
+                                                    </div>
+                                                );
+                                            })}
+                                        </div>
+                                    ) : (
+                                        <div className="p-6 text-center text-text-muted text-sm font-serif">
+                                            No profiles found matching "{searchQuery}"
+                                        </div>
+                                    )}
+                                </motion.div>
+                            )}
+                        </AnimatePresence>
                     </div>
                     <button
                         onClick={() => setIsFilterDrawerOpen(true)}
@@ -220,7 +316,11 @@ const SwipeFeedPage = () => {
                                             )}
 
                                             <div className="absolute top-3 left-3 bg-background/90 backdrop-blur-md px-3 py-1.5 rounded-full border border-divider shadow-sm">
-                                                <span className="text-[10px] font-bold tracking-widest uppercase text-primary">Compatibility: {score}%</span>
+                                                {isSecondLookMode ? (
+                                                    <span className="text-[10px] font-bold tracking-widest uppercase text-text-muted">Previously Passed</span>
+                                                ) : (
+                                                    <span className="text-[10px] font-bold tracking-widest uppercase text-primary">Compatibility: {score}%</span>
+                                                )}
                                             </div>
 
                                             <div className="absolute top-3 right-3 bg-background/90 backdrop-blur-md px-3 py-1.5 rounded-full border border-divider shadow-sm">
@@ -312,17 +412,85 @@ const SwipeFeedPage = () => {
                     )}
 
                     {stack.length === 0 && !loading && (
-                        <div className="absolute inset-0 flex flex-col justify-center items-center text-center animate-fade-in">
-                            <h2 className="font-serif text-4xl text-primary mb-6">Ecosystem Explored</h2>
-                            <p className="text-text-secondary font-light mb-10 max-w-md mx-auto leading-relaxed">
-                                You've seen all potential connections matching your current parameters. Expand your search or check back later.
-                            </p>
-                            <button
-                                onClick={() => dispatch(fetchMatches(10))}
-                                className="px-8 py-4 border border-divider text-text-secondary text-sm uppercase tracking-widest font-bold hover:bg-soft-surface hover:border-text transition-all duration-300"
-                            >
-                                Refresh Feed
-                            </button>
+                        <div className="absolute inset-0 flex flex-col justify-center items-center text-center animate-fade-in px-4">
+                            {!isSecondLookMode && (
+                                <div className="max-w-3xl w-full mx-auto">
+                                    <motion.div 
+                                        initial={{ opacity: 0, y: 20 }}
+                                        animate={{ opacity: 1, y: 0 }}
+                                        transition={{ duration: 0.8 }}
+                                    >
+                                        <h2 className="font-serif text-5xl text-primary mb-4 tracking-tight">Ecosystem Explored</h2>
+                                        <p className="text-text-secondary font-light mb-16 text-lg max-w-lg mx-auto">
+                                            You've seen all potential connections matching your current parameters. How would you like to proceed?
+                                        </p>
+                                    </motion.div>
+                                    
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6 w-full">
+                                        {/* Option 1: Refresh */}
+                                        <motion.div 
+                                            initial={{ opacity: 0, y: 20 }}
+                                            animate={{ opacity: 1, y: 0 }}
+                                            transition={{ duration: 0.8, delay: 0.1 }}
+                                            className="group flex flex-col items-center text-center p-10 bg-surface border border-divider hover:border-primary/40 hover:bg-soft-surface transition-all duration-500 rounded-3xl cursor-pointer"
+                                            onClick={() => dispatch(fetchMatches(10))}
+                                        >
+                                            <div className="w-14 h-14 rounded-full border border-divider bg-background shadow-sm flex items-center justify-center mb-6 group-hover:scale-110 group-hover:shadow-md transition-all duration-500 text-primary">
+                                                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                                                </svg>
+                                            </div>
+                                            <h3 className="font-serif text-2xl text-primary mb-3">Await the New</h3>
+                                            <p className="text-sm text-text-secondary font-light mb-8 opacity-80 flex-grow leading-relaxed">
+                                                Refresh your feed to discover if any new faces have stepped into your discovery ecosystem.
+                                            </p>
+                                            <span className="text-[10px] font-bold tracking-[0.2em] uppercase text-primary border border-primary/20 px-4 py-2 rounded-full group-hover:bg-primary group-hover:text-background transition-colors duration-300">
+                                                Refresh Feed
+                                            </span>
+                                        </motion.div>
+
+                                        {/* Option 2: Second Look */}
+                                        <motion.div 
+                                            initial={{ opacity: 0, y: 20 }}
+                                            animate={{ opacity: 1, y: 0 }}
+                                            transition={{ duration: 0.8, delay: 0.2 }}
+                                            className="group flex flex-col items-center text-center p-10 bg-surface border border-divider hover:border-primary/40 hover:bg-soft-surface transition-all duration-500 rounded-3xl cursor-pointer"
+                                            onClick={() => {
+                                                setIsSecondLookMode(true);
+                                                dispatch(fetchSecondLookMatches());
+                                            }}
+                                        >
+                                            <div className="w-14 h-14 rounded-full border border-divider bg-background shadow-sm flex items-center justify-center mb-6 group-hover:scale-110 group-hover:shadow-md transition-all duration-500 text-primary">
+                                                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                                </svg>
+                                            </div>
+                                            <h3 className="font-serif text-2xl text-primary mb-3">Second Look</h3>
+                                            <p className="text-sm text-text-secondary font-light mb-8 opacity-80 flex-grow leading-relaxed">
+                                                In our tight-knit community, timings change. Revisit profiles you passed on over 24 hours ago.
+                                            </p>
+                                            <span className="text-[10px] font-bold tracking-[0.2em] uppercase text-primary border border-primary/20 px-4 py-2 rounded-full group-hover:bg-primary group-hover:text-background transition-colors duration-300">
+                                                Review Passes
+                                            </span>
+                                        </motion.div>
+                                    </div>
+                                </div>
+                            )}
+
+                            {isSecondLookMode && (
+                                <>
+                                    <h2 className="font-serif text-4xl text-primary mb-6">All Caught Up</h2>
+                                    <p className="text-text-secondary font-light mb-10 max-w-md mx-auto leading-relaxed">
+                                        You've reviewed your second look candidates.
+                                    </p>
+                                    <button
+                                        onClick={() => setIsSecondLookMode(false)}
+                                        className="px-8 py-4 border border-divider text-text-secondary text-sm uppercase tracking-widest font-bold hover:bg-soft-surface hover:border-text transition-all duration-300"
+                                    >
+                                        Return to Standard Feed
+                                    </button>
+                                </>
+                            )}
                         </div>
                     )}
                 </div>

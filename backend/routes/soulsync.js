@@ -29,6 +29,7 @@ router.patch('/incognito', protect, soulsyncController.toggleIncognito);
 
 // Match & Discovery Routes
 router.get('/matches', protect, soulsyncController.getMatches);
+router.get('/second-look', protect, soulsyncController.getSecondLookMatches);
 router.post('/swipe', protect, soulsyncController.swipeProfile);
 router.post('/save', protect, soulsyncController.saveProfile);
 router.post('/connect', protect, soulsyncController.connectUser);
