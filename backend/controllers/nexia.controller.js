@@ -138,13 +138,174 @@ const getGeminiModel = () => {
 // ─── Helper: smart mock fallback ─────────────────────────────────────────────
 
 const getMockReply = (messages) => {
-    // Use the last user message for matching
     const lastUser = [...messages].reverse().find(m => m.role === 'user');
     if (!lastUser) return getGenericFallback();
-
     const match = findMockAnswer(lastUser.content);
     if (match) return match.answer;
     return getGenericFallback();
+};
+
+// ─── Skill Endpoint ───────────────────────────────────────────────────────────
+// Uses a separate, promptless Gemini model for tight, focused tasks.
+// Each skill builds its own complete prompt — no session history needed.
+// This keeps token cost minimal: one call per explicit user action.
+
+let _skillModel = null;
+const getSkillModel = () => {
+    if (!process.env.GEMINI_API_KEY) return null;
+    if (_skillModel) return _skillModel;
+    try {
+        const { GoogleGenerativeAI } = require('@google/generative-ai');
+        const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
+        _skillModel = genAI.getGenerativeModel({ model: 'gemini-2.0-flash-lite' });
+        return _skillModel;
+    } catch (err) {
+        console.warn('[Nexia Skill] Model init failed:', err.message);
+        return null;
+    }
+};
+
+// Prompt builders — tight, token-efficient
+const buildOpenerPrompt = ({ matchName, matchInterests = [], matchMusic = [], myInterests = [], myName }) => `
+You are a social coach helping ${myName || 'a SLIIT student'} open a conversation with ${matchName} on a student social app.
+
+Their interests: ${matchInterests.slice(0, 5).join(', ') || 'not known'}.
+${matchMusic.length > 0 ? `Their favourite music: ${matchMusic.slice(0, 3).join(', ')}.` : ''}
+My interests: ${myInterests.slice(0, 5).join(', ') || 'not known'}.
+
+Write exactly 3 short, casual, natural conversation openers. They should feel human — not scripted.
+Rules: Each opener is 1–2 sentences max. No "Hey!" as a standalone opener. Find a real angle from their interests.
+Format: Return ONLY a numbered list 1. 2. 3. — nothing else.`.trim();
+
+const buildReplyPrompt = ({ messages = [], myInterests = [], theirInterests = [], theirName }) => {
+    const history = messages.slice(-5).map(m => `${m.isMe ? 'Me' : (theirName || 'Them')}: ${m.content}`).join('\n');
+    return `
+You are a social coach helping a SLIIT student reply naturally in a conversation.
+
+Recent messages:
+${history}
+
+My interests: ${myInterests.slice(0, 4).join(', ') || 'not known'}.
+Their interests: ${theirInterests.slice(0, 4).join(', ') || 'not known'}.
+
+Suggest exactly 3 short, natural reply options. Keep each under 15 words. Match the tone of the conversation.
+Format: Return ONLY a numbered list 1. 2. 3. — nothing else.`.trim();
+};
+
+const buildBioPrompt = ({ firstName, year, faculty, hobbies = [], interests = [], relationshipGoals }) => `
+Write 2 short Soul Sync bios for ${firstName || 'a SLIIT student'}.
+
+Profile:
+- Year ${year || '?'} student${faculty ? ` at SLIIT, studying ${faculty}` : ' at SLIIT'}.
+- Hobbies: ${hobbies.slice(0, 4).join(', ') || 'not specified'}.
+- Interests: ${interests.slice(0, 4).join(', ') || 'not specified'}.
+- Looking for: ${relationshipGoals || 'connections'}.
+
+Rules: Each bio is 2–3 sentences. Casual, warm, authentic — like how a real student would write it. No hashtags. No emojis unless it really fits.
+Format: Return ONLY:
+Bio 1: [text]
+Bio 2: [text]`.trim();
+
+// Deterministic fallbacks for when Gemini is down
+const SKILL_FALLBACKS = {
+    opener: (p) => [
+        `Hey ${p.matchName}! I noticed we both like ${p.matchInterests?.[0] || 'the same things'} — what got you into it?`,
+        `${p.matchName}! Your profile caught my eye. What does a typical week look like for you at SLIIT?`,
+        `Hi ${p.matchName} — Year ${p.myYear || '?'} here. Always good to meet someone with similar vibes. What's keeping you busy lately?`
+    ],
+    reply: () => [
+        "That's really interesting, tell me more!",
+        "Haha yeah, I get that.",
+        "Same honestly \ud83d\ude05 what do you usually do about it?"
+    ],
+    bio: (p) => [
+        `Bio 1: ${p.year ? `Year ${p.year}` : 'SLIIT'} student${p.faculty ? ` in ${p.faculty}` : ''}. Into ${p.interests?.slice(0,2).join(' and ') || 'learning new things'}. Looking to meet real people, not just connections.`,
+        `Bio 2: ${p.hobbies?.[0] ? `Big fan of ${p.hobbies[0]}` : 'Always curious'}. ${p.relationshipGoals ? `Here for ${p.relationshipGoals}` : 'Open to wherever this goes'}. Let's vibe.`
+    ]
+};
+
+/** Parse a numbered list from Gemini response into a clean string array */
+const parseNumberedList = (text) => {
+    const lines = text.split('\n').map(l => l.trim()).filter(Boolean);
+    return lines
+        .filter(l => /^\d+\./.test(l))
+        .map(l => l.replace(/^\d+\.\s*/, '').trim())
+        .filter(Boolean);
+};
+
+/**
+ * POST /api/soulsync/nexia/skill
+ * Body: { skill: 'opener' | 'reply' | 'bio', payload: { ... } }
+ * One dedicated AI call per explicit user action. Low token cost.
+ */
+exports.skill = async (req, res) => {
+    try {
+        const { skill, payload = {} } = req.body;
+        if (!['opener', 'reply', 'bio'].includes(skill)) {
+            return res.status(400).json({ success: false, message: 'Invalid skill type.' });
+        }
+
+        // Enrich payload with user profile
+        const user = await User.findById(req.user._id)
+            .select('firstName year faculty interests hobbies relationshipGoals');
+
+        const enrichedPayload = {
+            ...payload,
+            myName: user?.firstName,
+            myYear: user?.year,
+            myInterests: user?.interests || [],
+            myHobbies: user?.hobbies || [],
+        };
+
+        const model = getSkillModel();
+        let suggestions = [];
+        let isFallback = false;
+
+        if (!model) {
+            suggestions = SKILL_FALLBACKS[skill](enrichedPayload);
+            isFallback = true;
+        } else {
+            try {
+                let prompt = '';
+                if (skill === 'opener') prompt = buildOpenerPrompt(enrichedPayload);
+                else if (skill === 'reply') prompt = buildReplyPrompt(enrichedPayload);
+                else if (skill === 'bio') prompt = buildBioPrompt({
+                    firstName: user?.firstName,
+                    year: user?.year,
+                    faculty: user?.faculty,
+                    hobbies: user?.hobbies || [],
+                    interests: user?.interests || [],
+                    relationshipGoals: user?.relationshipGoals,
+                });
+
+                console.log(`[Nexia Skill] Calling Gemini for skill: ${skill}`);
+                const result = await model.generateContent(prompt);
+                const raw = result.response.text().trim();
+
+                if (skill === 'bio') {
+                    // Parse "Bio 1:" and "Bio 2:" format
+                    const bios = raw.split('\n')
+                        .filter(l => l.trim())
+                        .map(l => l.replace(/^Bio \d+:\s*/i, '').trim())
+                        .filter(Boolean);
+                    suggestions = bios.length > 0 ? bios.slice(0, 2) : SKILL_FALLBACKS.bio(enrichedPayload);
+                } else {
+                    suggestions = parseNumberedList(raw);
+                    if (suggestions.length === 0) suggestions = SKILL_FALLBACKS[skill](enrichedPayload);
+                }
+            } catch (geminiErr) {
+                console.warn(`[Nexia Skill] Gemini error for ${skill}:`, geminiErr.message);
+                suggestions = SKILL_FALLBACKS[skill](enrichedPayload);
+                isFallback = true;
+            }
+        }
+
+        res.json({ success: true, skill, suggestions, isFallback });
+
+    } catch (error) {
+        console.error('[Nexia Skill] Error:', error.message);
+        res.status(500).json({ success: false, message: 'Skill unavailable. Try again.' });
+    }
 };
 
 // ─── Context Endpoint ─────────────────────────────────────────────────────────

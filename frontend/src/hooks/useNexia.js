@@ -4,6 +4,19 @@ import { useLocation } from 'react-router-dom';
 
 const BASE_URL = '/api/soulsync/nexia';
 
+// ─── Client-side skill cache (no extra API calls for repeat requests) ─────────
+// Key: `${skill}:${cacheKey}` — Value: { suggestions, ts }
+const SKILL_CACHE = new Map();
+const SKILL_TTL_MS = 30 * 60 * 1000; // 30 minutes
+
+const getCached = (key) => {
+    const entry = SKILL_CACHE.get(key);
+    if (!entry) return null;
+    if (Date.now() - entry.ts > SKILL_TTL_MS) { SKILL_CACHE.delete(key); return null; }
+    return entry.suggestions;
+};
+const setCache = (key, suggestions) => SKILL_CACHE.set(key, { suggestions, ts: Date.now() });
+
 /**
  * Resolves a human-readable "current page" label from the router location.
  * Also reads sessionStorage for the last Soul Sync page the user was on.
@@ -313,6 +326,50 @@ export const useNexia = () => {
         }
     }, [token, currentSessionId, createNewSession]);
 
+    // ── Call a Social Coach skill ─────────────────────────────────────────────
+    // skill: 'opener' | 'reply' | 'bio'
+    // payload: skill-specific data (matchId, messages, etc.)
+    // cacheKey: a stable string to key the cache on (match ID for opener, 'bio' for bio, null for reply)
+    const [skillLoading, setSkillLoading] = useState(false);
+    const [skillError, setSkillError] = useState(null);
+
+    const callSkill = useCallback(async (skill, payload = {}, cacheKey = null) => {
+        if (!token) return null;
+
+        // Check cache first
+        const fullKey = cacheKey ? `${skill}:${cacheKey}` : null;
+        if (fullKey) {
+            const cached = getCached(fullKey);
+            if (cached) {
+                console.log(`[Nexia Skill] Cache hit for ${fullKey}`);
+                return { suggestions: cached, fromCache: true };
+            }
+        }
+
+        setSkillLoading(true);
+        setSkillError(null);
+        try {
+            const res = await fetch(`${BASE_URL}/skill`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${token}`,
+                },
+                body: JSON.stringify({ skill, payload }),
+            });
+            const data = await res.json();
+            if (!data.success) throw new Error(data.message || 'Skill failed.');
+
+            if (fullKey) setCache(fullKey, data.suggestions);
+            return { suggestions: data.suggestions, isFallback: data.isFallback, fromCache: false };
+        } catch (err) {
+            setSkillError(err.message);
+            return null;
+        } finally {
+            setSkillLoading(false);
+        }
+    }, [token]);
+
     return {
         sessions,
         currentSessionId,
@@ -329,5 +386,9 @@ export const useNexia = () => {
         soulSyncContext,
         contextLoading,
         fetchSoulSyncContext,
+        // Skills
+        callSkill,
+        skillLoading,
+        skillError,
     };
 };

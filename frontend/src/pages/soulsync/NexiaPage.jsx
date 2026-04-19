@@ -3,6 +3,7 @@ import { useSelector } from 'react-redux';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useNexia } from '../../hooks/useNexia';
+import NexiaSocialCoach from '../../components/soulsync/NexiaSocialCoach';
 
 // ─── Animations ───────────────────────────────────────────────────────────────
 const msgVariants = {
@@ -75,6 +76,8 @@ const NexiaPage = () => {
         soulSyncContext,
         contextLoading,
         fetchSoulSyncContext,
+        callSkill,
+        skillLoading,
     } = useNexia();
 
     const [draft, setDraft] = useState('');
@@ -161,6 +164,16 @@ const NexiaPage = () => {
                                     {sessions.length === 0 && !sessionsLoading && (
                                         <div className="px-4 py-8 text-center text-[11px] text-text-muted/60 italic leading-relaxed">No history found.</div>
                                     )}
+                                </div>
+
+                                {/* ── Social Coach (Integrated into scroll flow) ─────── */}
+                                <div className="pt-4">
+                                    <NexiaSocialCoach
+                                        callSkill={callSkill}
+                                        skillLoading={skillLoading}
+                                        soulSyncContext={soulSyncContext}
+                                        onSendMessage={(text) => handleSend(text)}
+                                    />
                                 </div>
                             </div>
 
