@@ -278,11 +278,14 @@ const ChatWindow = ({ conversationId, targetUserId, onConversationCreated }) => 
                             ) : (
                                 <>
                                     <span>{formatTimeAgo(conversation?.lastUpdated)}</span>
-                                    {partner && (
-                                        <span>
-                                            Goal: {partner.relationshipGoals || 'Networking'}
-                                        </span>
-                                    )}
+                                        {partner && partner.relationshipGoals && (
+                                            <span className="capitalize">
+                                                Goal: {partner.relationshipGoals}
+                                            </span>
+                                        )}
+                                        {partner && !partner.relationshipGoals && (
+                                            <span>Goal: Networking</span>
+                                        )}
                                 </>
                             )}
                         </div>

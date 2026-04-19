@@ -250,7 +250,7 @@ exports.getConversations = async (req, res) => {
             participants: userId,
             hiddenFor: { $ne: userId }
         })
-            .populate('participants', 'firstName lastName profilePicture isIncognito incognitoAlias incognitoAvatar')
+            .populate('participants', 'firstName lastName profilePicture isIncognito incognitoAlias incognitoAvatar relationshipGoals')
             .sort({ lastUpdated: -1 });
 
         if (conversations.length === 0) {
@@ -384,7 +384,7 @@ exports.getConversationById = async (req, res) => {
     const start = Date.now();
     try {
         const conversation = await Conversation.findOne({ _id: req.params.id, participants: req.user._id })
-            .populate('participants', 'firstName lastName profilePicture isIncognito incognitoAlias incognitoAvatar');
+            .populate('participants', 'firstName lastName profilePicture isIncognito incognitoAlias incognitoAvatar relationshipGoals');
 
         if (!conversation) return res.status(404).json({ success: false, message: 'Conversation not found' });
 

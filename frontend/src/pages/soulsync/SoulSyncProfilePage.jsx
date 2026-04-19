@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useSoulSync } from '../../hooks/useSoulSync';
+import { calculateTierProgress } from '../../utils/reputation';
 
 const fadeUp = {
     hidden: { opacity: 0, y: 24 },
@@ -239,34 +240,54 @@ const SoulSyncProfilePage = () => {
 
                             {/* Trust Score Card */}
                             <motion.div
-                                className="bg-surface border border-divider p-6 rounded-xl"
+                                className="bg-surface border border-divider p-6 rounded-xl relative overflow-hidden"
                                 variants={fadeUp}
                                 custom={1}
                                 initial="hidden"
                                 animate="show"
                             >
-                                <div className="flex items-center justify-between mb-4">
-                                    <span className="text-text-muted font-bold text-[10px] uppercase tracking-widest">Ecosystem Trust</span>
-                                    <motion.span
-                                        className="text-3xl font-serif text-primary"
-                                        initial={{ opacity: 0, scale: 0.7 }}
-                                        animate={{ opacity: 1, scale: 1 }}
-                                        transition={{ delay: 0.5, type: 'spring', stiffness: 200 }}
-                                    >
-                                        {tScore}
-                                    </motion.span>
-                                </div>
-                                <div className="w-full bg-soft-surface rounded-full h-2 overflow-hidden">
-                                    <motion.div
-                                        className="h-full bg-gradient-to-r from-primary to-primary/80"
-                                        initial={{ width: 0 }}
-                                        animate={{ width: `${tScore}%` }}
-                                        transition={{ delay: 0.6, duration: 1, ease: 'easeOut' }}
-                                    />
-                                </div>
-                                <p className="text-xs text-text-muted mt-3">
-                                    Based on community interactions &amp; connections
-                                </p>
+                                {(() => {
+                                    const { currentTier: tier, nextTier, progressPercentage, pointsToNext } = calculateTierProgress(profile.trustScore || 0);
+                                    return (
+                                        <>
+                                            <div className="flex items-center justify-between mb-4">
+                                                <div className="flex flex-col">
+                                                    <span className="text-text-muted font-bold text-[10px] uppercase tracking-widest">Ecosystem Trust</span>
+                                                    <span className="text-[10px] font-bold uppercase tracking-wider mt-0.5" style={{ color: tier.color }}>
+                                                        {tier.icon} {tier.label} Tier
+                                                    </span>
+                                                </div>
+                                                <motion.span
+                                                    className="text-3xl font-serif text-primary"
+                                                    initial={{ opacity: 0, scale: 0.7 }}
+                                                    animate={{ opacity: 1, scale: 1 }}
+                                                    transition={{ delay: 0.5, type: 'spring', stiffness: 200 }}
+                                                >
+                                                    {profile.trustScore || 0}
+                                                </motion.span>
+                                            </div>
+                                            <div className="w-full bg-soft-surface rounded-full h-2 overflow-hidden">
+                                                <motion.div
+                                                    className="h-full"
+                                                    style={{ backgroundColor: tier.color }}
+                                                    initial={{ width: 0 }}
+                                                    animate={{ width: `${progressPercentage}%` }}
+                                                    transition={{ delay: 0.6, duration: 1, ease: 'easeOut' }}
+                                                />
+                                            </div>
+                                            <div className="flex justify-between items-center mt-3">
+                                                <p className="text-[10px] text-text-muted">
+                                                    Community Reliability
+                                                </p>
+                                                {nextTier && (
+                                                    <p className="text-[9px] uppercase font-bold tracking-widest text-primary/60">
+                                                        {pointsToNext} pts to {nextTier.label}
+                                                    </p>
+                                                )}
+                                            </div>
+                                        </>
+                                    );
+                                })()}
                             </motion.div>
 
                             {/* Action Buttons */}
