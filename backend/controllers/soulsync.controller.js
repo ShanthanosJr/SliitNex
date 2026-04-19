@@ -581,20 +581,28 @@ exports.swipeProfile = async (req, res) => {
         console.log('Current user swipes count:', currentUser.swipes.length);
 
         // Check if already swiped
-        const existingSwipe = currentUser.swipes.find(s => {
+        const existingSwipeIndex = currentUser.swipes.findIndex(s => {
             const match = s.targetUserId?.toString() === targetUserId.toString();
-            console.log('Checking swipe:', s.targetUserId, 'vs', targetUserId, '- Match:', match);
             return match;
         });
 
+        const existingSwipe = existingSwipeIndex !== -1 ? currentUser.swipes[existingSwipeIndex] : null;
+
         if (existingSwipe) {
-            console.log('Already swiped this user');
-            return res.json({ success: true, isMatch: false, targetUserId, message: 'Already swiped' });
+            console.log('Already swiped this user. Existing action:', existingSwipe.action, 'New action:', action);
+            if (existingSwipe.action === action) {
+                return res.json({ success: true, isMatch: false, targetUserId, message: 'Already swiped' });
+            } else {
+                // Update the existing swipe
+                console.log('Updating swipe action from', existingSwipe.action, 'to', action);
+                currentUser.swipes[existingSwipeIndex].action = action;
+            }
+        } else {
+            // Record the swipe on current user
+            console.log('Adding new swipe:', { targetUserId, action });
+            currentUser.swipes.push({ targetUserId, action });
         }
 
-        // Record the swipe on current user
-        console.log('Adding new swipe:', { targetUserId, action });
-        currentUser.swipes.push({ targetUserId, action });
         await currentUser.save({ validateBeforeSave: false });
         console.log('Swipe saved successfully');
 
