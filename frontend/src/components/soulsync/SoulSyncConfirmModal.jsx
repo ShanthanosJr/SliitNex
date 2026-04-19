@@ -70,7 +70,7 @@ const SoulSyncConfirmModal = ({
                                 whileTap={{ scale: 0.98 }}
                                 onClick={onConfirm}
                                 className={`w-full py-4 text-[10px] font-bold uppercase tracking-[0.2em] rounded-2xl
-                                           transition-all shadow-md hover:shadow-strong
+                                           transition-all shadow-md hover:shadow-strong cursor-pointer
                                            ${isDanger 
                                               ? 'bg-red-500 text-white hover:bg-red-600' 
                                               : 'bg-primary text-background hover:bg-text'}`}
@@ -83,7 +83,7 @@ const SoulSyncConfirmModal = ({
                                 whileTap={{ scale: 0.98 }}
                                 onClick={onCancel}
                                 className="w-full py-4 text-[10px] font-bold uppercase tracking-[0.2em] text-text-muted 
-                                           hover:text-text hover:bg-soft-surface transition-all rounded-2xl"
+                                           hover:text-text hover:bg-soft-surface transition-all rounded-2xl cursor-pointer"
                             >
                                 {cancelLabel}
                             </motion.button>

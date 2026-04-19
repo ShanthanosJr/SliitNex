@@ -114,14 +114,14 @@ const CreateGroupModal = ({ isOpen, onClose, mutuals, onCreate }) => {
                         <div className="p-8 bg-soft-surface flex gap-4">
                             <button
                                 onClick={onClose}
-                                className="flex-1 py-3 border border-divider text-[10px] font-bold uppercase tracking-widest text-text-muted hover:text-text transition-colors rounded-xl"
+                                className="flex-1 py-3 border border-divider text-[10px] font-bold uppercase tracking-widest text-text-muted hover:text-text transition-colors rounded-xl cursor-pointer"
                             >
                                 Cancel
                             </button>
                             <button
                                 onClick={handleCreate}
                                 disabled={!groupName.trim() || selectedMembers.length === 0}
-                                className="flex-1 py-3 bg-primary text-background text-[10px] font-bold uppercase tracking-widest hover:shadow-strong transition-all rounded-xl disabled:opacity-50"
+                                className="flex-1 py-3 bg-primary text-background text-[10px] font-bold uppercase tracking-widest hover:shadow-strong transition-all rounded-xl disabled:opacity-50 cursor-pointer"
                             >
                                 Confirm Creation
                             </button>
@@ -215,7 +215,7 @@ const CreateCommunityModal = ({ isOpen, onClose, onCreate }) => {
                                             <button
                                                 key={e}
                                                 onClick={() => setIcon(e)}
-                                                className={`w-8 h-8 flex items-center justify-center rounded-lg transition-all ${icon === e ? 'bg-primary text-background' : 'hover:bg-background/50'}`}
+                                                className={`w-8 h-8 flex items-center justify-center rounded-lg transition-all cursor-pointer ${icon === e ? 'bg-primary text-background' : 'hover:bg-background/50'}`}
                                             >
                                                 {e}
                                             </button>
@@ -228,14 +228,14 @@ const CreateCommunityModal = ({ isOpen, onClose, onCreate }) => {
                         <div className="p-8 bg-soft-surface flex gap-4">
                             <button
                                 onClick={onClose}
-                                className="flex-1 py-3 border border-divider text-[10px] font-bold uppercase tracking-widest text-text-muted hover:text-text transition-colors rounded-xl"
+                                className="flex-1 py-3 border border-divider text-[10px] font-bold uppercase tracking-widest text-text-muted hover:text-text transition-colors rounded-xl cursor-pointer"
                             >
                                 Cancel
                             </button>
                             <button
                                 onClick={handleCreate}
                                 disabled={!name.trim() || !description.trim()}
-                                className="flex-1 py-3 bg-primary text-background text-[10px] font-bold uppercase tracking-widest hover:shadow-strong transition-all rounded-xl disabled:opacity-50"
+                                className="flex-1 py-3 bg-primary text-background text-[10px] font-bold uppercase tracking-widest hover:shadow-strong transition-all rounded-xl disabled:opacity-50 cursor-pointer"
                             >
                                 Launch Community
                             </button>
@@ -576,7 +576,7 @@ const ConnectionListPage = () => {
                     {(activeTab === 'groups' || activeTab === 'communities') && (
                         <button
                             onClick={() => activeTab === 'groups' ? setShowCreateGroupModal(true) : navigate('/soulsync')}
-                            className="px-6 py-2 bg-primary text-background text-[10px] font-bold tracking-widest uppercase rounded-lg hover:shadow-strong transition-all"
+                            className="px-6 py-2 bg-primary text-background text-[10px] font-bold tracking-widest uppercase rounded-lg hover:shadow-strong transition-all cursor-pointer"
                         >
                             {activeTab === 'groups' ? 'Create First Group' : 'Explore Communities'}
                         </button>
@@ -686,8 +686,7 @@ const ConnectionListPage = () => {
                                         whileHover={{ scale: 1.03 }}
                                         whileTap={{ scale: 0.96 }}
                                         onClick={(e) => { e.stopPropagation(); handleAccept(item._id); }}
-                                        className="flex-1 py-2.5 bg-primary text-background text-[10px]
-                                                   font-bold tracking-widest uppercase hover:shadow-strong transition-all rounded-lg"
+                                        className="flex-1 py-2.5 bg-primary text-background text-[10px] font-bold tracking-widest uppercase hover:shadow-strong transition-all rounded-lg cursor-pointer"
                                     >
                                         Accept Match
                                     </motion.button>
@@ -700,8 +699,7 @@ const ConnectionListPage = () => {
                                                 whileHover={{ scale: 1.03 }}
                                                 whileTap={{ scale: 0.96 }}
                                                 onClick={(e) => { e.stopPropagation(); handleJoinCommunity(item._id); }}
-                                                className="w-full py-2.5 bg-primary text-background text-[10px]
-                                                           font-bold tracking-widest uppercase rounded-lg hover:shadow-strong transition-all"
+                                                className="w-full py-2.5 bg-primary text-background text-[10px] font-bold tracking-widest uppercase rounded-lg hover:shadow-strong transition-all cursor-pointer"
                                             >
                                                 Join Community
                                             </motion.button>
@@ -717,8 +715,7 @@ const ConnectionListPage = () => {
                                                         handleChat(item._id);
                                                     }
                                                 }}
-                                                className="flex-1 min-w-[100px] py-2.5 bg-primary text-background text-[10px]
-                                                           font-bold tracking-widest uppercase hover:bg-text transition-colors rounded-lg"
+                                                className="flex-1 min-w-[100px] py-2.5 bg-primary text-background text-[10px] font-bold tracking-widest uppercase hover:bg-text transition-colors rounded-lg cursor-pointer"
                                             >
                                                 {(isCommunity || isGroup) ? 'Open Chat' : 'Message'}
                                             </motion.button>
@@ -729,8 +726,7 @@ const ConnectionListPage = () => {
                                                 whileHover={{ scale: 1.03 }}
                                                 whileTap={{ scale: 0.96 }}
                                                 onClick={(e) => { e.stopPropagation(); handleProfileClick(item._id); }}
-                                                className="flex-1 py-2.5 border border-divider text-text-secondary text-[10px]
-                                                           font-bold tracking-widest uppercase hover:border-text transition-colors rounded-lg"
+                                                className="flex-1 py-2.5 border border-divider text-text-secondary text-[10px] font-bold tracking-widest uppercase hover:border-text transition-colors rounded-lg cursor-pointer"
                                             >
                                                 View Profile
                                             </motion.button>
@@ -748,8 +744,7 @@ const ConnectionListPage = () => {
                                                 else if (activeTab === 'saved') handleRemoveBookmark(item._id);
                                                 else handleUnconnect(item._id);
                                             }}
-                                            className="px-4 py-2.5 border border-red-200 text-red-500 text-[10px] w-full
-                                                       font-bold tracking-widest uppercase hover:bg-red-50 transition-colors rounded-lg mt-3"
+                                            className="px-4 py-2.5 border border-red-200 text-red-500 text-[10px] w-full font-bold tracking-widest uppercase hover:bg-red-50 transition-colors rounded-lg mt-3 cursor-pointer"
                                         >
                                             {(isCommunity || isGroup) ? 'Leave' : 'Remove'}
                                         </motion.button>
@@ -836,7 +831,7 @@ const ConnectionListPage = () => {
                             <motion.button
                                 whileHover={{ scale: 1.05 }}
                                 whileTap={{ scale: 0.95 }}
-                                className="px-4 py-2 bg-primary text-background text-[10px] font-bold tracking-widest uppercase rounded-md flex items-center gap-2"
+                                className="px-4 py-2 bg-primary text-background text-[10px] font-bold tracking-widest uppercase rounded-md flex items-center gap-2 cursor-pointer"
                                 onClick={() => setShowCreateGroupModal(true)}
                             >
                                 <span className="text-sm">+</span> Create Group
@@ -846,7 +841,7 @@ const ConnectionListPage = () => {
                             <motion.button
                                 whileHover={{ scale: 1.05 }}
                                 whileTap={{ scale: 0.95 }}
-                                className="px-4 py-2 bg-primary text-background text-[10px] font-bold tracking-widest uppercase rounded-md flex items-center gap-2"
+                                className="px-4 py-2 bg-primary text-background text-[10px] font-bold tracking-widest uppercase rounded-md flex items-center gap-2 cursor-pointer"
                                 onClick={() => setShowCreateCommunityModal(true)}
                             >
                                 <span className="text-sm">+</span> Create Community
@@ -884,7 +879,7 @@ const ConnectionListPage = () => {
                         <button
                             key={tab.key}
                             onClick={() => setActiveTab(tab.key)}
-                            className={`relative text-xs font-bold tracking-widest uppercase pb-1 transition-colors duration-300
+                            className={`relative text-xs font-bold tracking-widest uppercase pb-1 transition-colors duration-300 cursor-pointer
                                 ${activeTab === tab.key ? 'text-primary' : 'text-text-muted hover:text-text'}`}
                         >
                             {tab.label} ({tab.count})

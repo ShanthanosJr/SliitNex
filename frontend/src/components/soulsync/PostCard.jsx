@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Heart, MessageCircle, Send, MoreHorizontal, Trash2, ChevronLeft, ChevronRight, Bookmark } from 'lucide-react';
+import MediaLightbox from './MediaLightbox';
 
 const PostCard = ({ post, currentUser, onLike, onComment, onDelete }) => {
     const [commentText, setCommentText] = useState('');
     const [showComments, setShowComments] = useState(false);
     const [currentMediaIndex, setCurrentMediaIndex] = useState(0);
+    const [showLightbox, setShowLightbox] = useState(false);
 
     const isLiked = post.likes.includes(currentUser._id);
     const isAuthor = post.author._id === currentUser._id;
@@ -74,22 +76,39 @@ const PostCard = ({ post, currentUser, onLike, onComment, onDelete }) => {
                     {post.media && post.media.length > 0 && (
                         <div className="lg:col-span-3 flex justify-center items-center">
                             <div className="relative w-[90%] md:w-[85%] aspect-[4/5] md:aspect-square bg-white p-2 md:p-3 rounded-lg border border-divider/10 shadow-sm transform hover:rotate-1 transition-transform duration-500">
-                                <div className="w-full h-full overflow-hidden rounded-md bg-soft-surface">
+                                <div className="w-full h-full overflow-hidden rounded-md bg-soft-surface cursor-pointer group/media relative">
                                     <AnimatePresence mode="wait">
                                         <motion.div
                                             key={currentMediaIndex}
                                             initial={{ opacity: 0 }}
                                             animate={{ opacity: 1 }}
                                             exit={{ opacity: 0 }}
+                                            whileHover={{ scale: 1.05 }}
+                                            transition={{ duration: 0.8, ease: [0.22, 1, 0.36, 1] }}
                                             className="w-full h-full"
+                                            onClick={() => setShowLightbox(true)}
                                         >
                                             {post.media[currentMediaIndex].type === 'video' ? (
-                                                <video src={post.media[currentMediaIndex].url} controls className="w-full h-full object-cover" />
+                                                <video 
+                                                    src={post.media[currentMediaIndex].url} 
+                                                    autoPlay 
+                                                    muted 
+                                                    loop 
+                                                    playsInline 
+                                                    className="w-full h-full object-cover" 
+                                                />
                                             ) : (
                                                 <img src={post.media[currentMediaIndex].url} alt="" className="w-full h-full object-cover" />
                                             )}
                                         </motion.div>
                                     </AnimatePresence>
+                                    
+                                    {/* Hover Overlay Badge */}
+                                    <div className="absolute inset-x-0 bottom-4 flex justify-center opacity-0 group-hover/media:opacity-100 transition-all duration-500 translate-y-2 group-hover/media:translate-y-0 pointer-events-none">
+                                        <div className="px-5 py-2 bg-white/90 backdrop-blur-md rounded-full shadow-soft border border-divider/10">
+                                            <p className="text-[9px] uppercase tracking-[0.25em] font-bold text-primary/60">View Moment</p>
+                                        </div>
+                                    </div>
                                 </div>
 
                                 {post.media.length > 1 && (
@@ -206,6 +225,15 @@ const PostCard = ({ post, currentUser, onLike, onComment, onDelete }) => {
                     )}
                 </AnimatePresence>
             </div>
+            <AnimatePresence>
+                {showLightbox && (
+                    <MediaLightbox 
+                        media={post.media} 
+                        initialIndex={currentMediaIndex} 
+                        onClose={() => setShowLightbox(false)} 
+                    />
+                )}
+            </AnimatePresence>
         </motion.div>
     );
 };
