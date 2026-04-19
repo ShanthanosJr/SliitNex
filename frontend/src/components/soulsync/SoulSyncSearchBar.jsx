@@ -48,7 +48,7 @@ const SoulSyncSearchBar = ({ onSearch, placeholder = "Search the Soul-Sync netwo
                 {query && (
                     <button
                         onClick={() => setQuery('')}
-                        className="absolute right-4 text-text-muted hover:text-text transition-colors"
+                        className="absolute right-4 text-text-muted hover:text-text transition-colors cursor-pointer"
                     >
                         <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />

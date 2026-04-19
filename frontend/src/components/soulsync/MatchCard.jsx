@@ -87,7 +87,7 @@ const MatchCard = ({ profile, score, commonInterests, commonGenres, commonArtist
                 onClick={() => onOpenChat(profile._realId || profile._id)}
                 whileHover={{ x: 4 }}
                 whileTap={{ scale: 0.97 }}
-                className="w-full group pb-2 border-b border-divider hover:border-text transition-colors text-left flex justify-between items-center"
+                className="w-full group pb-2 border-b border-divider hover:border-text transition-colors text-left flex justify-between items-center cursor-pointer"
             >
                 <span className="text-sm tracking-widest uppercase font-bold text-text-secondary group-hover:text-text transition-colors">
                     Open Chat
