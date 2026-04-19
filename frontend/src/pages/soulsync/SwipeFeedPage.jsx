@@ -9,6 +9,12 @@ import SoulSyncFilterDrawer from '../../components/soulsync/SoulSyncFilterDrawer
 import SoulSyncToast from '../../components/soulsync/SoulSyncToast';
 
 const SwipeFeedPage = () => {
+    // Track current page for Nexia context awareness
+    React.useEffect(() => {
+        try {
+            sessionStorage.setItem('soulsync_last_page', JSON.stringify({ page: 'Discover / Swipe', detail: null, ts: Date.now() }));
+        } catch (_) {}
+    }, []);
     const dispatch = useDispatch();
     const { apiCall } = useSoulSync();
     const navigate = useNavigate();
