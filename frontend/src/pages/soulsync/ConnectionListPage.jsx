@@ -296,6 +296,11 @@ const ConnectionListPage = () => {
     const [showStoryCreateModal, setShowStoryCreateModal] = useState(false);
 
     useEffect(() => {
+        // Track current page for Nexia context awareness
+        try {
+            sessionStorage.setItem('soulsync_last_page', JSON.stringify({ page: 'Connection Journal', detail: null, ts: Date.now() }));
+        } catch (_) {}
+
         if (needsRefresh) {
             dispatch(fetchConnections());
         }

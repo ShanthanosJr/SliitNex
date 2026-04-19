@@ -5,6 +5,7 @@ const soulsyncController = require('../controllers/soulsync.controller');
 const nexiaController = require('../controllers/nexia.controller');
 
 // Nexia AI Companion
+router.get('/nexia/context', protect, nexiaController.getContext);
 router.post('/nexia/chat', protect, nexiaController.chat);
 router.get('/nexia/sessions', protect, nexiaController.getSessions);
 router.get('/nexia/sessions/:id', protect, nexiaController.getSession);

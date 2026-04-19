@@ -15,6 +15,14 @@ const ChatPage = () => {
     const [conversations, setConversations] = useState([]);
     const [confirmConfig, setConfirmConfig] = useState({ isOpen: false, title: '', message: '', onConfirm: () => {}, isDanger: false });
 
+    // Track current page for Nexia context awareness
+    useEffect(() => {
+        try {
+            const detail = conversationId ? `Conversation open` : null;
+            sessionStorage.setItem('soulsync_last_page', JSON.stringify({ page: conversationId ? 'In a chat conversation' : 'Chat list', detail, ts: Date.now() }));
+        } catch (_) {}
+    }, [conversationId]);
+
     const queryParams = new URLSearchParams(location.search);
     const targetUserId = queryParams.get('userId');
 

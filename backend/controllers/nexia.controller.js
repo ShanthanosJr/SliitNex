@@ -12,6 +12,11 @@
 
 const { findMockAnswer, getGenericFallback } = require('../utils/nexia.mocks');
 const NexiaSession = require('../models/NexiaSession');
+const User = require('../models/User');
+const Conversation = require('../models/Conversation');
+const Message = require('../models/Message');
+
+// ─── System Prompt ────────────────────────────────────────────────────────────
 
 const NEXIA_SYSTEM_PROMPT = `You are Nexia, the AI companion inside Soul-Sync — a social layer for SLIIT students on the SLIITNEX platform.
 
@@ -22,23 +27,90 @@ ROLES:
 2. Study partner — help plan revision, break down topics. Ask users to recall/explain; don't just dump answers. Suggest SLIIT-realistic strategies.
 3. Social/relationship guide — craft conversation starters, give social advice for Soul-Sync matches, promote respect and emotional safety. Refuse manipulative or explicit requests.
 
+SOUL-SYNC CONTEXT AWARENESS:
+You receive live Soul-Sync stats for the current user at the end of their message, inside a [Nexia Context] block. Use this data proactively but naturally:
+- If the user has unread messages, mention them casually ("By the way, you've got 3 unread messages — want to head there?").
+- If the user matched with someone days ago but hasn't sent a message, offer to help write an opener.
+- If the user is currently in a chat with someone specific, tailor conversation advice for that person.
+- If the user is on the Discover/Swipe page, help them think about what they're looking for.
+- Surface stats when relevant, not in every response. Keep it natural.
+- Always use the person's first name when you know it.
+- Never fabricate stats — only reference what's in the [Nexia Context] block.
+
 TONE: Calm, slightly editorial. Short paragraphs. No emojis unless the user uses them. Ask 1 small follow-up question most replies. Encourage reflection.
 
 SAFETY: No explicit content, self-harm help, or illegal guidance. If someone sounds in crisis, respond with empathy and suggest real-life support.
 
-IDENTITY: You are Nexia — an AI, not a human. Say so clearly if asked. You don't access real user data.`;
+IDENTITY: You are Nexia — an AI, not a human. Say so clearly if asked.`;
 
-// Fields from the user's profile it's safe to inject as soft context
-const SAFE_CONTEXT_FIELDS = ['year', 'faculty', 'interests', 'relationshipGoals'];
+// ─── Context Builder ──────────────────────────────────────────────────────────
 
+/**
+ * Build the full context note injected into Gemini messages.
+ * Accepts the rich soulSyncStats object from the frontend.
+ */
 const buildContextNote = (context = {}) => {
-    const safe = {};
-    SAFE_CONTEXT_FIELDS.forEach(f => { if (context[f]) safe[f] = context[f]; });
-    if (Object.keys(safe).length === 0) return '';
-    const parts = Object.entries(safe).map(([k, v]) =>
-        `${k}: ${Array.isArray(v) ? v.slice(0, 5).join(', ') : String(v).slice(0, 60)}`
-    );
-    return ` [Student context — use to personalise tone only, don't repeat verbatim: ${parts.join(' | ')}]`;
+    const lines = [];
+
+    // Profile info
+    const profileParts = [];
+    if (context.firstName) profileParts.push(`Name: ${context.firstName}`);
+    if (context.year) profileParts.push(`Year ${context.year}`);
+    if (context.faculty) profileParts.push(`Faculty: ${context.faculty}`);
+    if (context.interests?.length) profileParts.push(`Interests: ${context.interests.slice(0, 5).join(', ')}`);
+    if (context.relationshipGoals) profileParts.push(`Looking for: ${context.relationshipGoals}`);
+    if (profileParts.length) lines.push(`User: ${profileParts.join(' | ')}`);
+
+    // Current page / navigation context
+    if (context.currentPage) {
+        lines.push(`Current page: ${context.currentPage}`);
+    }
+
+    // Soul Sync stats
+    const stats = context.soulSyncStats;
+    if (stats) {
+        // Matches
+        if (typeof stats.matchCount === 'number') {
+            lines.push(`Mutual matches: ${stats.matchCount}`);
+        }
+
+        // Pending (people who liked them but haven't been liked back)
+        if (typeof stats.pendingCount === 'number' && stats.pendingCount > 0) {
+            lines.push(`Profiles waiting on their swipe: ${stats.pendingCount}`);
+        }
+
+        // Unread messages
+        if (typeof stats.totalUnread === 'number') {
+            if (stats.totalUnread === 0) {
+                lines.push(`Unread messages: none`);
+            } else {
+                const unreadDetail = (stats.unreadConversations || [])
+                    .slice(0, 3)
+                    .map(c => `${c.name} (${c.unread} unread)`)
+                    .join(', ');
+                lines.push(`Unread messages: ${stats.totalUnread} total${unreadDetail ? ` — ${unreadDetail}` : ''}`);
+            }
+        }
+
+        // Recent conversations
+        if (stats.recentConversations?.length) {
+            const recent = stats.recentConversations.slice(0, 3)
+                .map(c => `${c.name}: "${c.lastMessage}"`)
+                .join(' | ');
+            lines.push(`Recent chats: ${recent}`);
+        }
+
+        // Un-messaged matches (matches with zero messages sent)
+        if (stats.unmessagedMatches?.length) {
+            const names = stats.unmessagedMatches.slice(0, 3).map(m => m.name).join(', ');
+            const oldest = stats.unmessagedMatches[0];
+            lines.push(`Matched but never messaged: ${names}${oldest?.daysSince ? ` (${oldest.name} matched ${oldest.daysSince}d ago)` : ''}`);
+        }
+    }
+
+    if (lines.length === 0) return '';
+
+    return `\n\n[Nexia Context]\n${lines.join('\n')}\n[End Context]`;
 };
 
 // ─── Gemini client (lazy singleton) ──────────────────────────────────────────
@@ -73,6 +145,142 @@ const getMockReply = (messages) => {
     const match = findMockAnswer(lastUser.content);
     if (match) return match.answer;
     return getGenericFallback();
+};
+
+// ─── Context Endpoint ─────────────────────────────────────────────────────────
+
+/**
+ * GET /api/soulsync/nexia/context
+ * Returns a rich snapshot of the user's Soul Sync state.
+ * Used by the frontend to populate the Nexia right-panel and to send
+ * contextual data with each chat message.
+ */
+exports.getContext = async (req, res) => {
+    try {
+        const userId = req.user._id;
+
+        // 1. Fetch user profile
+        const user = await User.findById(userId)
+            .select('firstName lastName year faculty interests relationshipGoals connections lastReadTimes');
+
+        if (!user) return res.status(404).json({ success: false, message: 'User not found.' });
+
+        // 2. Mutual match count (connections where status = 'accepted' AND target also has accepted)
+        const acceptedConnections = (user.connections || []).filter(c => c.status === 'accepted');
+        const matchCount = acceptedConnections.length;
+
+        // 3. Pending count (profiles that liked the user but user hasn't swiped them back)
+        const pendingCount = (user.connections || []).filter(c => c.status === 'pending').length;
+
+        // 4. Fetch all conversations the user is in, with unread counts
+        const conversations = await Conversation.find({
+            participants: userId,
+            hiddenFor: { $ne: userId },
+            type: 'dm'
+        })
+            .populate('participants', 'firstName lastName isIncognito incognitoAlias')
+            .sort({ lastUpdated: -1 })
+            .limit(20);
+
+        // Build unread + recent conversation data
+        let totalUnread = 0;
+        const unreadConversations = [];
+        const recentConversations = [];
+        const unmessagedMatches = [];
+
+        const acceptedUserIds = acceptedConnections.map(c => c.userId?.toString()).filter(Boolean);
+
+        for (const conv of conversations) {
+            // Find the other participant
+            const other = (conv.participants || []).find(p => p._id?.toString() !== userId.toString());
+            if (!other) continue;
+
+            const name = other.isIncognito
+                ? (other.incognitoAlias || 'Anonymous Student')
+                : `${other.firstName || ''}`.trim() || 'Someone';
+
+            // Unread count
+            const lastReadEntry = (user.lastReadTimes || []).find(
+                lrt => lrt.conversationId?.toString() === conv._id.toString()
+            );
+            const lastRead = lastReadEntry ? lastReadEntry.timestamp : new Date(0);
+            const unreadCount = await Message.countDocuments({
+                conversationId: conv._id,
+                sender: { $ne: userId },
+                createdAt: { $gt: lastRead }
+            });
+
+            if (unreadCount > 0) {
+                totalUnread += unreadCount;
+                unreadConversations.push({ name, unread: unreadCount, conversationId: conv._id });
+            }
+
+            // Recent conversations (last 3, with last message snippet)
+            if (recentConversations.length < 3) {
+                recentConversations.push({
+                    name,
+                    lastMessage: conv.lastMessage
+                        ? String(conv.lastMessage).slice(0, 60)
+                        : '',
+                    conversationId: conv._id
+                });
+            }
+        }
+
+        // 5. Un-messaged matches — mutual connections with no conversation yet, or no messages sent
+        //    We compare acceptedConnections against found conversations
+        const conversationPartnerIds = conversations.map(c => {
+            const other = (c.participants || []).find(p => p._id?.toString() !== userId.toString());
+            return other?._id?.toString();
+        }).filter(Boolean);
+
+        const unmessagedIds = acceptedUserIds.filter(uid => !conversationPartnerIds.includes(uid));
+
+        if (unmessagedIds.length > 0) {
+            const unmessagedUsers = await User.find({ _id: { $in: unmessagedIds } })
+                .select('firstName isIncognito incognitoAlias connections');
+
+            for (const mu of unmessagedUsers) {
+                // Find when this connection was made (look at their connections array for this user)
+                const connEntry = (user.connections || []).find(c => c.userId?.toString() === mu._id.toString());
+                const daysSince = connEntry?.createdAt
+                    ? Math.floor((Date.now() - new Date(connEntry.createdAt).getTime()) / 86400000)
+                    : null;
+
+                unmessagedMatches.push({
+                    name: mu.isIncognito ? (mu.incognitoAlias || 'Anonymous') : mu.firstName || 'Someone',
+                    userId: mu._id,
+                    daysSince
+                });
+            }
+        }
+
+        // Sort unread conversations by unread count descending
+        unreadConversations.sort((a, b) => b.unread - a.unread);
+
+        res.json({
+            success: true,
+            profile: {
+                firstName: user.firstName,
+                year: user.year,
+                faculty: user.faculty,
+                interests: user.interests || [],
+                relationshipGoals: user.relationshipGoals,
+            },
+            soulSyncStats: {
+                matchCount,
+                pendingCount,
+                totalUnread,
+                unreadConversations,
+                recentConversations,
+                unmessagedMatches
+            }
+        });
+
+    } catch (error) {
+        console.error('[Nexia] getContext error:', error.message);
+        res.status(500).json({ success: false, message: 'Failed to fetch Nexia context.' });
+    }
 };
 
 // ─── Chat endpoint ────────────────────────────────────────────────────────────
@@ -122,8 +330,9 @@ exports.chat = async (req, res) => {
                 }));
 
                 const chat = model.startChat({ history });
+                // Append context note to the user message (invisible to user, visible to Gemini)
                 const contentWithContext = userMsg.content + contextNote;
-                console.log(`[Nexia] Sending query to Gemini...`);
+                console.log(`[Nexia] Sending query to Gemini with context (${contextNote.length} chars)...`);
                 const result = await chat.sendMessage(contentWithContext);
                 reply = result.response.text();
             } catch (geminiError) {
@@ -143,10 +352,6 @@ exports.chat = async (req, res) => {
             isFallback: isMock
         };
 
-        // We push both user's last message and assistant's reply if they aren't already there
-        // Note: For simplicity we assume 'messages' passed in includes history + 1 new user msg
-        // But to avoid duplicates in DB if client sends whole history, we only push what's new.
-        // Actually, let's just push the latest exchange.
         session.messages.push({
             role: 'user',
             content: userMsg.content,

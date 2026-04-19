@@ -1,13 +1,45 @@
 import { useState, useCallback, useRef, useEffect } from 'react';
 import { useSelector } from 'react-redux';
+import { useLocation } from 'react-router-dom';
 
 const BASE_URL = '/api/soulsync/nexia';
 
 /**
- * useNexia — manages persistent Nexia AI sessions with auto-load support.
+ * Resolves a human-readable "current page" label from the router location.
+ * Also reads sessionStorage for the last Soul Sync page the user was on.
+ */
+const resolveCurrentPage = (pathname, searchParams) => {
+    // Check sessionStorage for rich last-page info (written by SoulSync pages)
+    try {
+        const stored = sessionStorage.getItem('soulsync_last_page');
+        if (stored) {
+            const { page, detail, ts } = JSON.parse(stored);
+            // Only trust it if set within the last 30 minutes
+            if (ts && Date.now() - ts < 30 * 60 * 1000) {
+                return detail ? `${page} (${detail})` : page;
+            }
+        }
+    } catch (_) {}
+
+    // Fallback to route
+    if (pathname.includes('/soulsync/discover')) return 'Discover / Swipe';
+    if (pathname.includes('/soulsync/chat/')) return 'In a conversation';
+    if (pathname.includes('/soulsync/chat')) return 'Chat list';
+    if (pathname.includes('/soulsync/connections')) return 'Connection Journal Feed';
+    if (pathname.includes('/soulsync/nexia')) return 'Nexia AI companion page';
+    if (pathname.includes('/soulsync/profile')) return 'Profile';
+    if (pathname.includes('/soulsync/music')) return 'Music page';
+    if (pathname.includes('/soulsync')) return 'Soul-Sync Hub';
+    return 'SLIITNEX';
+};
+
+/**
+ * useNexia — manages persistent Nexia AI sessions with auto-load support
+ * and live Soul Sync context awareness.
  */
 export const useNexia = () => {
     const { token, user } = useSelector(state => state.auth);
+    const location = useLocation();
 
     const [sessions, setSessions] = useState([]);
     const [currentSessionId, setCurrentSessionId] = useState(null);
@@ -15,11 +47,45 @@ export const useNexia = () => {
     const [loading, setLoading] = useState(false);
     const [sessionsLoading, setSessionsLoading] = useState(false);
     const [error, setError] = useState(null);
-    
+
+    // Live Soul Sync context state
+    const [soulSyncContext, setSoulSyncContext] = useState(null);
+    const [contextLoading, setContextLoading] = useState(false);
+
     const abortRef = useRef(null);
     const initialLoadRef = useRef(false);
+    const contextIntervalRef = useRef(null);
 
-    // Load a specific session's messages
+    // ── Fetch live Soul Sync context ─────────────────────────────────────────
+
+    const fetchSoulSyncContext = useCallback(async () => {
+        if (!token) return;
+        setContextLoading(true);
+        try {
+            const res = await fetch(`${BASE_URL}/context`, {
+                headers: { 'Authorization': `Bearer ${token}` }
+            });
+            const data = await res.json();
+            if (data.success) {
+                setSoulSyncContext(data);
+            }
+        } catch (err) {
+            console.warn('[Nexia] Failed to fetch Soul Sync context:', err.message);
+        } finally {
+            setContextLoading(false);
+        }
+    }, [token]);
+
+    // Fetch context on mount and refresh every 60 seconds
+    useEffect(() => {
+        if (!token) return;
+        fetchSoulSyncContext();
+        contextIntervalRef.current = setInterval(fetchSoulSyncContext, 60_000);
+        return () => clearInterval(contextIntervalRef.current);
+    }, [token, fetchSoulSyncContext]);
+
+    // ── Load a specific session's messages ───────────────────────────────────
+
     const loadSession = useCallback(async (id) => {
         if (!id || !token) return;
         setLoading(true);
@@ -30,7 +96,6 @@ export const useNexia = () => {
             });
             const data = await res.json();
             if (data.success) {
-                // Map DB messages to UI format
                 const mapped = data.session.messages.map((m, idx) => ({
                     id: `${id}-${idx}`,
                     role: m.role,
@@ -49,7 +114,8 @@ export const useNexia = () => {
         }
     }, [token]);
 
-    // Fetch sessions list
+    // ── Fetch sessions list ──────────────────────────────────────────────────
+
     const fetchSessions = useCallback(async () => {
         if (!token) return;
         setSessionsLoading(true);
@@ -60,7 +126,7 @@ export const useNexia = () => {
             const data = await res.json();
             if (data.success) {
                 setSessions(data.sessions);
-                
+
                 // Auto-load the most recent session on first visit
                 if (!initialLoadRef.current && data.sessions.length > 0 && !currentSessionId) {
                     initialLoadRef.current = true;
@@ -78,15 +144,35 @@ export const useNexia = () => {
         if (token) fetchSessions();
     }, [token, fetchSessions]);
 
+    // ── Build full context payload ────────────────────────────────────────────
+
     const buildContext = useCallback(() => {
-        if (!user) return {};
-        return {
-            year: user.year,
-            faculty: user.faculty,
-            interests: user.interests,
-            relationshipGoals: user.relationshipGoals,
+        const ctx = {
+            currentPage: resolveCurrentPage(location.pathname, location.search),
         };
-    }, [user]);
+
+        // Profile fields from redux store (fast, no API call needed)
+        if (user) {
+            ctx.firstName = user.firstName;
+            ctx.year = user.year;
+            ctx.faculty = user.faculty;
+            ctx.interests = user.interests;
+            ctx.relationshipGoals = user.relationshipGoals;
+        }
+
+        // Live Soul Sync stats from context fetch
+        if (soulSyncContext) {
+            ctx.soulSyncStats = soulSyncContext.soulSyncStats;
+            // If profile from context is richer, use it
+            if (soulSyncContext.profile && !ctx.year) {
+                Object.assign(ctx, soulSyncContext.profile);
+            }
+        }
+
+        return ctx;
+    }, [user, location, soulSyncContext]);
+
+    // ── Send message ─────────────────────────────────────────────────────────
 
     const sendMessage = useCallback(async (text) => {
         if (!text.trim() || loading || !token) return;
@@ -98,7 +184,6 @@ export const useNexia = () => {
             timestamp: new Date().toISOString(),
         };
 
-        // Optimistically append user message
         setMessages(prev => [...prev, userMsg]);
         setLoading(true);
         setError(null);
@@ -131,14 +216,13 @@ export const useNexia = () => {
             };
 
             setMessages(prev => [...prev, nexiaMsg]);
-            
-            // If this was a new session, update state
+
             if (!currentSessionId && data.sessionId) {
                 setCurrentSessionId(data.sessionId);
                 fetchSessions();
             } else {
-                setSessions(prev => prev.map(s => 
-                    s._id === currentSessionId 
+                setSessions(prev => prev.map(s =>
+                    s._id === currentSessionId
                         ? { ...s, lastMessage: data.reply.slice(0, 60), updatedAt: new Date().toISOString() }
                         : s
                 ));
@@ -158,19 +242,42 @@ export const useNexia = () => {
         }
     }, [messages, loading, token, buildContext, currentSessionId, fetchSessions]);
 
+    // ── Create new session ───────────────────────────────────────────────────
+
     const createNewSession = useCallback(() => {
-        initialLoadRef.current = true; // Block auto-load if manually creating new
+        initialLoadRef.current = true;
         setCurrentSessionId(null);
-        setMessages([
-            {
-                id: 'nexia-intro',
-                role: 'assistant',
-                content: `Hi, I'm Nexia — your Soul-Sync companion. Start a fresh conversation with me! What's on your mind?`,
-                timestamp: new Date().toISOString(),
-            },
-        ]);
+
+        // Build a personalised greeting using live context
+        const firstName = user?.firstName || '';
+        const stats = soulSyncContext?.soulSyncStats;
+
+        let greeting = `Hi${firstName ? `, ${firstName}` : ''} — I'm Nexia, your Soul-Sync companion.`;
+
+        if (stats) {
+            if (stats.totalUnread > 0) {
+                const top = stats.unreadConversations?.[0];
+                greeting += ` You have ${stats.totalUnread} unread message${stats.totalUnread > 1 ? 's' : ''}${top ? ` — ${top.unread} from ${top.name}` : ''}. `;
+            } else if (stats.unmessagedMatches?.length > 0) {
+                const m = stats.unmessagedMatches[0];
+                greeting += ` You matched with ${m.name}${m.daysSince ? ` ${m.daysSince} day${m.daysSince > 1 ? 's' : ''} ago` : ''} but haven't sent a message yet. `;
+            } else if (stats.matchCount > 0) {
+                greeting += ` You have ${stats.matchCount} match${stats.matchCount > 1 ? 'es' : ''} on Soul-Sync. `;
+            }
+        }
+
+        greeting += `\n\nWhat's on your mind?`;
+
+        setMessages([{
+            id: 'nexia-intro',
+            role: 'assistant',
+            content: greeting,
+            timestamp: new Date().toISOString(),
+        }]);
         setError(null);
-    }, []);
+    }, [user, soulSyncContext]);
+
+    // ── Pin / Delete ─────────────────────────────────────────────────────────
 
     const togglePin = useCallback(async (id) => {
         try {
@@ -180,7 +287,7 @@ export const useNexia = () => {
             });
             const data = await res.json();
             if (data.success) {
-                setSessions(prev => 
+                setSessions(prev =>
                     prev.map(s => s._id === id ? { ...s, isPinned: data.isPinned } : s)
                         .sort((a, b) => (b.isPinned ? 1 : 0) - (a.isPinned ? 1 : 0) || new Date(b.updatedAt) - new Date(a.updatedAt))
                 );
@@ -206,17 +313,21 @@ export const useNexia = () => {
         }
     }, [token, currentSessionId, createNewSession]);
 
-    return { 
-        sessions, 
-        currentSessionId, 
-        messages, 
-        loading, 
+    return {
+        sessions,
+        currentSessionId,
+        messages,
+        loading,
         sessionsLoading,
-        error, 
-        sendMessage, 
+        error,
+        sendMessage,
         createNewSession,
         loadSession,
         togglePin,
-        deleteSession
+        deleteSession,
+        // Context
+        soulSyncContext,
+        contextLoading,
+        fetchSoulSyncContext,
     };
 };
