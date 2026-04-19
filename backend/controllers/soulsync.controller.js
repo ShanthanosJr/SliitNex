@@ -224,6 +224,73 @@ exports.getMatches = async (req, res) => {
     }
 };
 
+exports.getSecondLookMatches = async (req, res) => {
+    const start = Date.now();
+    try {
+        const { calculateMatchScore } = require('../services/soulsyncMatching.service');
+        const User = require('../models/User');
+
+        const currentUser = await User.findById(req.user._id);
+        if (!currentUser) return res.status(404).json({ success: false, message: 'User not found' });
+
+        // Calculate 24 hours ago
+        const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
+
+        // Find users that were passed, are eligible for second chance, and the swipe was > 24h ago
+        const eligiblePasses = (currentUser.swipes || []).filter(s => 
+            s.action === 'pass' && 
+            s.isSecondChanceEligible === true &&
+            s.createdAt <= twentyFourHoursAgo
+        ).map(s => s.targetUserId);
+
+        if (eligiblePasses.length === 0) {
+            return res.json({ success: true, matches: [] });
+        }
+
+        // Fetch those users (excluding blocked users)
+        const blockedUsers = currentUser.blockedUsers || [];
+        const potentialUsers = await User.find({
+            _id: { $in: eligiblePasses, $nin: blockedUsers }
+        }).select('firstName lastName age gender interests hobbies bio profilePicture profilePictures relationshipGoals year semester isIncognito incognitoAlias incognitoAvatar trustScore vibeTags favoriteGenres favoriteArtists favoriteTracks musicProfileUrl');
+
+        // Score them purely using the base algorithm
+        const scoredMatches = potentialUsers.map(targetUser => {
+            const { score, commonInterests, commonHobbies, commonGenres, commonArtists, musicScore } = calculateMatchScore(currentUser, targetUser);
+            
+            let displayData = targetUser.toObject();
+
+            // Apply Incognito Sanitize logic for the discovery feed
+            if (targetUser.isIncognito) {
+                displayData.firstName = targetUser.incognitoAlias || 'Anonymous Student';
+                displayData.lastName = '';
+                displayData.profilePicture = targetUser.incognitoAvatar || '🕵️‍♂️';
+            }
+
+            return {
+                profile: displayData,
+                score: Math.min(100, score),
+                commonInterests,
+                commonHobbies,
+                commonGenres,
+                commonArtists,
+                musicScore
+            };
+        });
+
+        // Mix it up slightly so it feels fresh if there are many candidates, limit to 10
+        // Sort randomly to emulate "discovery" rather than strict best-match ordered
+        scoredMatches.sort(() => 0.5 - Math.random());
+        const candidates = scoredMatches.slice(0, 10);
+
+        console.log('[SoulSync] getSecondLookMatches found', candidates.length, 'candidates. Took', Date.now() - start, 'ms');
+        res.json({ success: true, matches: candidates });
+
+    } catch (error) {
+        console.error('getSecondLookMatches error:', error);
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
 exports.getConversationByParticipant = async (req, res) => {
     try {
         const { userId } = req.params;
@@ -591,11 +658,19 @@ exports.swipeProfile = async (req, res) => {
         if (existingSwipe) {
             console.log('Already swiped this user. Existing action:', existingSwipe.action, 'New action:', action);
             if (existingSwipe.action === action) {
+                // Second Look Hard Pass Logic
+                if (action === 'pass') {
+                    console.log('Recording hard pass for Second Look.');
+                    currentUser.swipes[existingSwipeIndex].isSecondChanceEligible = false;
+                    await currentUser.save({ validateBeforeSave: false });
+                    return res.json({ success: true, isMatch: false, targetUserId, message: 'Hard pass recorded. Will not show again.' });
+                }
                 return res.json({ success: true, isMatch: false, targetUserId, message: 'Already swiped' });
             } else {
                 // Update the existing swipe
                 console.log('Updating swipe action from', existingSwipe.action, 'to', action);
                 currentUser.swipes[existingSwipeIndex].action = action;
+                currentUser.swipes[existingSwipeIndex].isSecondChanceEligible = false; // Avoid showing in Second Look again after changing mind
             }
         } else {
             // Record the swipe on current user

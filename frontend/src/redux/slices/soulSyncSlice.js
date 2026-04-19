@@ -31,6 +31,24 @@ export const fetchMatches = createAsyncThunk(
     }
 );
 
+// Async thunk to fetch second look matches
+export const fetchSecondLookMatches = createAsyncThunk(
+    'soulSync/fetchSecondLookMatches',
+    async (_, { getState, rejectWithValue }) => {
+        try {
+            const { token } = getState().auth;
+            const response = await fetch(`/api/soulsync/second-look`, {
+                headers: { Authorization: `Bearer ${token}` }
+            });
+            const data = await response.json();
+            if (!data.success) throw new Error(data.message);
+            return data.matches || [];
+        } catch (error) {
+            return rejectWithValue(error.message);
+        }
+    }
+);
+
 // Async thunk to fetch all connections
 export const fetchConnections = createAsyncThunk(
     'soulSync/fetchConnections',
@@ -101,9 +119,11 @@ export const joinCommunity = createAsyncThunk(
 
 const initialState = {
     feed: [],
+    secondLookFeed: null, // Null means not fetched yet
     connections: { accepted: [], pending: [], saved: [], groups: [], communities: [] },
     discoverableCommunities: [],
     loadingFeed: false,
+    loadingSecondLook: false,
     loadingConnections: false,
     loadingCommunities: false,
     error: null,
@@ -127,6 +147,11 @@ const soulSyncSlice = createSlice({
     reducers: {
         removeProfileFromFeed: (state, action) => {
             state.feed = state.feed.filter(match => match.profile._id !== action.payload);
+        },
+        removeProfileFromSecondLook: (state, action) => {
+            if (state.secondLookFeed) {
+                state.secondLookFeed = state.secondLookFeed.filter(match => match.profile._id !== action.payload);
+            }
         },
         addProfileToFeed: (state, action) => {
             // Add back to the beginning of the feed if not already present
@@ -157,6 +182,7 @@ const soulSyncSlice = createSlice({
         resetSoulSyncState: () => initialState,
         clearFeed: (state) => {
             state.feed = [];
+            state.secondLookFeed = null;
             state.needsRefresh = true;
         }
     },
@@ -175,6 +201,20 @@ const soulSyncSlice = createSlice({
                 state.loadingFeed = false;
                 state.error = action.payload;
             })
+            // Fetch Second Look Matches
+            .addCase(fetchSecondLookMatches.pending, (state) => {
+                state.loadingSecondLook = true;
+                state.error = null;
+            })
+            .addCase(fetchSecondLookMatches.fulfilled, (state, action) => {
+                state.loadingSecondLook = false;
+                state.secondLookFeed = action.payload;
+            })
+            .addCase(fetchSecondLookMatches.rejected, (state, action) => {
+                state.loadingSecondLook = false;
+                state.error = action.payload;
+            })
+            // Fetch Connections
             .addCase(fetchConnections.pending, (state) => {
                 state.loadingConnections = true;
             })
@@ -205,6 +245,7 @@ const soulSyncSlice = createSlice({
 
 export const { 
     removeProfileFromFeed, 
+    removeProfileFromSecondLook,
     addProfileToFeed,
     triggerRefresh,
     clearRefreshFlag,

@@ -116,7 +116,8 @@ const UserSchema = new mongoose.Schema({
         {
             targetUserId: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
             action: { type: String, enum: ['like', 'pass', 'superlike'] },
-            createdAt: { type: Date, default: Date.now }
+            createdAt: { type: Date, default: Date.now },
+            isSecondChanceEligible: { type: Boolean, default: true }
         }
     ],
     connections: [
