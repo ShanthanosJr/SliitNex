@@ -239,7 +239,7 @@ exports.getSecondLookMatches = async (req, res) => {
         // Find users that were passed, are eligible for second chance, and the swipe was > 24h ago
         const eligiblePasses = (currentUser.swipes || []).filter(s => 
             s.action === 'pass' && 
-            s.isSecondChanceEligible === true &&
+            s.isSecondChanceEligible !== false &&
             s.createdAt <= twentyFourHoursAgo
         ).map(s => s.targetUserId);
 
