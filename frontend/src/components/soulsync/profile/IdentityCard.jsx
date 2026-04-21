@@ -1,7 +1,7 @@
 import React from 'react';
 import { motion } from 'framer-motion';
 
-const IdentityCard = ({ user }) => {
+const IdentityCard = ({ user, onVerifyClick }) => {
     if (!user) return null;
 
     return (
@@ -36,9 +36,18 @@ const IdentityCard = ({ user }) => {
             
             <div className="mt-10 pt-8 border-t border-divider/50 flex items-center justify-between">
                 <span className="text-xs text-text-secondary font-light">Status</span>
-                <span className="text-[10px] font-bold uppercase tracking-[0.15em] text-[#8B9271] border border-[#8B9271] px-4 py-1.5 rounded-full bg-background/50 backdrop-blur-sm shadow-sm">
-                    Verified Student
-                </span>
+                {user.isVerified ? (
+                    <span className="text-[10px] font-bold uppercase tracking-[0.15em] text-[#8B9271] border border-[#8B9271] px-4 py-1.5 rounded-full bg-background/50 backdrop-blur-sm shadow-sm flex items-center gap-2">
+                        <span>Email Verified ✓</span>
+                    </span>
+                ) : (
+                    <button 
+                        onClick={onVerifyClick}
+                        className="text-[10px] font-bold uppercase tracking-[0.15em] text-red-500 border border-red-500/50 hover:bg-red-500/10 transition-colors px-4 py-1.5 rounded-full shadow-sm cursor-pointer"
+                    >
+                        Verify Email
+                    </button>
+                )}
             </div>
         </motion.div>
     );

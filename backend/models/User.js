@@ -137,6 +137,14 @@ const UserSchema = new mongoose.Schema({
         default: false
     },
     blockedUsers: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
+    emailVerificationCode: {
+        type: String,
+        select: false
+    },
+    emailVerificationCodeExpires: {
+        type: Date,
+        select: false
+    },
     themePrefs: {
         type: themePrefferenceSchema,
         default: () => ({})
