@@ -132,6 +132,14 @@ const ProfileEditPage = () => {
     const [errors, setErrors] = useState({});
     const [showTrackModal, setShowTrackModal] = useState(false);
     const [trackInput, setTrackInput] = useState({ title: '', artist: '', url: '' });
+    
+    // Verification state
+    const [showVerifyModal, setShowVerifyModal] = useState(false);
+    const [verifyStep, setVerifyStep] = useState('request'); // 'request' | 'enter-code'
+    const [verifyCode, setVerifyCode] = useState('');
+    const [verifyMsg, setVerifyMsg] = useState('');
+    const [verifyLoading, setVerifyLoading] = useState(false);
+
     // Form state
     const [formData, setFormData] = useState({
         firstName: user?.firstName || '',
@@ -368,10 +376,146 @@ const ProfileEditPage = () => {
         );
     };
 
+    const handleSendVerification = async () => {
+        setVerifyLoading(true);
+        setVerifyMsg('');
+        try {
+            const res = await fetch('/api/auth/send-verification', {
+                method: 'POST',
+                headers: {
+                    'Authorization': `Bearer ${token}`
+                }
+            });
+            const data = await res.json();
+            
+            if (data.success) {
+                setVerifyStep('enter-code');
+                setVerifyMsg('Code sent! Check your email or terminal if in dev mode.');
+            } else {
+                setVerifyMsg(data.message || 'Failed to send code.');
+            }
+        } catch (err) {
+            setVerifyMsg(err.message || 'An error occurred.');
+        } finally {
+            setVerifyLoading(false);
+        }
+    };
+
+    const handleVerifySubmit = async () => {
+        setVerifyLoading(true);
+        setVerifyMsg('');
+        try {
+            const res = await fetch('/api/auth/verify-email', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${token}`
+                },
+                body: JSON.stringify({ code: verifyCode })
+            });
+            const data = await res.json();
+            
+            if (data.success && data.user) {
+                dispatch(setCredentials({ user: data.user, token }));
+                setVerifyMsg('Email verified successfully! ✓');
+                setTimeout(() => {
+                    setShowVerifyModal(false);
+                    setVerifyStep('request');
+                    setVerifyCode('');
+                    setVerifyMsg('');
+                }, 2000);
+            } else {
+                setVerifyMsg(data.message || 'Verification failed.');
+            }
+        } catch (err) {
+            setVerifyMsg(err.message || 'Invalid code or error occurred.');
+        } finally {
+            setVerifyLoading(false);
+        }
+    };
+
+    const VerifyModal = () => {
+        if (!showVerifyModal) return null;
+
+        return (
+            <motion.div 
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
+            >
+                <motion.div 
+                    initial={{ scale: 0.9, opacity: 0, y: 20 }}
+                    animate={{ scale: 1, opacity: 1, y: 0 }}
+                    className="bg-surface border border-divider w-full max-w-md rounded-3xl p-8 shadow-2xl relative overflow-hidden"
+                >
+                    <button 
+                        onClick={() => { setShowVerifyModal(false); setVerifyStep('request'); setVerifyMsg(''); }}
+                        className="absolute top-6 right-6 text-text-muted hover:text-text transition-colors text-xl leading-none"
+                    >
+                        ×
+                    </button>
+                    
+                    <h3 className="font-serif text-3xl text-primary mb-2">Verify Email</h3>
+                    <p className="text-sm text-text-secondary font-light mb-8">
+                        Secure your account and increase your trust score.
+                    </p>
+
+                    {verifyMsg && (
+                        <div className={`mb-6 p-4 rounded-xl text-xs tracking-widest uppercase font-bold text-center ${
+                            verifyMsg.includes('success') || verifyMsg.includes('sent')
+                                ? 'bg-green-100 text-green-800 border border-green-200' 
+                                : 'bg-red-100 text-red-800 border border-red-200'
+                        }`}>
+                            {verifyMsg}
+                        </div>
+                    )}
+
+                    {verifyStep === 'request' ? (
+                        <div className="flex flex-col gap-6">
+                            <div className="p-4 bg-soft-surface rounded-xl border border-divider text-sm text-text-secondary">
+                                An email containing a 6-digit verification code will be sent to <strong>{user?.email}</strong>.
+                            </div>
+                            <button 
+                                onClick={handleSendVerification}
+                                disabled={verifyLoading}
+                                className="w-full py-4 bg-primary text-background rounded-xl text-xs font-bold uppercase tracking-widest hover:-translate-y-1 transition-all shadow-md disabled:opacity-50"
+                            >
+                                {verifyLoading ? 'Sending...' : 'Send Verification Code'}
+                            </button>
+                        </div>
+                    ) : (
+                        <div className="flex flex-col gap-6">
+                            <div>
+                                <label className="block text-[10px] font-bold tracking-[0.15em] uppercase text-text-muted mb-3 text-center">Enter 6-Digit Code</label>
+                                <input 
+                                    type="text" 
+                                    maxLength="6"
+                                    value={verifyCode}
+                                    onChange={(e) => setVerifyCode(e.target.value.replace(/[^0-9]/g, ''))}
+                                    className="w-full bg-transparent border-b-2 border-divider py-3 text-center text-3xl tracking-[0.5em] focus:outline-none focus:border-primary transition-colors font-light"
+                                    placeholder="------"
+                                />
+                            </div>
+                            <button 
+                                onClick={handleVerifySubmit}
+                                disabled={verifyLoading || verifyCode.length !== 6}
+                                className="w-full py-4 bg-primary text-background rounded-xl text-xs font-bold uppercase tracking-widest hover:-translate-y-1 transition-all shadow-md disabled:opacity-50"
+                            >
+                                {verifyLoading ? 'Verifying...' : 'Verify'}
+                            </button>
+                        </div>
+                    )}
+                </motion.div>
+            </motion.div>
+        );
+    };
+
     return (
         <div className="theme-soulsync bg-background text-text font-sans min-h-[calc(100vh-64px)] pb-32 pt-8 px-4 sm:px-8 md:px-12 lg:px-20 overflow-x-hidden">
             <AnimatePresence>
                 {showTrackModal && TrackModal()}
+                {showVerifyModal && VerifyModal()}
             </AnimatePresence>
             <div className="max-w-7xl mx-auto">
                 <header className="flex justify-between items-center mb-12 border-b border-divider pb-6">
@@ -710,7 +854,7 @@ const ProfileEditPage = () => {
                                 </div>
 
                                 <div className="lg:col-span-4 flex flex-col gap-10">
-                                    <IdentityCard user={user} />
+                                    <IdentityCard user={user} onVerifyClick={() => setShowVerifyModal(true)} />
                                     <TrustScoreWidget score={user.trustScore || 50} />
                                     <ConnectionsPreview />
                                     <PrivacySettingsCard user={user} onToggleIncognito={toggleIncognito} />
