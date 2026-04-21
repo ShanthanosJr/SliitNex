@@ -151,4 +151,4 @@ const getSuggestedMatches = async (userId, filters = {}) => {
     return scoredMatches;
 };
 
-module.exports = { getSuggestedMatches };
+module.exports = { getSuggestedMatches, calculateMatchScore };
