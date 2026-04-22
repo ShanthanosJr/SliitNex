@@ -1,9 +1,9 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useSelector, useDispatch } from 'react-redux';
 import { motion } from 'framer-motion';
 import { useSoulSync } from '../../hooks/useSoulSync';
-import { setCredentials } from '../../redux/slices/authSlice';
+import { setCredentials, updateUser } from '../../redux/slices/authSlice';
 
 const containerVariants = {
     hidden: {},
@@ -35,6 +35,25 @@ const SoulSyncHomePage = () => {
 
     const [isIncognito, setIsIncognito] = useState(user?.isIncognito || false);
 
+    // Refresh trustScore & reputationScore from the server on every SoulSync home visit
+    useEffect(() => {
+        const refreshScores = async () => {
+            try {
+                const data = await apiCall('/profile/me', 'GET');
+                if (data?.profile) {
+                    dispatch(updateUser({
+                        trustScore: data.profile.trustScore,
+                        reputationScore: data.profile.reputationScore
+                    }));
+                }
+            } catch (err) {
+                // Non-critical – silently ignore
+            }
+        };
+        refreshScores();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+
     const toggleIncognito = async () => {
         try {
             const data = await apiCall('/incognito', 'PATCH', { isIncognito: !isIncognito });
@@ -62,8 +81,8 @@ const SoulSyncHomePage = () => {
             offset: 'lg:translate-y-6',
             num: '02',
             label: 'Network',
-            title: 'Connect',
-            desc: 'Manage your accepted matches, pending requests, bookmarks and groups with your friends.',
+            title: 'Your Peers',
+            desc: 'Manage your accepted matches, pending requests, bookmarks and groups with peers.',
             cta: 'View Base',
         },
         {
@@ -77,24 +96,24 @@ const SoulSyncHomePage = () => {
             cta: 'View Messages',
         },
         {
-            to: '/soulsync/profile',
+            to: '/soulsync/nexia',
             bg: 'bg-soft-surface',
             offset: 'lg:translate-y-16',
             num: '04',
-            label: 'Persona',
-            title: 'Your Identity',
-            desc: 'Refine your digital presence. Update your aesthetic, hobbies, and the goals you seek.',
-            cta: 'Update Details',
-        },
-        {
-            to: '/soulsync/nexia',
-            bg: 'bg-surface',
-            offset: 'lg:translate-y-20',
-            num: '05',
             label: 'Companion',
             title: 'Nexia Chatbot',
             desc: 'Your AI campus companion. your Study partner, social guide, and thoughtful presence — always will be available.',
             cta: 'Talk to Nexia',
+        },
+        {
+            to: '/soulsync/profile',
+            bg: 'bg-surface',
+            offset: 'lg:translate-y-20',
+            num: '05',
+            label: 'Persona',
+            title: 'Your Identity',
+            desc: 'Refine your digital presence. Update your persona, aesthetic, hobbies, goals and the rhythm & vibe you seek.',
+            cta: 'Update Details',
         },
     ];
 

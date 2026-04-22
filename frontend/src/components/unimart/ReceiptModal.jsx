@@ -24,14 +24,36 @@ const ReceiptModal = ({ booking, onClose, onCancel, loading = false }) => {
                         <span className="text-text-secondary">Booking ID</span>
                         <span className="font-mono font-bold text-text">{booking.bookingId}</span>
                     </div>
-                    <div className="flex justify-between items-center">
-                        <span className="text-text-secondary">Item</span>
-                        <span className="font-bold text-text">{booking.itemName}</span>
-                    </div>
-                    <div className="flex justify-between items-center">
-                        <span className="text-text-secondary">Quantity</span>
-                        <span className="font-bold text-text">{booking.quantity}</span>
-                    </div>
+                    
+                    {/* Single Item Booking */}
+                    {!booking.isCartOrder && (
+                        <>
+                            <div className="flex justify-between items-center">
+                                <span className="text-text-secondary">Item</span>
+                                <span className="font-bold text-text">{booking.itemName}</span>
+                            </div>
+                            <div className="flex justify-between items-center">
+                                <span className="text-text-secondary">Quantity</span>
+                                <span className="font-bold text-text">{booking.quantity}</span>
+                            </div>
+                        </>
+                    )}
+                    
+                    {/* Cart Order */}
+                    {booking.isCartOrder && booking.items && (
+                        <div>
+                            <p className="text-text-secondary text-sm mb-3">Items in Order:</p>
+                            <div className="space-y-2 mb-3">
+                                {booking.items.map((item, idx) => (
+                                    <div key={idx} className="flex justify-between items-center text-sm">
+                                        <span className="text-text">{item.itemName}</span>
+                                        <span className="text-text-secondary">x{item.quantity}</span>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    )}
+                    
                     <div className="border-t border-border pt-4">
                         <div className="flex justify-between items-center">
                             <span className="text-text font-bold">Total</span>

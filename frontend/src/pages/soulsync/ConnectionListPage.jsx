@@ -6,6 +6,11 @@ import { useSoulSync } from '../../hooks/useSoulSync';
 import { fetchConnections, updateFilters, triggerRefresh } from '../../redux/slices/soulSyncSlice';
 import SoulSyncSearchBar from '../../components/soulsync/SoulSyncSearchBar';
 import SoulSyncConfirmModal from '../../components/soulsync/SoulSyncConfirmModal';
+import StoryStrip from '../../components/soulsync/StoryStrip';
+import StoryViewer from '../../components/soulsync/StoryViewer';
+import PostFeed from '../../components/soulsync/PostFeed';
+import StoryCreateModal from '../../components/soulsync/StoryCreateModal';
+import { fetchStories, fetchPosts, createStory, createPost, toggleLike, addComment, deletePost, deleteStory } from '../../redux/slices/soulSyncFeedSlice';
 
 // ── Components ──────────────────────────────────────────────────────────
 
@@ -109,16 +114,130 @@ const CreateGroupModal = ({ isOpen, onClose, mutuals, onCreate }) => {
                         <div className="p-8 bg-soft-surface flex gap-4">
                             <button
                                 onClick={onClose}
-                                className="flex-1 py-3 border border-divider text-[10px] font-bold uppercase tracking-widest text-text-muted hover:text-text transition-colors rounded-xl"
+                                className="flex-1 py-3 border border-divider text-[10px] font-bold uppercase tracking-widest text-text-muted hover:text-text transition-colors rounded-xl cursor-pointer"
                             >
                                 Cancel
                             </button>
                             <button
                                 onClick={handleCreate}
                                 disabled={!groupName.trim() || selectedMembers.length === 0}
-                                className="flex-1 py-3 bg-primary text-background text-[10px] font-bold uppercase tracking-widest hover:shadow-strong transition-all rounded-xl disabled:opacity-50"
+                                className="flex-1 py-3 bg-primary text-background text-[10px] font-bold uppercase tracking-widest hover:shadow-strong transition-all rounded-xl disabled:opacity-50 cursor-pointer"
                             >
                                 Confirm Creation
+                            </button>
+                        </div>
+                    </motion.div>
+                </div>
+            )}
+        </AnimatePresence>
+    );
+};
+
+const CreateCommunityModal = ({ isOpen, onClose, onCreate }) => {
+    const [name, setName] = useState('');
+    const [description, setDescription] = useState('');
+    const [category, setCategory] = useState('General');
+    const [icon, setIcon] = useState('🌍');
+
+    const categories = ['Technology', 'Gaming', 'Academic', 'General', 'Social', 'Music', 'Sports'];
+    const emojis = ['🌍', '💻', '🎮', '📚', '🎨', '🎵', '🏀', '🎭', '🌱', '🚀'];
+
+    const handleCreate = () => {
+        if (!name.trim() || !description.trim()) return;
+        onCreate({ name, description, category, icon });
+        setName('');
+        setDescription('');
+        setCategory('General');
+        setIcon('🌍');
+    };
+
+    return (
+        <AnimatePresence>
+            {isOpen && (
+                <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6">
+                    <motion.div
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        onClick={onClose}
+                        className="absolute inset-0 bg-background/80 backdrop-blur-md"
+                    />
+                    <motion.div
+                        initial={{ opacity: 0, scale: 0.95, y: 20 }}
+                        animate={{ opacity: 1, scale: 1, y: 0 }}
+                        exit={{ opacity: 0, scale: 0.95, y: 20 }}
+                        className="relative w-full max-w-lg bg-surface border border-divider rounded-3xl shadow-strong overflow-hidden flex flex-col max-h-[90vh]"
+                    >
+                        <div className="p-8 border-b border-divider">
+                            <h2 className="font-serif text-3xl text-primary mb-2">Start a Community.</h2>
+                            <p className="text-xs text-text-muted uppercase tracking-[0.2em]">Create a space for everyone</p>
+                        </div>
+
+                        <div className="p-8 space-y-6 overflow-y-auto">
+                            <div className="space-y-2">
+                                <label className="text-[10px] font-bold uppercase tracking-widest text-text-muted">Community Name</label>
+                                <input
+                                    type="text"
+                                    value={name}
+                                    onChange={(e) => setName(e.target.value)}
+                                    placeholder="e.g. SLIIT Chess Enthusiasts"
+                                    className="w-full bg-soft-surface border-b border-divider p-3 text-sm focus:outline-none focus:border-primary transition-colors text-text"
+                                />
+                            </div>
+
+                            <div className="space-y-2">
+                                <label className="text-[10px] font-bold uppercase tracking-widest text-text-muted">Description</label>
+                                <textarea
+                                    value={description}
+                                    onChange={(e) => setDescription(e.target.value)}
+                                    placeholder="What is this community about? Be descriptive."
+                                    className="w-full bg-soft-surface border-b border-divider p-3 text-sm focus:outline-none focus:border-primary transition-colors text-text resize-none"
+                                    rows="3"
+                                />
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-6">
+                                <div className="space-y-2">
+                                    <label className="text-[10px] font-bold uppercase tracking-widest text-text-muted">Category</label>
+                                    <select
+                                        value={category}
+                                        onChange={(e) => setCategory(e.target.value)}
+                                        className="w-full bg-soft-surface border-b border-divider p-3 text-sm focus:outline-none focus:border-primary transition-colors text-text"
+                                    >
+                                        {categories.map(cat => <option key={cat} value={cat}>{cat}</option>)}
+                                    </select>
+                                </div>
+
+                                <div className="space-y-2">
+                                    <label className="text-[10px] font-bold uppercase tracking-widest text-text-muted">Pick an Icon</label>
+                                    <div className="flex flex-wrap gap-2 p-2 bg-soft-surface rounded-xl border border-divider">
+                                        {emojis.map(e => (
+                                            <button
+                                                key={e}
+                                                onClick={() => setIcon(e)}
+                                                className={`w-8 h-8 flex items-center justify-center rounded-lg transition-all cursor-pointer ${icon === e ? 'bg-primary text-background' : 'hover:bg-background/50'}`}
+                                            >
+                                                {e}
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="p-8 bg-soft-surface flex gap-4">
+                            <button
+                                onClick={onClose}
+                                className="flex-1 py-3 border border-divider text-[10px] font-bold uppercase tracking-widest text-text-muted hover:text-text transition-colors rounded-xl cursor-pointer"
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                onClick={handleCreate}
+                                disabled={!name.trim() || !description.trim()}
+                                className="flex-1 py-3 bg-primary text-background text-[10px] font-bold uppercase tracking-widest hover:shadow-strong transition-all rounded-xl disabled:opacity-50 cursor-pointer"
+                            >
+                                Launch Community
                             </button>
                         </div>
                     </motion.div>
@@ -165,14 +284,28 @@ const ConnectionListPage = () => {
 
     const { connections, loadingConnections: loading, needsRefresh, filters } =
         useSelector(state => state.soulSync);
+    const { stories, posts, loadingStories, loadingPosts, pagination } = 
+        useSelector(state => state.soulSyncFeed);
+    const { user: currentUser } = useSelector(state => state.auth);
+
     const [activeTab, setActiveTab] = useState('accepted');
     const [showCreateGroupModal, setShowCreateGroupModal] = useState(false);
+    const [showCreateCommunityModal, setShowCreateCommunityModal] = useState(false);
     const [confirmConfig, setConfirmConfig] = useState({ isOpen: false, title: '', message: '', onConfirm: () => {}, isDanger: false });
+    const [viewingStoryAuthorId, setViewingStoryAuthorId] = useState(null);
+    const [showStoryCreateModal, setShowStoryCreateModal] = useState(false);
 
     useEffect(() => {
+        // Track current page for Nexia context awareness
+        try {
+            sessionStorage.setItem('soulsync_last_page', JSON.stringify({ page: 'Connection Journal', detail: null, ts: Date.now() }));
+        } catch (_) {}
+
         if (needsRefresh) {
             dispatch(fetchConnections());
         }
+        dispatch(fetchStories());
+        dispatch(fetchPosts({ page: 1 }));
     }, [dispatch, needsRefresh]);
 
     const handleChat = useCallback((id) => navigate(`/soulsync/chat?userId=${id}`), [navigate]);
@@ -208,6 +341,19 @@ const ConnectionListPage = () => {
         }
     }, [apiCall, dispatch, navigate]);
 
+    const handleCreateCommunity = useCallback(async (communityData) => {
+        try {
+            const data = await apiCall('/communities', 'POST', communityData);
+            if (data.success) {
+                setShowCreateCommunityModal(false);
+                dispatch(triggerRefresh());
+                navigate(`/soulsync/chat/${data.conversation._id}`);
+            }
+        } catch (err) {
+            console.error('Create community error:', err);
+        }
+    }, [apiCall, dispatch, navigate]);
+
     const handleSearch = useCallback((query) => {
         dispatch(updateFilters({ searchQuery: query }));
     }, [dispatch]);
@@ -225,6 +371,26 @@ const ConnectionListPage = () => {
                     if (res.success) dispatch(triggerRefresh());
                 } catch (err) {
                     console.error('Unconnect error:', err);
+                } finally {
+                    setConfirmConfig(prev => ({ ...prev, isOpen: false }));
+                }
+            }
+        });
+    }, [apiCall, dispatch]);
+
+    const handleCancelRequest = useCallback(async (id) => {
+        setConfirmConfig({
+            isOpen: true,
+            title: 'Cancel Request?',
+            message: 'Are you sure you want to cancel your connection request? You can always swipe on them again later.',
+            confirmLabel: 'Yes, Cancel Request',
+            isDanger: true,
+            onConfirm: async () => {
+                try {
+                    const res = await apiCall(`/connections/${id}`, 'DELETE');
+                    if (res.success) dispatch(triggerRefresh());
+                } catch (err) {
+                    console.error('Cancel request error:', err);
                 } finally {
                     setConfirmConfig(prev => ({ ...prev, isOpen: false }));
                 }
@@ -290,7 +456,46 @@ const ConnectionListPage = () => {
         });
     }, [apiCall, dispatch]);
 
+    const handleAddStory = () => {
+        setShowStoryCreateModal(true);
+    };
+
+    const handleCreateStorySubmit = (data) => {
+        dispatch(createStory(data));
+    };
+
+    const handlePostLike = (id) => dispatch(toggleLike(id));
+    const handlePostComment = (id, text) => dispatch(addComment({ postId: id, text }));
+    const handlePostDelete = (id) => dispatch(deletePost(id));
+    const handleLoadMorePosts = () => dispatch(fetchPosts({ page: pagination.page + 1 }));
+    const handleStoryDelete = (id) => dispatch(deleteStory(id));
+
+    const handleStoryReply = useCallback(async (authorId, story, text) => {
+        try {
+            const payload = {
+                receiverId: authorId,
+                content: text,
+                type: 'text',
+                storyReply: {
+                    storyId: story._id,
+                    mediaUrl: story.media.url,
+                    mediaType: story.media.type,
+                    caption: story.caption
+                }
+            };
+            const data = await apiCall('/conversations/message', 'POST', payload);
+            if (data.success) {
+                // We don't necessarily want to navigate away, just show success
+                console.log('Story reply sent');
+                setViewingStoryAuthorId(null); // Close viewer after reply
+            }
+        } catch (err) {
+            console.error('Story reply error:', err);
+        }
+    }, [apiCall]);
+
     const tabs = [
+        { key: 'feed', label: 'Feed', count: pagination.total || 0 },
         { key: 'accepted', label: 'Mutual', count: connections?.accepted?.length || 0 },
         { key: 'pending', label: 'Pending', count: connections?.pending?.length || 0 },
         { key: 'saved', label: 'Bookmarks', count: connections?.saved?.length || 0 },
@@ -304,8 +509,44 @@ const ConnectionListPage = () => {
     const renderList = () => {
         const isGroup = activeTab === 'groups';
         const isCommunity = activeTab === 'communities';
+        const isFeed = activeTab === 'feed';
         const list = connections?.[activeTab] ?? [];
         const discoverable = isCommunity ? (connections?.discoverableCommunities || []) : [];
+
+        if (isFeed) {
+            return (
+                <div className="max-w-3xl mx-auto bg-soft-surface/30 rounded-[3rem] p-6 md:p-12 shadow-sm border border-divider/20">
+                    <div className="space-y-12">
+                        {/* Stories moved here for Journal-style feed */}
+                    <motion.div
+                        className="mb-8"
+                        initial={{ opacity: 0, y: 10 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ delay: 0.1 }}
+                    >
+                        <StoryStrip 
+                            stories={stories} 
+                            currentUser={currentUser} 
+                            onAddStory={handleAddStory}
+                            onViewStory={(id) => setViewingStoryAuthorId(id)}
+                        />
+                    </motion.div>
+
+                    <PostFeed
+                        posts={posts}
+                        currentUser={currentUser}
+                        onLike={handlePostLike}
+                        onComment={handlePostComment}
+                        onDelete={handlePostDelete}
+                        onCreatePost={(data) => dispatch(createPost(data))}
+                        loading={loadingPosts}
+                        pagination={pagination}
+                        onLoadMore={handleLoadMorePosts}
+                    />
+                </div>
+            </div>
+            );
+        }
 
         if (loading && list.length === 0 && discoverable.length === 0) {
             return (
@@ -355,7 +596,7 @@ const ConnectionListPage = () => {
                     {(activeTab === 'groups' || activeTab === 'communities') && (
                         <button
                             onClick={() => activeTab === 'groups' ? setShowCreateGroupModal(true) : navigate('/soulsync')}
-                            className="px-6 py-2 bg-primary text-background text-[10px] font-bold tracking-widest uppercase rounded-lg hover:shadow-strong transition-all"
+                            className="px-6 py-2 bg-primary text-background text-[10px] font-bold tracking-widest uppercase rounded-lg hover:shadow-strong transition-all cursor-pointer"
                         >
                             {activeTab === 'groups' ? 'Create First Group' : 'Explore Communities'}
                         </button>
@@ -457,16 +698,20 @@ const ConnectionListPage = () => {
                         <div className="mt-auto pt-4 flex flex-wrap gap-3">
                             {activeTab === 'pending' ? (
                                 item.isOutgoingRequest ? (
-                                    <div className="flex-1 py-2.5 bg-background text-text-secondary border border-divider text-center text-[10px] font-bold tracking-widest uppercase rounded-lg">
-                                        Requested
-                                    </div>
+                                    <motion.button
+                                        whileHover={{ scale: 1.03 }}
+                                        whileTap={{ scale: 0.96 }}
+                                        onClick={(e) => { e.stopPropagation(); handleCancelRequest(item._id); }}
+                                        className="flex-1 py-2.5 bg-background text-red-500 border border-red-200 text-center text-[10px] font-bold tracking-widest uppercase rounded-lg hover:bg-red-50 transition-colors cursor-pointer"
+                                    >
+                                        Cancel Request
+                                    </motion.button>
                                 ) : (
                                     <motion.button
                                         whileHover={{ scale: 1.03 }}
                                         whileTap={{ scale: 0.96 }}
                                         onClick={(e) => { e.stopPropagation(); handleAccept(item._id); }}
-                                        className="flex-1 py-2.5 bg-primary text-background text-[10px]
-                                                   font-bold tracking-widest uppercase hover:shadow-strong transition-all rounded-lg"
+                                        className="flex-1 py-2.5 bg-primary text-background text-[10px] font-bold tracking-widest uppercase hover:shadow-strong transition-all rounded-lg cursor-pointer"
                                     >
                                         Accept Match
                                     </motion.button>
@@ -479,8 +724,7 @@ const ConnectionListPage = () => {
                                                 whileHover={{ scale: 1.03 }}
                                                 whileTap={{ scale: 0.96 }}
                                                 onClick={(e) => { e.stopPropagation(); handleJoinCommunity(item._id); }}
-                                                className="w-full py-2.5 bg-primary text-background text-[10px]
-                                                           font-bold tracking-widest uppercase rounded-lg hover:shadow-strong transition-all"
+                                                className="w-full py-2.5 bg-primary text-background text-[10px] font-bold tracking-widest uppercase rounded-lg hover:shadow-strong transition-all cursor-pointer"
                                             >
                                                 Join Community
                                             </motion.button>
@@ -496,8 +740,7 @@ const ConnectionListPage = () => {
                                                         handleChat(item._id);
                                                     }
                                                 }}
-                                                className="flex-1 min-w-[100px] py-2.5 bg-primary text-background text-[10px]
-                                                           font-bold tracking-widest uppercase hover:bg-text transition-colors rounded-lg"
+                                                className="flex-1 min-w-[100px] py-2.5 bg-primary text-background text-[10px] font-bold tracking-widest uppercase hover:bg-text transition-colors rounded-lg cursor-pointer"
                                             >
                                                 {(isCommunity || isGroup) ? 'Open Chat' : 'Message'}
                                             </motion.button>
@@ -508,8 +751,7 @@ const ConnectionListPage = () => {
                                                 whileHover={{ scale: 1.03 }}
                                                 whileTap={{ scale: 0.96 }}
                                                 onClick={(e) => { e.stopPropagation(); handleProfileClick(item._id); }}
-                                                className="flex-1 py-2.5 border border-divider text-text-secondary text-[10px]
-                                                           font-bold tracking-widest uppercase hover:border-text transition-colors rounded-lg"
+                                                className="flex-1 py-2.5 border border-divider text-text-secondary text-[10px] font-bold tracking-widest uppercase hover:border-text transition-colors rounded-lg cursor-pointer"
                                             >
                                                 View Profile
                                             </motion.button>
@@ -527,8 +769,7 @@ const ConnectionListPage = () => {
                                                 else if (activeTab === 'saved') handleRemoveBookmark(item._id);
                                                 else handleUnconnect(item._id);
                                             }}
-                                            className="px-4 py-2.5 border border-red-200 text-red-500 text-[10px] w-full
-                                                       font-bold tracking-widest uppercase hover:bg-red-50 transition-colors rounded-lg mt-3"
+                                            className="px-4 py-2.5 border border-red-200 text-red-500 text-[10px] w-full font-bold tracking-widest uppercase hover:bg-red-50 transition-colors rounded-lg mt-3 cursor-pointer"
                                         >
                                             {(isCommunity || isGroup) ? 'Leave' : 'Remove'}
                                         </motion.button>
@@ -615,10 +856,20 @@ const ConnectionListPage = () => {
                             <motion.button
                                 whileHover={{ scale: 1.05 }}
                                 whileTap={{ scale: 0.95 }}
-                                className="px-4 py-2 bg-primary text-background text-[10px] font-bold tracking-widest uppercase rounded-md flex items-center gap-2"
+                                className="px-4 py-2 bg-primary text-background text-[10px] font-bold tracking-widest uppercase rounded-md flex items-center gap-2 cursor-pointer"
                                 onClick={() => setShowCreateGroupModal(true)}
                             >
                                 <span className="text-sm">+</span> Create Group
+                            </motion.button>
+                        )}
+                        {activeTab === 'communities' && (
+                            <motion.button
+                                whileHover={{ scale: 1.05 }}
+                                whileTap={{ scale: 0.95 }}
+                                className="px-4 py-2 bg-primary text-background text-[10px] font-bold tracking-widest uppercase rounded-md flex items-center gap-2 cursor-pointer"
+                                onClick={() => setShowCreateCommunityModal(true)}
+                            >
+                                <span className="text-sm">+</span> Create Community
                             </motion.button>
                         )}
                         <Link
@@ -629,6 +880,8 @@ const ConnectionListPage = () => {
                         </Link>
                     </motion.div>
                 </motion.header>
+
+                {/* Stories row removed from here and moved into the Feed tab column */}
 
                 {/* Search */}
                 <motion.div
@@ -651,7 +904,7 @@ const ConnectionListPage = () => {
                         <button
                             key={tab.key}
                             onClick={() => setActiveTab(tab.key)}
-                            className={`relative text-xs font-bold tracking-widest uppercase pb-1 transition-colors duration-300
+                            className={`relative text-xs font-bold tracking-widest uppercase pb-1 transition-colors duration-300 cursor-pointer
                                 ${activeTab === tab.key ? 'text-primary' : 'text-text-muted hover:text-text'}`}
                         >
                             {tab.label} ({tab.count})
@@ -688,11 +941,35 @@ const ConnectionListPage = () => {
                     onCreate={handleCreateGroup}
                 />
 
+                <CreateCommunityModal
+                    isOpen={showCreateCommunityModal}
+                    onClose={() => setShowCreateCommunityModal(false)}
+                    onCreate={handleCreateCommunity}
+                />
+
                 <SoulSyncConfirmModal
                     {...confirmConfig}
                     onCancel={() => setConfirmConfig(prev => ({ ...prev, isOpen: false }))}
                 />
 
+                {/* Story Viewer */}
+                {viewingStoryAuthorId && (
+                    <StoryViewer 
+                        groups={stories} 
+                        initialAuthorId={viewingStoryAuthorId} 
+                        currentUser={currentUser}
+                        onDelete={handleStoryDelete}
+                        onClose={() => setViewingStoryAuthorId(null)} 
+                        onReply={handleStoryReply}
+                    />
+                )}
+
+                <StoryCreateModal 
+                    isOpen={showStoryCreateModal}
+                    onClose={() => setShowStoryCreateModal(false)}
+                    onCreateStory={handleCreateStorySubmit}
+                    currentUser={currentUser}
+                />
             </div>
         </div>
     );

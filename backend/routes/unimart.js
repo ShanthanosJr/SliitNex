@@ -6,7 +6,10 @@ const fs = require('fs');
 const Inventory = require('../models/Inventory');
 const UniMartBooking = require('../models/UniMartBooking');
 const PrintRequest = require('../models/PrintRequest');
+const Review = require('../models/Review');
+const UniMartComplaint = require('../models/UniMartComplaint');
 const { protect } = require('../middleware/auth');
+const { checkRole } = require('../middleware/roleCheck');
 
 // ─── Multer Setup for Print Uploads ───
 const uploadDir = path.join(__dirname, '../uploads');
@@ -236,10 +239,101 @@ router.post('/book', protect, async (req, res) => {
             message: 'Booking created successfully',
             booking: {
                 bookingId: booking.bookingId,
+                itemId: booking.itemId,
                 itemName: item.name,
                 quantity: booking.quantity,
                 totalPrice: booking.totalPrice,
-                expiresAt: booking.expiresAt
+                expiresAt: booking.expiresAt,
+                reviewed: booking.reviewed,
+                type: booking.type
+            }
+        });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+});
+
+// @desc    Book all items in cart as a single order
+// @route   POST /api/unimart/book-cart
+// @access  Private
+router.post('/book-cart', protect, async (req, res) => {
+    try {
+        const { cartItems } = req.body;
+
+        if (!cartItems || !Array.isArray(cartItems) || cartItems.length === 0) {
+            return res.status(400).json({ success: false, message: 'Cart items are required' });
+        }
+
+        // Validate all items exist and have sufficient stock
+        const items = [];
+        let totalPrice = 0;
+        let cartType = 'mixed';
+
+        for (const cartItem of cartItems) {
+            const item = await Inventory.findById(cartItem.itemId);
+            if (!item) {
+                return res.status(404).json({ success: false, message: `Item ${cartItem.itemName} not found` });
+            }
+
+            if (item.stock < cartItem.quantity) {
+                return res.status(400).json({ success: false, message: `Insufficient stock for ${item.name}. Available: ${item.stock}` });
+            }
+
+            items.push({
+                itemId: item._id,
+                itemName: item.name,
+                quantity: cartItem.quantity,
+                price: item.price,
+                category: item.category
+            });
+
+            totalPrice += item.price * cartItem.quantity;
+
+            // Determine cart type (if all items are same category)
+            if (cartType === 'mixed') {
+                cartType = item.category;
+            } else if (cartType !== item.category) {
+                cartType = 'mixed';
+            }
+        }
+
+        // Generate booking ID
+        const bookingId = `B${Date.now()}${Math.random().toString(36).substr(2, 9).toUpperCase()}`;
+
+        // Set expiration time (10 minutes from now)
+        const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+
+        // Create single booking record for all items
+        const booking = await UniMartBooking.create({
+            bookingId,
+            userId: req.user._id,
+            items,
+            type: cartType,
+            totalPrice,
+            expiresAt,
+            isCartOrder: true
+        });
+
+        // Reduce stock for all items
+        for (const item of items) {
+            await Inventory.findByIdAndUpdate(
+                item.itemId,
+                { $inc: { stock: -item.quantity } },
+                { new: true }
+            );
+        }
+
+        res.status(201).json({
+            success: true,
+            message: 'Cart booked successfully as single order',
+            booking: {
+                bookingId: booking.bookingId,
+                items: booking.items,
+                totalPrice: booking.totalPrice,
+                expiresAt: booking.expiresAt,
+                reviewed: booking.reviewed,
+                type: booking.type,
+                isCartOrder: true
             }
         });
     } catch (error) {
@@ -253,25 +347,205 @@ router.post('/book', protect, async (req, res) => {
 router.get('/bookings', protect, async (req, res) => {
     try {
         const bookings = await UniMartBooking.find({ userId: req.user._id, status: 'active' })
-            .populate('itemId', 'name price');
+            .populate('itemId', 'name price')
+            .populate('items.itemId', 'name price');
 
         const now = new Date();
         const activeBookings = [];
 
         for (const booking of bookings) {
             if (booking.expiresAt > now) {
-                activeBookings.push({
-                    bookingId: booking.bookingId,
-                    itemName: booking.itemId.name,
-                    quantity: booking.quantity,
-                    totalPrice: booking.totalPrice,
-                    expiresAt: booking.expiresAt,
-                    timeRemaining: Math.ceil((booking.expiresAt - now) / 1000) // seconds
-                });
+                // Handle cart orders
+                if (booking.isCartOrder && booking.items.length > 0) {
+                    activeBookings.push({
+                        bookingId: booking.bookingId,
+                        items: booking.items,
+                        totalPrice: booking.totalPrice,
+                        expiresAt: booking.expiresAt,
+                        reviewed: booking.reviewed,
+                        type: booking.type,
+                        isCartOrder: true,
+                        timeRemaining: Math.ceil((booking.expiresAt - now) / 1000)
+                    });
+                } else {
+                    // Handle single item orders
+                    activeBookings.push({
+                        bookingId: booking.bookingId,
+                        itemId: booking.itemId._id,
+                        itemName: booking.itemId.name,
+                        quantity: booking.quantity,
+                        totalPrice: booking.totalPrice,
+                        expiresAt: booking.expiresAt,
+                        reviewed: booking.reviewed,
+                        type: booking.type,
+                        isCartOrder: false,
+                        timeRemaining: Math.ceil((booking.expiresAt - now) / 1000)
+                    });
+                }
             }
         }
 
         res.json({ success: true, bookings: activeBookings });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+});
+
+// @desc    Update booking quantity
+// @route   PUT /api/unimart/bookings/:bookingId
+// @access  Private
+router.put('/bookings/:bookingId', protect, async (req, res) => {
+    try {
+        const { newQuantity, itemIndex } = req.body;
+
+        if (!newQuantity || newQuantity < 1) {
+            return res.status(400).json({ 
+                success: false, 
+                message: 'Quantity must be at least 1' 
+            });
+        }
+
+        // Find the booking
+        const booking = await UniMartBooking.findOne({ 
+            bookingId: req.params.bookingId, 
+            userId: req.user._id 
+        });
+
+        if (!booking) {
+            return res.status(404).json({ 
+                success: false, 
+                message: 'Booking not found' 
+            });
+        }
+
+        // Handle cart orders with individual item updates
+        if (booking.isCartOrder && itemIndex !== undefined) {
+            if (itemIndex < 0 || itemIndex >= booking.items.length) {
+                return res.status(400).json({ 
+                    success: false, 
+                    message: 'Invalid item index' 
+                });
+            }
+
+            const cartItem = booking.items[itemIndex];
+            const item = await Inventory.findById(cartItem.itemId);
+            if (!item) {
+                return res.status(404).json({ 
+                    success: false, 
+                    message: 'Item not found' 
+                });
+            }
+
+            // Calculate quantities
+            const oldQuantity = cartItem.quantity;
+            const quantityDifference = newQuantity - oldQuantity;
+
+            // Check if new quantity exceeds available stock
+            if (quantityDifference > 0 && item.stock < quantityDifference) {
+                return res.status(400).json({ 
+                    success: false, 
+                    message: `Insufficient stock. Only ${item.stock} more items available` 
+                });
+            }
+
+            // Update stock
+            item.stock -= quantityDifference;
+            await item.save();
+
+            // Update the specific item in the cart order
+            cartItem.quantity = newQuantity;
+            
+            // Recalculate total price
+            let newTotal = 0;
+            booking.items.forEach(cartItem => {
+                newTotal += cartItem.price * cartItem.quantity;
+            });
+            booking.totalPrice = newTotal;
+            booking.expiresAt = new Date(Date.now() + 10 * 60 * 1000); // Reset to 10 minutes
+            await booking.save();
+
+            res.json({
+                success: true,
+                message: 'Cart item quantity updated successfully',
+                booking: {
+                    bookingId: booking.bookingId,
+                    items: booking.items,
+                    totalPrice: booking.totalPrice,
+                    expiresAt: booking.expiresAt,
+                    reviewed: booking.reviewed,
+                    type: booking.type,
+                    isCartOrder: booking.isCartOrder
+                }
+            });
+        } 
+        // Handle single item bookings
+        else if (!booking.isCartOrder) {
+            const item = await Inventory.findById(booking.itemId);
+            if (!item) {
+                return res.status(404).json({ 
+                    success: false, 
+                    message: 'Item not found' 
+                });
+            }
+
+            // Calculate quantities
+            const oldQuantity = booking.quantity;
+            const quantityDifference = newQuantity - oldQuantity;
+
+            // Check if new quantity exceeds available stock
+            if (quantityDifference > 0 && item.stock < quantityDifference) {
+                return res.status(400).json({ 
+                    success: false, 
+                    message: `Insufficient stock. Only ${item.stock} more items available` 
+                });
+            }
+
+            // If reducing quantity, check minimum
+            if (newQuantity < 1) {
+                return res.status(400).json({ 
+                    success: false, 
+                    message: 'Minimum quantity is 1. Cancel booking to remove it.' 
+                });
+            }
+
+            // Check against max (original stock + current reserved quantity for this booking)
+            const originalStock = item.stock + oldQuantity;
+            if (newQuantity > originalStock) {
+                return res.status(400).json({ 
+                    success: false, 
+                    message: `Maximum available quantity is ${originalStock}` 
+                });
+            }
+
+            // Update stock
+            item.stock -= quantityDifference;
+            await item.save();
+
+            // Update booking quantity and reset timer
+            booking.quantity = newQuantity;
+            booking.totalPrice = item.price * newQuantity;
+            booking.expiresAt = new Date(Date.now() + 10 * 60 * 1000); // Reset to 10 minutes
+            await booking.save();
+
+            res.json({
+                success: true,
+                message: 'Booking quantity updated successfully',
+                booking: {
+                    bookingId: booking.bookingId,
+                    itemId: booking.itemId,
+                    quantity: booking.quantity,
+                    totalPrice: booking.totalPrice,
+                    expiresAt: booking.expiresAt,
+                    reviewed: booking.reviewed,
+                    type: booking.type
+                }
+            });
+        } else {
+            return res.status(400).json({ 
+                success: false, 
+                message: 'Cannot update this booking type' 
+            });
+        }
     } catch (error) {
         res.status(500).json({ success: false, message: error.message });
     }
@@ -452,6 +726,400 @@ router.delete('/print/:printId', protect, async (req, res) => {
             success: true, 
             message: 'Print request cancelled successfully' 
         });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+});
+
+// ───────────────────────────────────────
+// ⭐ REVIEW & RATING ENDPOINTS
+// ───────────────────────────────────────
+
+// @desc    Submit a review for a booked item
+// @route   POST /api/unimart/reviews
+// @access  Private
+router.post('/reviews', protect, async (req, res) => {
+    try {
+        const { bookingId, itemId, rating, reviewText, category, cartItemIndex } = req.body;
+
+        if (!bookingId || !itemId || !rating || !category) {
+            return res.status(400).json({ 
+                success: false, 
+                message: 'Missing required fields: bookingId, itemId, rating, category' 
+            });
+        }
+
+        if (rating < 1 || rating > 5) {
+            return res.status(400).json({ 
+                success: false, 
+                message: 'Rating must be between 1 and 5' 
+            });
+        }
+
+        // Verify the booking belongs to the user
+        const booking = await UniMartBooking.findOne({ 
+            bookingId, 
+            userId: req.user._id 
+        });
+
+        if (!booking) {
+            return res.status(404).json({ 
+                success: false, 
+                message: 'Booking not found or does not belong to user' 
+            });
+        }
+
+        // For cart orders, extract itemId from the items array if not provided
+        let actualItemId = itemId;
+        let normalizedCartItemIndex = 0; // Default to 0 for single items
+        
+        if (booking.isCartOrder && cartItemIndex !== undefined) {
+            if (cartItemIndex < 0 || cartItemIndex >= booking.items.length) {
+                return res.status(400).json({ 
+                    success: false, 
+                    message: 'Invalid cart item index' 
+                });
+            }
+            actualItemId = booking.items[cartItemIndex].itemId;
+            normalizedCartItemIndex = cartItemIndex;
+        }
+
+        // Create unique review ID for cart items
+        // For single items: bookingId + itemId + 0
+        // For cart items: bookingId + itemId + cartItemIndex
+        const reviewIdentifier = `${bookingId}-${actualItemId}-${normalizedCartItemIndex}`;
+
+        // Check if review already exists for this specific item
+        const existingReview = await Review.findOne({ 
+            bookingId,
+            itemId: actualItemId,
+            cartItemIndex: normalizedCartItemIndex
+        });
+
+        // Update existing review or create new one
+        let review;
+        if (existingReview) {
+            // Update the existing review
+            review = await Review.findByIdAndUpdate(
+                existingReview._id,
+                {
+                    rating: Math.round(rating),
+                    reviewText: reviewText || ''
+                },
+                { new: true }
+            );
+        } else {
+            // Create the review
+            review = await Review.create({
+                itemId: actualItemId,
+                userId: req.user._id,
+                bookingId,
+                rating: Math.round(rating),
+                reviewText: reviewText || '',
+                category,
+                cartItemIndex: normalizedCartItemIndex
+            });
+        }
+
+        // For single item bookings, mark entire booking as reviewed
+        // For cart bookings, we'll check when all items are reviewed
+        if (!booking.isCartOrder) {
+            booking.reviewed = true;
+            await booking.save();
+        } else {
+            // Check if all items in cart have been reviewed
+            const totalItems = booking.items.length;
+            const reviewedItems = await Review.countDocuments({
+                bookingId,
+                category
+            });
+            
+            if (reviewedItems >= totalItems) {
+                booking.reviewed = true;
+                await booking.save();
+            }
+        }
+
+        // Calculate and update average rating for the item
+        const allReviews = await Review.find({ itemId: actualItemId });
+        const averageRating = allReviews.length > 0 
+            ? (allReviews.reduce((sum, r) => sum + r.rating, 0) / allReviews.length).toFixed(2)
+            : 0;
+
+        await Inventory.findByIdAndUpdate(actualItemId, {
+            averageRating: parseFloat(averageRating),
+            reviewCount: allReviews.length
+        });
+
+        res.status(201).json({
+            success: true,
+            message: 'Review submitted successfully',
+            review: {
+                rating: review.rating,
+                reviewText: review.reviewText,
+                createdAt: review.createdAt
+            }
+        });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+});
+
+// @desc    Get all reviews for an item
+// @route   GET /api/unimart/items/:itemId/reviews
+// @access  Public
+router.get('/items/:itemId/reviews', async (req, res) => {
+    try {
+        const { itemId } = req.params;
+
+        const reviews = await Review.find({ itemId })
+            .populate('userId', 'username')
+            .sort({ createdAt: -1 });
+
+        res.json({
+            success: true,
+            reviews: reviews.map(r => ({
+                id: r._id,
+                rating: r.rating,
+                reviewText: r.reviewText,
+                userName: r.userId.username,
+                createdAt: r.createdAt
+            }))
+        });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+});
+
+// @desc    Get item with rating summary
+// @route   GET /api/unimart/items/:itemId/summary
+// @access  Public
+router.get('/items/:itemId/summary', async (req, res) => {
+    try {
+        const { itemId } = req.params;
+        const item = await Inventory.findById(itemId);
+
+        if (!item) {
+            return res.status(404).json({ success: false, message: 'Item not found' });
+        }
+
+        res.json({
+            success: true,
+            item: {
+                _id: item._id,
+                name: item.name,
+                price: item.price,
+                description: item.description,
+                stock: item.stock,
+                category: item.category,
+                image: item.image,
+                averageRating: item.averageRating,
+                reviewCount: item.reviewCount
+            }
+        });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+});
+
+// ───────────────────────────────────────
+// 📋 COMPLAINT ENDPOINTS
+// ───────────────────────────────────────
+
+// @desc    Submit a complaint (only visible to staff/admin)
+// @route   POST /api/unimart/complaints
+// @access  Private
+router.post('/complaints', protect, async (req, res) => {
+    try {
+        const { bookingId, itemId, category, complaintType, title, description, attachments } = req.body;
+
+        if (!category || !complaintType || !title || !description) {
+            return res.status(400).json({ 
+                success: false, 
+                message: 'category, complaintType, title, and description are required' 
+            });
+        }
+
+        const complaint = await UniMartComplaint.create({
+            userId: req.user._id,
+            bookingId: bookingId || null,
+            itemId: itemId || null,
+            category,
+            complaintType,
+            title,
+            description,
+            attachments: attachments || [],
+            priority: 'medium'
+        });
+
+        res.status(201).json({
+            success: true,
+            message: 'Complaint submitted successfully',
+            complaint
+        });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+});
+
+// @desc    Get user's complaints
+// @route   GET /api/unimart/complaints
+// @access  Private
+router.get('/complaints', protect, async (req, res) => {
+    try {
+        const complaints = await UniMartComplaint.find({ userId: req.user._id })
+            .populate('userId', 'firstName lastName email')
+            .populate('itemId', 'name')
+            .sort({ createdAt: -1 });
+
+        res.json({ success: true, complaints });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+});
+
+// @desc    Get all complaints (Staff/Admin/Management only)
+// @route   GET /api/unimart/complaints/staff/all
+// @access  Private - Staff/Admin/Management only
+router.get('/complaints/staff/all', protect, checkRole(['staff', 'admin', 'management']), async (req, res) => {
+    try {
+        const { status, priority, category } = req.query;
+        
+        let filter = {};
+        if (status) filter.status = status;
+        if (priority) filter.priority = priority;
+        if (category) filter.category = category;
+
+        const complaints = await UniMartComplaint.find(filter)
+            .populate('userId', 'firstName lastName email sliitId')
+            .populate('itemId', 'name category')
+            .populate('internalNotes.staffId', 'firstName lastName')
+            .populate('resolvedBy', 'firstName lastName')
+            .sort({ priority: -1, createdAt: -1 });
+
+        res.json({ success: true, complaints });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+});
+
+// @desc    Get complaint by ID (Staff/Admin/Management only)
+// @route   GET /api/unimart/complaints/staff/:complaintId
+// @access  Private - Staff/Admin/Management only
+router.get('/complaints/staff/:complaintId', protect, checkRole(['staff', 'admin', 'management']), async (req, res) => {
+    try {
+        const complaint = await UniMartComplaint.findById(req.params.complaintId)
+            .populate('userId', 'firstName lastName email sliitId phone')
+            .populate('itemId', 'name category price')
+            .populate('internalNotes.staffId', 'firstName lastName')
+            .populate('resolvedBy', 'firstName lastName');
+
+        if (!complaint) {
+            return res.status(404).json({ success: false, message: 'Complaint not found' });
+        }
+
+        res.json({ success: true, complaint });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+});
+
+// @desc    Update complaint status and priority (Staff/Admin/Management only)
+// @route   PUT /api/unimart/complaints/staff/:complaintId/status
+// @access  Private - Staff/Admin/Management only
+router.put('/complaints/staff/:complaintId/status', protect, checkRole(['staff', 'admin', 'management']), async (req, res) => {
+    try {
+        const { status, priority } = req.body;
+
+        const complaint = await UniMartComplaint.findById(req.params.complaintId);
+        if (!complaint) {
+            return res.status(404).json({ success: false, message: 'Complaint not found' });
+        }
+
+        if (status) complaint.status = status;
+        if (priority) complaint.priority = priority;
+
+        await complaint.save();
+
+        res.json({ success: true, message: 'Complaint updated', complaint });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+});
+
+// @desc    Add internal note to complaint (Staff/Admin/Management only)
+// @route   POST /api/unimart/complaints/staff/:complaintId/note
+// @access  Private - Staff/Admin/Management only
+router.post('/complaints/staff/:complaintId/note', protect, checkRole(['staff', 'admin', 'management']), async (req, res) => {
+    try {
+        const { note } = req.body;
+
+        if (!note) {
+            return res.status(400).json({ success: false, message: 'Note is required' });
+        }
+
+        const complaint = await UniMartComplaint.findById(req.params.complaintId);
+        if (!complaint) {
+            return res.status(404).json({ success: false, message: 'Complaint not found' });
+        }
+
+        complaint.internalNotes.push({
+            staffId: req.user._id,
+            note
+        });
+
+        await complaint.save();
+
+        res.json({ 
+            success: true, 
+            message: 'Internal note added', 
+            complaint: await complaint.populate('internalNotes.staffId', 'firstName lastName') 
+        });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+});
+
+// @desc    Resolve complaint (Staff/Admin/Management only)
+// @route   PUT /api/unimart/complaints/staff/:complaintId/resolve
+// @access  Private - Staff/Admin/Management only
+router.put('/complaints/staff/:complaintId/resolve', protect, checkRole(['staff', 'admin', 'management']), async (req, res) => {
+    try {
+        const { resolution, status } = req.body;
+
+        if (!resolution) {
+            return res.status(400).json({ success: false, message: 'Resolution is required' });
+        }
+
+        const complaint = await UniMartComplaint.findById(req.params.complaintId);
+        if (!complaint) {
+            return res.status(404).json({ success: false, message: 'Complaint not found' });
+        }
+
+        complaint.resolution = resolution;
+        complaint.status = status || 'resolved';
+        complaint.resolvedBy = req.user._id;
+        complaint.resolvedAt = new Date();
+
+        await complaint.save();
+
+        res.json({ success: true, message: 'Complaint resolved', complaint });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+});
+
+// @desc    Delete complaint (Admin/Management only)
+// @route   DELETE /api/unimart/complaints/staff/:complaintId
+// @access  Private - Admin/Management only
+router.delete('/complaints/staff/:complaintId', protect, checkRole(['admin', 'management']), async (req, res) => {
+    try {
+        const complaint = await UniMartComplaint.findByIdAndDelete(req.params.complaintId);
+        if (!complaint) {
+            return res.status(404).json({ success: false, message: 'Complaint not found' });
+        }
+
+        res.json({ success: true, message: 'Complaint deleted' });
     } catch (error) {
         res.status(500).json({ success: false, message: error.message });
     }

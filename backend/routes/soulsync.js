@@ -5,6 +5,8 @@ const soulsyncController = require('../controllers/soulsync.controller');
 const nexiaController = require('../controllers/nexia.controller');
 
 // Nexia AI Companion
+router.get('/nexia/context', protect, nexiaController.getContext);
+router.post('/nexia/skill', protect, nexiaController.skill);
 router.post('/nexia/chat', protect, nexiaController.chat);
 router.get('/nexia/sessions', protect, nexiaController.getSessions);
 router.get('/nexia/sessions/:id', protect, nexiaController.getSession);
@@ -27,6 +29,7 @@ router.patch('/incognito', protect, soulsyncController.toggleIncognito);
 
 // Match & Discovery Routes
 router.get('/matches', protect, soulsyncController.getMatches);
+router.get('/second-look', protect, soulsyncController.getSecondLookMatches);
 router.post('/swipe', protect, soulsyncController.swipeProfile);
 router.post('/save', protect, soulsyncController.saveProfile);
 router.post('/connect', protect, soulsyncController.connectUser);
@@ -40,10 +43,23 @@ router.get('/groups', protect, soulsyncController.getGroups);
 router.post('/groups/:groupId/leave', protect, soulsyncController.leaveGroup);
 router.get('/communities', protect, soulsyncController.getCommunities);
 router.get('/communities/discover', protect, soulsyncController.getDiscoverableCommunities);
+router.post('/communities', protect, soulsyncController.createCommunity);
 router.post('/communities/:communityId/join', protect, soulsyncController.joinCommunity);
 router.post('/communities/:communityId/leave', protect, soulsyncController.leaveCommunity);
 
 router.get('/music/feed', protect, soulsyncController.getMusicFeed);
+
+// Story Feed Routes
+router.post('/stories', protect, soulsyncController.createStory);
+router.get('/stories', protect, soulsyncController.getStories);
+router.delete('/stories/:id', protect, soulsyncController.deleteStory);
+
+// Post Feed Routes
+router.post('/posts', protect, soulsyncController.createPost);
+router.get('/posts', protect, soulsyncController.getPosts);
+router.post('/posts/:id/like', protect, soulsyncController.toggleLikePost);
+router.post('/posts/:id/comment', protect, soulsyncController.commentPost);
+router.delete('/posts/:id', protect, soulsyncController.deletePost);
 
 
 // Conversations & Chat Routes

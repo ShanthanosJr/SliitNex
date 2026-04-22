@@ -22,6 +22,9 @@ const NotificationSchema = new mongoose.Schema({
     read: {
         type: Boolean,
         default: false
+    },
+    targetUrl: {
+        type: String
     }
 }, { timestamps: true });
 

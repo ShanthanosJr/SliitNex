@@ -167,8 +167,123 @@ const getUserProfile = async (req, res) => {
     }
 };
 
+// @desc    Send verification email
+// @route   POST /api/auth/send-verification
+// @access  Private
+const sendVerificationEmail = async (req, res) => {
+    try {
+        const user = await User.findById(req.user._id);
+        if (!user) {
+            return res.status(404).json({ success: false, message: 'User not found' });
+        }
+        if (user.isVerified) {
+            return res.status(400).json({ success: false, message: 'User is already verified' });
+        }
+
+        // Generate a 6-digit code
+        const verificationCode = Math.floor(100000 + Math.random() * 900000).toString();
+
+        user.emailVerificationCode = verificationCode;
+        // Expires in 15 minutes
+        user.emailVerificationCodeExpires = Date.now() + 15 * 60 * 1000;
+        await user.save();
+
+        let nodemailer;
+        try {
+            nodemailer = require('nodemailer');
+        } catch (e) {
+            console.log('Nodemailer not installed. Code is:', verificationCode);
+            return res.status(200).json({ success: true, message: 'Verification code sent (mock mode)', code: verificationCode });
+        }
+
+        // Generate test SMTP service account from ethereal.email
+        const testAccount = await nodemailer.createTestAccount();
+
+        // create reusable transporter object using the default SMTP transport
+        const transporter = nodemailer.createTransport({
+            host: "smtp.ethereal.email",
+            port: 587,
+            secure: false, // true for 465, false for other ports
+            auth: {
+                user: testAccount.user, // generated ethereal user
+                pass: testAccount.pass, // generated ethereal password
+            },
+        });
+
+        const info = await transporter.sendMail({
+            from: '"SLIITNEX Verification System" <no-reply@sliitnex.com>',
+            to: user.email,
+            subject: "Your SLIITNEX Verification Code",
+            text: `Your verification code is: ${verificationCode}`,
+            html: `<b>Your verification code is:</b> <h2>${verificationCode}</h2><br />This code expires in 15 minutes.`,
+        });
+
+        console.log("Message sent: %s", info.messageId);
+        // Preview only available when sending through an Ethereal account
+        console.log("Preview URL: %s", nodemailer.getTestMessageUrl(info));
+
+        // Let the developer know the code from backend console while building
+        console.log("==> Verification Code generated for " + user.email + ": " + verificationCode);
+
+        res.status(200).json({ success: true, message: 'Verification email sent via Ethereal. Check terminal.' });
+
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+// @desc    Verify email with code
+// @route   POST /api/auth/verify-email
+// @access  Private
+const verifyEmail = async (req, res) => {
+    try {
+        const { code } = req.body;
+        if (!code) {
+            return res.status(400).json({ success: false, message: 'Verification code is required' });
+        }
+
+        // We need to retrieve the user along with the hidden emailVerificationCode fields
+        const user = await User.findById(req.user._id).select('+emailVerificationCode +emailVerificationCodeExpires');
+        if (!user) {
+            return res.status(404).json({ success: false, message: 'User not found' });
+        }
+
+        if (user.isVerified) {
+            return res.status(400).json({ success: false, message: 'User is already verified' });
+        }
+
+        if (user.emailVerificationCode !== code.toString()) {
+            return res.status(400).json({ success: false, message: 'Invalid verification code' });
+        }
+
+        if (user.emailVerificationCodeExpires < Date.now()) {
+            return res.status(400).json({ success: false, message: 'Verification code has expired. Please request a new one.' });
+        }
+
+        // Success - Set user as verified
+        user.isVerified = true;
+        user.emailVerificationCode = undefined;
+        user.emailVerificationCodeExpires = undefined;
+        await user.save();
+
+        // Return updated user omitting password
+        const updatedUser = await User.findById(req.user._id);
+
+        res.status(200).json({ 
+            success: true, 
+            message: 'Email verified successfully',
+            user: updatedUser
+        });
+
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
 module.exports = {
     registerUser,
     loginUser,
-    getUserProfile
+    getUserProfile,
+    sendVerificationEmail,
+    verifyEmail
 };

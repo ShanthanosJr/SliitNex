@@ -116,7 +116,8 @@ const UserSchema = new mongoose.Schema({
         {
             targetUserId: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
             action: { type: String, enum: ['like', 'pass', 'superlike'] },
-            createdAt: { type: Date, default: Date.now }
+            createdAt: { type: Date, default: Date.now },
+            isSecondChanceEligible: { type: Boolean, default: true }
         }
     ],
     connections: [
@@ -129,10 +130,21 @@ const UserSchema = new mongoose.Schema({
     trustScore: {
         type: Number,
         default: 50,
-        min: 0,
-        max: 100
+        min: 0
+    },
+    isVerified: {
+        type: Boolean,
+        default: false
     },
     blockedUsers: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
+    emailVerificationCode: {
+        type: String,
+        select: false
+    },
+    emailVerificationCodeExpires: {
+        type: Date,
+        select: false
+    },
     themePrefs: {
         type: themePrefferenceSchema,
         default: () => ({})
@@ -156,14 +168,27 @@ const UserSchema = new mongoose.Schema({
             url: String
         }
     ],
-    musicProfileUrl: { type: String, default: '' }
+    musicProfileUrl: { type: String, default: '' },
+    role: {
+        type: String,
+        enum: ['user', 'staff', 'admin', 'management'],
+        default: 'user'
+    }
 }, { timestamps: true });
 
 UserSchema.pre('save', async function() {
-    if (!this.isModified('password')) return;
-    
-    const salt = await bcrypt.genSalt(10);
-    this.password = await bcrypt.hash(this.password, salt);
+    // 1. Handle Password hashing
+    if (this.isModified('password')) {
+        const salt = await bcrypt.genSalt(10);
+        this.password = await bcrypt.hash(this.password, salt);
+    }
+
+    // 2. Handle Verification Boost (Plan: Trust Score jump to 80 on verification)
+    if (this.isModified('isVerified') && this.isVerified === true) {
+        if (this.trustScore < 80) {
+            this.trustScore = 80;
+        }
+    }
 });
 
 UserSchema.methods.matchPassword = async function (enteredPassword) {

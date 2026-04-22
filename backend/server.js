@@ -41,6 +41,7 @@ const upload = multer({
     if (
       file.mimetype.startsWith('image/') ||
       file.mimetype.startsWith('audio/') ||
+      file.mimetype.startsWith('video/') ||
       file.mimetype === 'application/pdf' ||
       file.mimetype === 'application/msword' ||
       file.mimetype === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' ||
@@ -93,8 +94,39 @@ setupSoulSyncSockets(io);
 const PORT = process.env.PORT || 5000;
 
 mongoose.connect(process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/sliitnex')
-  .then(() => {
+  .then(async () => {
     console.log('MongoDB Connected');
+    
+    // Fix Review collection - cleanup and rebuild indexes
+    try {
+      const Review = require('./models/Review');
+      
+      // Update any reviews with null/undefined cartItemIndex to 0
+      const updateResult = await Review.collection.updateMany(
+        { cartItemIndex: null },
+        { $set: { cartItemIndex: 0 } }
+      );
+      if (updateResult.modifiedCount > 0) {
+        console.log(`✓ Updated ${updateResult.modifiedCount} reviews with null cartItemIndex`);
+      }
+      
+      // Drop conflicting indexes
+      await Review.collection.dropIndexes().catch(err => {
+        if (err.code !== 27) { // Err code 27 means there are no indexes
+          console.log('Note: Could not drop old indexes, continuing...');
+        }
+      });
+      
+      // Recreate the correct indexes
+      await Review.collection.createIndex({ bookingId: 1, itemId: 1, cartItemIndex: 1 }, { unique: true });
+      await Review.collection.createIndex({ itemId: 1 });
+      await Review.collection.createIndex({ userId: 1 });
+      
+      console.log('✓ Review collection fixed and indexes rebuilt');
+    } catch (indexErr) {
+      console.error('Error fixing Review collection:', indexErr.message);
+    }
+    
     httpServer.listen(PORT, () => {
       console.log(`Server running on port ${PORT}`);
     });

@@ -55,7 +55,6 @@ const getSuggestedMatches = async (userId, filters = {}) => {
 
     const blockedUsers = currentUser.blockedUsers || [];
     const swipedUsers = (currentUser.swipes || [])
-        .filter(s => s.action === 'like' || s.action === 'superlike')
         .map(s => s.targetUserId);
     const connectedUsers = (currentUser.connections || []).map(c => c.userId);
     const savedUsers = currentUser.savedProfiles || [];
@@ -152,4 +151,4 @@ const getSuggestedMatches = async (userId, filters = {}) => {
     return scoredMatches;
 };
 
-module.exports = { getSuggestedMatches };
+module.exports = { getSuggestedMatches, calculateMatchScore };

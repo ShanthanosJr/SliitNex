@@ -9,13 +9,14 @@ const Notification = require('../models/Notification');
  * @param {Object} io - Socket.io instance (optional)
  * @returns {Promise<Object>} The created notification
  */
-const createNotification = async (userId, title, message, module = 'General', io = null) => {
+const createNotification = async (userId, title, message, module = 'General', io = null, targetUrl = null) => {
     try {
         const notification = await Notification.create({
             user: userId,
             title,
             message,
-            module
+            module,
+            targetUrl
         });
 
         if (io) {

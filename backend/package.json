@@ -8,7 +8,9 @@
     "dev": "nodemon server.js",
     "test": "jest --config=../jest.config.js --detectOpenHandles --forceExit",
     "test:watch": "jest --config=../jest.config.js --watch",
-    "test:unimart": "jest --config=../jest.config.js tests/unimart.spec.js --detectOpenHandles --forceExit"
+    "test:unimart": "jest --config=../jest.config.js tests/unimart.spec.js --detectOpenHandles --forceExit",
+    "seed:unimart": "node scripts/seedUniMart.js",
+    "seed:reviews": "node scripts/seedReviews.js"
   },
   "keywords": [],
   "author": "",
@@ -23,6 +25,7 @@
     "jsonwebtoken": "^9.0.3",
     "mongoose": "^9.2.3",
     "multer": "^2.1.0",
+    "nodemailer": "^8.0.5",
     "socket.io": "^4.8.3"
   },
   "devDependencies": {

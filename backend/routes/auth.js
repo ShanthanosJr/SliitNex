@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const { registerUser, loginUser, getUserProfile } = require('../controllers/authController');
+const { registerUser, loginUser, getUserProfile, sendVerificationEmail, verifyEmail } = require('../controllers/authController');
 const { protect } = require('../middleware/auth');
 const { sliitVerify } = require('../middleware/sliitVerify');
 const { themeGenMiddleware } = require('../middleware/themeGen');
@@ -15,5 +15,7 @@ router.post('/register', (req, res, next) => {
 }, sliitVerify, themeGenMiddleware, registerUser);
 router.post('/login', loginUser);
 router.get('/profile', protect, getUserProfile);
+router.post('/send-verification', protect, sendVerificationEmail);
+router.post('/verify-email', protect, verifyEmail);
 
 module.exports = router;

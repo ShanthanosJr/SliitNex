@@ -18,7 +18,6 @@ const Navbar = () => {
 
     const { user, isAuthenticated } = useSelector((state) => state.auth);
     const { unreadCount } = useSelector((state) => state.notifications);
-    const { score } = useSelector((state) => state.reputation);
     const dispatch = useDispatch();
     const navigate = useNavigate();
     const location = useLocation();
@@ -65,9 +64,9 @@ const Navbar = () => {
             path: '/soulsync',
             dropdown: [
                 { label: 'Find Matches', path: '/soulsync/discover', description: 'Discover new connections' },
-                { label: 'Connections', path: '/soulsync/connections', description: 'Manage your network' },
+                { label: 'Peers Hub', path: '/soulsync/connections', description: 'Manage your network' },
                 { label: 'Chat Feed', path: '/soulsync/chat', description: 'View your chats' },
-                { label: 'Nexia', path: '/soulsync/nexia', description: 'Your AI campus companion ✦' },
+                { label: 'Nexia AI ✦', path: '/soulsync/nexia', description: 'Your AI campus companion' },
                 { label: 'Profile', path: '/soulsync/profile', description: 'Edit your profile' },
             ]
         }
@@ -117,6 +116,15 @@ const Navbar = () => {
         setShowProfileMenu(false);
         setShowMobileMenu(false);
     }, [location]);
+
+    const { fetchNotifications } = useNotifications();
+
+    // Fetch notifications on mount
+    useEffect(() => {
+        if (isAuthenticated) {
+            fetchNotifications();
+        }
+    }, [isAuthenticated, fetchNotifications]);
 
     return (
         <>
@@ -190,7 +198,7 @@ const Navbar = () => {
                                 <div className="relative">
                                     <button
                                         onClick={() => setShowNotifications(!showNotifications)}
-                                        className="p-2 rounded-full hover:bg-soft-surface transition-colors relative text-text-secondary hover:text-text"
+                                        className="p-2 rounded-full hover:bg-soft-surface transition-colors relative text-text-secondary hover:text-text cursor-pointer"
                                     >
                                         <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 stroke-current" fill="none" viewBox="0 0 24 24" strokeWidth={1.5}>
                                             <path strokeLinecap="round" strokeLinejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
@@ -213,12 +221,12 @@ const Navbar = () => {
                             {/* Trust Score & Badge */}
                             {isAuthenticated && (
                                 <div className="hidden sm:flex items-center gap-3 px-4 py-2 border border-divider/40 rounded-full text-sm font-medium hover:border-primary/50 transition-all duration-300 cursor-help bg-surface/40 backdrop-blur-md shadow-sm"
-                                    title="Your trust score is calculated based on your activity and community feedback">
+                                    title="Your trust score grows with every interaction — messages, matches, posts & more">
                                     <div className="flex items-center">
                                         <span className="font-serif text-primary mr-2 text-lg">T</span>
-                                        <span className="font-semibold text-text-secondary">{score || 100}</span>
+                                        <span className="font-semibold text-text-secondary">{user?.trustScore ?? 50}</span>
                                     </div>
-                                    <Badge score={score} size="sm" />
+                                    <Badge score={user?.trustScore ?? 50} size="sm" />
                                 </div>
                             )}
 
@@ -227,7 +235,7 @@ const Navbar = () => {
                                 <div className="relative">
                                     <button
                                         onClick={() => setShowProfileMenu(!showProfileMenu)}
-                                        className="flex items-center space-x-2 p-1 rounded-full hover:bg-soft-surface transition-colors"
+                                        className="flex items-center space-x-2 p-1 rounded-full hover:bg-soft-surface transition-colors cursor-pointer"
                                     >
                                         <div className="w-8 h-8 rounded-full bg-soft-surface flex items-center justify-center overflow-hidden">
                                             {user?.profilePicture ? (
@@ -245,8 +253,8 @@ const Navbar = () => {
                                             <div className="px-6 py-3 border-b border-divider/30 mb-3">
                                                 <div className="font-serif text-lg text-primary font-light">{user?.firstName} {user?.lastName}</div>
                                                 <div className="flex items-center justify-between mt-2">
-                                                    <div className="text-sm text-text-muted">Trust: <span className="text-primary font-semibold">{score || 100}</span></div>
-                                                    <Badge score={score} size="sm" />
+                                                    <div className="text-sm text-text-muted">Trust: <span className="text-primary font-semibold">{user?.trustScore ?? 50}</span></div>
+                                                    <Badge score={user?.trustScore ?? 50} size="sm" />
                                                 </div>
                                             </div>
                                             <div className="space-y-1">
@@ -263,14 +271,14 @@ const Navbar = () => {
                                                     Connections
                                                 </Link>
                                                 <Link
-                                                    to="/"
+                                                    to="/soulsync/profile"
                                                     className="block px-6 py-3 text-base text-text-secondary hover:text-text hover:bg-soft-surface/80 transition-all duration-300"
                                                 >
                                                     Settings
                                                 </Link>
                                                 <button
                                                     onClick={handleLogout}
-                                                    className="block w-full text-left px-6 py-3 text-base text-text-secondary hover:text-text hover:bg-soft-surface/80 transition-all duration-300"
+                                                    className="block w-full text-left px-6 py-3 text-base text-text-secondary hover:text-text hover:bg-soft-surface/80 transition-all duration-300 cursor-pointer"
                                                 >
                                                     Logout
                                                 </button>
@@ -298,7 +306,7 @@ const Navbar = () => {
                             {/* Mobile Menu Button */}
                             <button
                                 onClick={() => setShowMobileMenu(!showMobileMenu)}
-                                className="md:hidden p-2 rounded-lg hover:bg-soft-surface transition-colors"
+                                className="md:hidden p-2 rounded-lg hover:bg-soft-surface transition-colors cursor-pointer"
                             >
                                 <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />

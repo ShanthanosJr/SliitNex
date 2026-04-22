@@ -20,6 +20,13 @@ const authSlice = createSlice({
             if (user) localStorage.setItem('userInfo', JSON.stringify(user));
             if (token) localStorage.setItem('userToken', token);
         },
+        updateUser: (state, action) => {
+            // Merge fresh profile fields into the existing user without replacing the token
+            if (state.user) {
+                state.user = { ...state.user, ...action.payload };
+                localStorage.setItem('userInfo', JSON.stringify(state.user));
+            }
+        },
         logout: (state) => {
             state.user = null;
             state.token = null;
@@ -30,5 +37,5 @@ const authSlice = createSlice({
     }
 });
 
-export const { setCredentials, logout } = authSlice.actions;
+export const { setCredentials, updateUser, logout } = authSlice.actions;
 export default authSlice.reducer;

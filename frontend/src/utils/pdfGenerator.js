@@ -43,20 +43,39 @@ export const generateBookingPDF = (booking, type = 'food') => {
             <hr style="border: none; border-top: 1px solid #eee; margin: 20px 0;">
 
             <h3 style="color: #333; margin: 15px 0 10px 0;">Item Details</h3>
-            <table style="width: 100%; font-size: 13px; margin-bottom: 20px;">
-                <tr>
-                    <td style="padding: 8px 0;"><strong>Item Name:</strong></td>
-                    <td style="text-align: right;">${booking.itemName}</td>
-                </tr>
-                <tr>
-                    <td style="padding: 8px 0;"><strong>Quantity:</strong></td>
-                    <td style="text-align: right;">${booking.quantity} unit(s)</td>
-                </tr>
-                <tr>
-                    <td style="padding: 8px 0;"><strong>Unit Price:</strong></td>
-                    <td style="text-align: right;">Rs. ${booking.unitPrice || (booking.totalPrice / booking.quantity).toFixed(2)}</td>
-                </tr>
-            </table>
+            ${booking.isCartOrder ? `
+                <table style="width: 100%; font-size: 12px; margin-bottom: 20px; border-collapse: collapse;">
+                    <tr style="background: #f9f9f9; border-bottom: 1px solid #eee;">
+                        <th style="padding: 8px; text-align: left; font-weight: bold;">Item Name</th>
+                        <th style="padding: 8px; text-align: center; font-weight: bold;">Qty</th>
+                        <th style="padding: 8px; text-align: right; font-weight: bold;">Unit Price</th>
+                        <th style="padding: 8px; text-align: right; font-weight: bold;">Total</th>
+                    </tr>
+                    ${booking.items.map(item => `
+                        <tr style="border-bottom: 1px solid #eee;">
+                            <td style="padding: 8px;">${item.itemName}</td>
+                            <td style="padding: 8px; text-align: center;">${item.quantity}</td>
+                            <td style="padding: 8px; text-align: right;">Rs. ${(item.price).toFixed(2)}</td>
+                            <td style="padding: 8px; text-align: right;">Rs. ${(item.price * item.quantity).toFixed(2)}</td>
+                        </tr>
+                    `).join('')}
+                </table>
+            ` : `
+                <table style="width: 100%; font-size: 13px; margin-bottom: 20px;">
+                    <tr>
+                        <td style="padding: 8px 0;"><strong>Item Name:</strong></td>
+                        <td style="text-align: right;">${booking.itemName}</td>
+                    </tr>
+                    <tr>
+                        <td style="padding: 8px 0;"><strong>Quantity:</strong></td>
+                        <td style="text-align: right;">${booking.quantity} unit(s)</td>
+                    </tr>
+                    <tr>
+                        <td style="padding: 8px 0;"><strong>Unit Price:</strong></td>
+                        <td style="text-align: right;">Rs. ${booking.unitPrice || (booking.totalPrice / booking.quantity).toFixed(2)}</td>
+                    </tr>
+                </table>
+            `}
 
             <hr style="border: none; border-top: 2px solid #333; margin: 20px 0;">
 

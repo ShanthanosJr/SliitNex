@@ -8,7 +8,7 @@ import SuggestedOpeners from './SuggestedOpeners';
 import EmojiPicker from './EmojiPicker';
 import MediaUpload from './MediaUpload';
 import VoiceRecorder from './VoiceRecorder';
-import MediaMessage from './MediaMessage';
+import MediaMessage, { StoryReplyContext } from './MediaMessage';
 import MessageReactions from './MessageReactions';
 
 // Normalise sender field: can be a string ID or a populated { _id, ... } object
@@ -33,6 +33,10 @@ const ChatWindow = ({ conversationId, targetUserId, onConversationCreated }) => 
     const [showVoiceRecorder, setShowVoiceRecorder] = useState(false);
     const [showMusicPicker, setShowMusicPicker] = useState(false);
     const [myFavorites, setMyFavorites] = useState([]);
+    // Ask Nexia reply coach
+    const [showNexiaCoach, setShowNexiaCoach] = useState(false);
+    const [nexiaSuggestions, setNexiaSuggestions] = useState([]);
+    const [nexiaLoading, setNexiaLoading] = useState(false);
 
     const messagesEndRef = useRef(null);
 
@@ -191,6 +195,42 @@ const ChatWindow = ({ conversationId, targetUserId, onConversationCreated }) => 
         }
     };
 
+    // ── Ask Nexia reply coach ────────────────────────────────────────────────
+    const { token } = useSelector(state => state.auth);
+    const handleAskNexia = async () => {
+        setShowNexiaCoach(true);
+        setNexiaSuggestions([]);
+        setNexiaLoading(true);
+        try {
+            // Build last 5 messages context
+            const last5 = messages.slice(-5).map(msg => ({
+                content: msg.content || '',
+                isMe: getSenderId(msg.sender) === String(user?._id),
+            }));
+            const theirName = partner ? `${partner.firstName || 'them'}` : 'them';
+            const theirInterests = partner?.interests || [];
+            const res = await fetch('/api/soulsync/nexia/skill', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${token}`,
+                },
+                body: JSON.stringify({
+                    skill: 'reply',
+                    payload: { messages: last5, theirName, theirInterests },
+                }),
+            });
+            const data = await res.json();
+            if (data.success && data.suggestions?.length) {
+                setNexiaSuggestions(data.suggestions);
+            }
+        } catch (err) {
+            console.error('[ChatWindow] Ask Nexia failed:', err);
+        } finally {
+            setNexiaLoading(false);
+        }
+    };
+
     if (!conversationId && !targetUserId) {
         return (
             <div className="flex-1 flex flex-col items-center justify-center p-8 text-center space-y-6">
@@ -238,11 +278,14 @@ const ChatWindow = ({ conversationId, targetUserId, onConversationCreated }) => 
                             ) : (
                                 <>
                                     <span>{formatTimeAgo(conversation?.lastUpdated)}</span>
-                                    {partner && (
-                                        <span>
-                                            Goal: {partner.relationshipGoals || 'Networking'}
-                                        </span>
-                                    )}
+                                        {partner && partner.relationshipGoals && (
+                                            <span className="capitalize">
+                                                Goal: {partner.relationshipGoals}
+                                            </span>
+                                        )}
+                                        {partner && !partner.relationshipGoals && (
+                                            <span>Goal: Networking</span>
+                                        )}
                                 </>
                             )}
                         </div>
@@ -278,7 +321,7 @@ const ChatWindow = ({ conversationId, targetUserId, onConversationCreated }) => 
                                             )}
                                         </div>
                                     )}
-                                    <div className="relative max-w-[75%]">
+                                    <div className="relative max-w-[75%] overflow-visible">
                                         {!isMe && (isGroup || isCommunity) && (
                                             <p className="text-[9px] font-bold text-primary/60 ml-2 mb-1 uppercase tracking-widest">
                                                 {msg.sender?.firstName}
@@ -286,7 +329,10 @@ const ChatWindow = ({ conversationId, targetUserId, onConversationCreated }) => 
                                         )}
                                         <div className={`px-6 py-4 shadow-sm transition-all duration-300 ${isMe ? 'bg-primary text-background rounded-[20px] rounded-br-[4px]' : 'bg-soft-surface text-text rounded-[20px] rounded-bl-[4px] border border-divider/40'}`}>
                                             {(!msg.type || msg.type === 'text') && msg.content ? (
-                                                <p className="text-sm font-light leading-relaxed">{msg.content}</p>
+                                                <>
+                                                    <StoryReplyContext storyReply={msg.storyReply} isMe={isMe} />
+                                                    <p className="text-sm font-light leading-relaxed">{msg.content}</p>
+                                                </>
                                             ) : (msg.type === 'image' || msg.type === 'document' || msg.type === 'audio') ? (
                                                 <MediaMessage message={msg} isMe={isMe} />
                                             ) : msg.type === 'music' ? (
@@ -320,6 +366,7 @@ const ChatWindow = ({ conversationId, targetUserId, onConversationCreated }) => 
                                             messageId={msg._id}
                                             reactions={msg.reactions || []}
                                             onReactionUpdate={handleReactionUpdate}
+                                            isMe={isMe}
                                         />
                                     </div>
                                 </div>
@@ -347,6 +394,48 @@ const ChatWindow = ({ conversationId, targetUserId, onConversationCreated }) => 
                         partner={partner}
                         onSelectOpener={(opener) => setMsgInput(opener)}
                     />
+                )}
+
+                {/* Ask Nexia reply coach overlay */}
+                {showNexiaCoach && !isGroup && !isCommunity && (
+                    <div className="px-6 pt-4 pb-2">
+                        <div className="flex items-center justify-between mb-2">
+                            <p className="text-[10px] font-bold uppercase tracking-widest text-primary flex items-center gap-1.5">
+                                <span>✦</span> Nexia Reply Suggestions
+                            </p>
+                            <button
+                                onClick={() => { setShowNexiaCoach(false); setNexiaSuggestions([]); }}
+                                className="text-[10px] text-text-muted hover:text-text transition-colors font-bold uppercase tracking-wider"
+                            >
+                                ✕ Close
+                            </button>
+                        </div>
+                        {nexiaLoading ? (
+                            <div className="flex gap-2">
+                                {[1,2,3].map(i => (
+                                    <div key={i} className="h-8 flex-1 rounded-full bg-soft-surface border border-divider/40 animate-pulse" />
+                                ))}
+                            </div>
+                        ) : nexiaSuggestions.length > 0 ? (
+                            <div className="flex gap-2 flex-wrap">
+                                {nexiaSuggestions.map((s, i) => (
+                                    <button
+                                        key={i}
+                                        onClick={() => {
+                                            setMsgInput(s);
+                                            setShowNexiaCoach(false);
+                                            setNexiaSuggestions([]);
+                                        }}
+                                        className="px-3 py-1.5 rounded-full bg-soft-surface border border-divider/60 text-[12px] text-text hover:border-primary/50 hover:text-primary transition-all font-medium max-w-[260px] truncate"
+                                    >
+                                        {s}
+                                    </button>
+                                ))}
+                            </div>
+                        ) : (
+                            <p className="text-[11px] text-text-muted italic">Couldn't generate suggestions. Try again.</p>
+                        )}
+                    </div>
                 )}
 
                 <form onSubmit={handleSend} className="p-6 flex items-end space-x-3">
@@ -396,6 +485,22 @@ const ChatWindow = ({ conversationId, targetUserId, onConversationCreated }) => 
                     >
                         <span className="text-lg">🎤</span>
                     </button>
+
+                    {/* Ask Nexia reply coach button — DMs only */}
+                    {!isGroup && !isCommunity && messages.length > 0 && (
+                        <button
+                            type="button"
+                            onClick={handleAskNexia}
+                            disabled={nexiaLoading}
+                            className={`mb-2 w-10 h-10 rounded-full border flex items-center justify-center text-sm font-serif transition-all
+                                ${showNexiaCoach
+                                    ? 'border-primary bg-primary text-background shadow-md'
+                                    : 'border-divider bg-surface text-primary hover:bg-soft-surface hover:border-primary/50'}`}
+                            title="Ask Nexia for reply suggestions"
+                        >
+                            ✦
+                        </button>
+                    )}
 
                     {/* Music Button */}
                     <div className="relative">
