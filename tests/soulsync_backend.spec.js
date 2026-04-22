@@ -533,7 +533,8 @@ describe('Comprehensive SoulSync Backend Tests', () => {
             expect(res.body.story.media.url).toBe('test.jpg');
         });
         test('POST /conversations/message - should handle story replies', async () => {
-        const story = await Story.create({
+        const user2Id = new mongoose.Types.ObjectId().toString();
+        const story = await MockStory.create({
             author: user2Id,
             media: { url: 'story.jpg', type: 'image' },
             caption: 'My Story'
@@ -541,7 +542,7 @@ describe('Comprehensive SoulSync Backend Tests', () => {
 
         const res = await request(app)
             .post('/api/soulsync/conversations/message')
-            .set('Authorization', `Bearer ${token1}`)
+            .set('Authorization', `Bearer ${token}`)
             .send({
                 receiverId: user2Id,
                 content: 'Nice story!',
