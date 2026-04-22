@@ -110,6 +110,11 @@ All modules share a single JWT-based authentication layer.
 | `POST` | `/api/auth/register` | Register with SLIIT ID |
 | `POST` | `/api/auth/login` | Login and receive JWT |
 | `GET` | `/api/auth/profile` | Get current user profile |
+| `POST` | `/api/auth/send-verification` | Send 6-digit verification code via Nodemailer |
+| `POST` | `/api/auth/verify-email` | Verify email address with 6-digit code |
+
+### Email Verification
+The platform uses **Nodemailer** to send a 6-digit verification code to the student's SLIIT email address. Verifying the email address boosts the user's Trust Score and enables verified-only features.
 
 ### SLIIT ID Format
 ```
@@ -184,6 +189,18 @@ Soul Sync is a privacy-first social matching module. Students can discover peers
 | `POST` | `/api/soulsync/messages/:id/reactions` | ✅ | Add emoji reaction |
 | `DELETE` | `/api/soulsync/messages/:id/reactions/:emoji` | ✅ | Remove reaction |
 | `POST` | `/api/soulsync/upload/media` | ✅ | Upload chat media (up to 4 files) |
+
+#### Running Tests
+```bash
+# From project root
+npm test
+
+# Specific suite
+npm test -- tests/soulsync.spec.js
+npm test -- tests/soulsync_backend.spec.js
+npm test -- tests/soulSyncSlice.spec.js
+npm test -- tests/soulsyncComponents.spec.js
+```
 
 ---
 
