@@ -64,7 +64,7 @@ const MediaUpload = ({ onMediaSelect, onClose }) => {
             initial={{ opacity: 0, scale: 0.9 }}
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.9 }}
-            className="absolute bottom-full right-0 mb-2 p-3 bg-surface border border-divider rounded-2xl shadow-strong z-50 w-48"
+            className="absolute bottom-full left-0 mb-2 p-3 bg-surface border border-divider rounded-2xl shadow-strong z-50 w-48"
         >
             <div className="space-y-2">
                 <button

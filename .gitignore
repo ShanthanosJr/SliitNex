@@ -43,3 +43,13 @@ Thumbs.db
 *.njsproj
 *.sln
 *.sw?
+
+# Unimart specific documents
+UNIMART_*.md
+POSTMAN_*.md
+*.pdf
+
+# Scratch / Test scripts
+test_*.js
+*.scratch.js
+scratch_*.js

@@ -21,6 +21,8 @@ import ConnectionListPage from './pages/soulsync/ConnectionListPage';
 import SoulSyncProfilePage from './pages/soulsync/SoulSyncProfilePage';
 import ChatPage from './pages/soulsync/ChatPage';
 import ProfileEditPage from './pages/soulsync/ProfileEditPage';
+import SoulSyncMusicPage from './pages/soulsync/SoulSyncMusicPage';
+import NexiaPage from './pages/soulsync/NexiaPage';
 
 const ProtectedRoute = ({ children }) => {
   const { isAuthenticated } = useSelector((state) => state.auth);
@@ -29,7 +31,7 @@ const ProtectedRoute = ({ children }) => {
 
 function App() {
   const location = useLocation();
-  const isFullWidthTheme = location.pathname.startsWith('/soulsync') || location.pathname === '/' || location.pathname === '/login';
+  const isFullWidthTheme = location.pathname.startsWith('/soulsync') || location.pathname.startsWith('/unimart') || location.pathname === '/' || location.pathname === '/login';
 
   return (
     <ThemeProvider>
@@ -38,8 +40,8 @@ function App() {
         <Routes>
           <Route path="/login" element={<LoginRegister />} />
           <Route path="/" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
-          <Route path="/unimart" element={<ProtectedRoute><UniMart /></ProtectedRoute>} />
-      
+          <Route path="/unimart/*" element={<ProtectedRoute><UniMart /></ProtectedRoute>} />
+
           <Route path="/marketplace" element={<ProtectedRoute><ListingsPage /></ProtectedRoute>} />
           <Route path="/marketplace/create" element={<ProtectedRoute><CreateListingPage /></ProtectedRoute>} />
           <Route path="/marketplace/item/:id" element={<ProtectedRoute><ItemDetailPage /></ProtectedRoute>} />
@@ -62,6 +64,9 @@ function App() {
           <Route path="/soulsync/chat" element={<ProtectedRoute><ChatPage /></ProtectedRoute>} />
           <Route path="/soulsync/chat/:conversationId" element={<ProtectedRoute><ChatPage /></ProtectedRoute>} />
           <Route path="/soulsync/profile" element={<ProtectedRoute><ProfileEditPage /></ProtectedRoute>} />
+          <Route path="/soulsync/music" element={<ProtectedRoute><SoulSyncMusicPage /></ProtectedRoute>} />
+          <Route path="/soulsync/nexia" element={<ProtectedRoute><NexiaPage /></ProtectedRoute>} />
+
         </Routes>
       </main>
     </ThemeProvider>

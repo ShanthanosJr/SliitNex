@@ -1,12 +1,24 @@
-import { useState } from "react";
+﻿import { useState } from "react";
+import { useSelector, useDispatch } from "react-redux";
 import { useNavigate } from "react-router-dom";
-import { createListing, toBase64 } from "../../utils/marketplaceApi";
+import { motion } from "framer-motion";
+import { createListing, toBase64, getListings } from "../../utils/marketplaceApi";
+import { setListings, setLoading, setError } from "../../redux/slices/marketplaceSlice";
 
 const categories = ["Books", "Electronics", "Stationery", "Clothing", "Bags", "Gaming", "Other"];
 const conditions = ["Brand New", "Good", "Fair"];
 
+const fadeUp = {
+  hidden: { opacity: 0, y: 20 },
+  show: { opacity: 1, y: 0, transition: { duration: 0.5, ease: "easeOut" } },
+};
+
 export default function CreateListingPage() {
   const navigate = useNavigate();
+  const dispatch = useDispatch();
+  const currentUser = useSelector((state) => state.auth.user);
+  const ownerKey = currentUser?.sliitId || currentUser?._id || currentUser?.username || "demo-rk";
+  const sellerName = currentUser ? `${currentUser.firstName || ""} ${currentUser.lastName || ""}`.trim() || currentUser?.username || "SLIIT Student" : "SLIIT Student";
   const [form, setForm] = useState({
     title: "", category: "", condition: "", price: "", negotiable: false, description: "", image: null,
   });
@@ -72,11 +84,23 @@ export default function CreateListingPage() {
           negotiable: form.negotiable,
           description: form.description,
           imageBase64,
-          ownerKey: "demo-rk",
-          sellerName: "Ravishan K.",
+          ownerKey,
+          sellerName,
         });
         localStorage.setItem("marketplaceLastId", created.id);
         setCreatedListingId(created.id);
+        
+        // Refresh marketplace listings in Redux after successful post
+        try {
+          dispatch(setLoading(true));
+          const updatedListings = await getListings();
+          dispatch(setListings(updatedListings));
+        } catch (refreshErr) {
+          console.error("Failed to refresh marketplace listings:", refreshErr);
+        } finally {
+          dispatch(setLoading(false));
+        }
+        
         setSubmitted(true);
       } catch (err) {
         setSubmitError(err.response?.data?.message || "Failed to post listing. Please try again.");
@@ -97,81 +121,62 @@ export default function CreateListingPage() {
 
   if (submitted) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center px-4">
-        <div className="bg-white rounded-2xl shadow-xl p-10 max-w-md w-full text-center border border-slate-100">
+      <motion.div
+        className="min-h-screen bg-soft-surface flex items-center justify-center px-4"
+        initial="hidden"
+        animate="show"
+        variants={fadeUp}
+      >
+        <motion.div className="bg-surface rounded-2xl shadow-xl p-10 max-w-md w-full text-center border border-border" variants={fadeUp}>
           <div className="text-6xl mb-4">🎉</div>
-          <h2 className="text-2xl font-bold text-slate-800 mb-2">Listing Posted!</h2>
-          <p className="text-slate-400 text-sm mb-6">Your item <strong className="text-slate-600">"{form.title}"</strong> has been listed on the Campus Marketplace.</p>
-          <div className="bg-indigo-50 rounded-xl p-4 mb-6 text-left">
-            <p className="text-xs font-bold text-indigo-400 uppercase tracking-wide mb-2">Listing Summary</p>
-            <p className="text-sm text-slate-600"><span className="font-medium">Title:</span> {form.title}</p>
-            <p className="text-sm text-slate-600"><span className="font-medium">Category:</span> {form.category}</p>
-            <p className="text-sm text-slate-600"><span className="font-medium">Condition:</span> {form.condition}</p>
-            <p className="text-sm text-slate-600"><span className="font-medium">Price:</span> Rs. {Number(form.price).toLocaleString()} {form.negotiable && "(Negotiable)"}</p>
+          <h2 className="text-2xl font-bold text-text mb-2">Listing Posted!</h2>
+          <p className="text-text-muted text-sm mb-6">Your item <strong className="text-text-secondary">"{form.title}"</strong> has been listed on the Campus Marketplace.</p>
+          <div className="bg-soft-surface rounded-xl p-4 mb-6 text-left">
+            <p className="text-xs font-bold text-primary uppercase tracking-wide mb-2">Listing Summary</p>
+            <p className="text-sm text-text-secondary"><span className="font-medium">Title:</span> {form.title}</p>
+            <p className="text-sm text-text-secondary"><span className="font-medium">Category:</span> {form.category}</p>
+            <p className="text-sm text-text-secondary"><span className="font-medium">Condition:</span> {form.condition}</p>
+            <p className="text-sm text-text-secondary"><span className="font-medium">Price:</span> Rs. {Number(form.price).toLocaleString()} {form.negotiable && "(Negotiable)"}</p>
           </div>
           <div className="flex gap-3">
-            <button onClick={handleReset} className="flex-1 py-3 border border-slate-200 text-slate-500 rounded-xl font-semibold text-sm hover:bg-slate-50 transition-all">
+            <button onClick={handleReset} className="flex-1 py-3 border border-border text-text-secondary rounded-xl font-semibold text-sm hover:bg-soft-surface transition-all">
               Post Another
             </button>
-            <button onClick={() => navigate(createdListingId ? `/dev/marketplace/item/${createdListingId}` : '/dev/marketplace')} className="flex-1 py-3 bg-gradient-to-r from-indigo-500 to-violet-500 text-white rounded-xl font-semibold text-sm hover:opacity-90 transition-all">
+            <button onClick={() => navigate(createdListingId ? `/marketplace/item/${createdListingId}` : '/marketplace')} className="flex-1 py-3 bg-primary text-white rounded-xl font-semibold text-sm hover:opacity-90 transition-all">
               View Marketplace
             </button>
           </div>
-        </div>
-      </div>
+        </motion.div>
+      </motion.div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-slate-50" onClick={() => setDropdownOpen(false)}>
-
-      {/* NAV */}
-      <nav className="sticky top-0 z-50 bg-white/80 backdrop-blur-md border-b border-slate-200 px-8 h-16 flex items-center justify-between">
-        <span className="font-bold text-xl bg-gradient-to-r from-indigo-500 to-violet-500 bg-clip-text text-transparent tracking-tight">SLIITNEX</span>
-        <ul className="flex gap-1 list-none">
-          {[
-            { label: "Home", path: "/" },
-            { label: "Marketplace", path: "/dev/marketplace" },
-            { label: "Uni-Mart", path: "/unimart" },
-            { label: "Dev-Finder", path: "/synergy" },
-            { label: "Soul-Sync", path: "/soulsync" },
-          ].map((link) => (
-            <li key={link.label}>
-              <button
-                type="button"
-                onClick={() => navigate(link.path)}
-                className={`text-sm font-medium px-3 py-1.5 rounded-lg transition-all border-none ${link.label === "Marketplace" ? "bg-indigo-50 text-indigo-600" : "text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 bg-transparent"}`}
-              >
-                {link.label}
-              </button>
-            </li>
-          ))}
-        </ul>
-        <div className="flex items-center gap-3">
-          <div className="relative w-9 h-9 rounded-xl border border-slate-200 bg-white flex items-center justify-center cursor-pointer text-base">
-            🔔<span className="absolute top-1.5 right-1.5 w-2 h-2 bg-violet-400 rounded-full border-2 border-white"></span>
-          </div>
-          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-500 flex items-center justify-center text-white font-bold text-sm cursor-pointer">RK</div>
-        </div>
-      </nav>
+    <motion.div
+      className="min-h-screen bg-background"
+      onClick={() => setDropdownOpen(false)}
+      initial="hidden"
+      animate="show"
+      variants={fadeUp}
+    >
 
       <main className="max-w-2xl mx-auto px-6 py-9">
 
         {/* HEADER */}
-        <div className="mb-8">
-          <div className="flex items-center gap-2 text-sm text-slate-400 mb-3">
-            <button type="button" onClick={() => navigate('/dev/marketplace')} className="hover:text-indigo-500 text-slate-400 transition-colors border-none bg-transparent p-0">Marketplace</button>
+        <motion.div className="mb-8" variants={fadeUp}>
+          <div className="flex items-center gap-2 text-sm text-text-muted mb-3">
+            <button type="button" onClick={() => navigate('/marketplace')} className="hover:text-primary text-text-muted transition-colors border-none bg-transparent p-0">Marketplace</button>
             <span>›</span>
-            <span className="text-slate-600 font-medium">Post an Item</span>
+            <span className="text-text-secondary font-medium">Post an Item</span>
           </div>
-          <h1 className="text-2xl font-bold text-slate-800">Post an Item</h1>
-          <p className="text-slate-400 text-sm mt-1">Fill in the details below to list your item</p>
-        </div>
+          <h1 className="font-serif text-3xl font-bold text-text">📝 Post an Item</h1>
+          <p className="text-text-muted text-sm mt-1">Fill in the details below to list your item</p>
+        </motion.div>
 
         <div className="mb-6 flex flex-wrap items-center gap-2">
-          <button type="button" onClick={() => navigate('/dev/marketplace')} className="px-4 py-2 rounded-lg text-sm font-semibold bg-white border border-slate-200 text-slate-600 hover:border-indigo-300 hover:text-indigo-600 transition-all">Browse Listings</button>
-          <button type="button" className="px-4 py-2 rounded-lg text-sm font-semibold bg-indigo-600 text-white shadow-sm">Create Listing</button>
-          <button type="button" onClick={() => navigate('/dev/marketplace/my-listings')} className="px-4 py-2 rounded-lg text-sm font-semibold bg-white border border-slate-200 text-slate-600 hover:border-indigo-300 hover:text-indigo-600 transition-all">My Listings</button>
+          <button type="button" onClick={() => navigate('/marketplace')} className="px-4 py-2 rounded-lg text-sm font-semibold bg-surface border border-border text-text-secondary hover:border-primary hover:text-primary transition-all">Browse Listings</button>
+          <button type="button" className="px-4 py-2 rounded-lg text-sm font-semibold bg-primary text-white shadow-sm">Create Listing</button>
+          <button type="button" onClick={() => navigate('/marketplace/my-listings')} className="px-4 py-2 rounded-lg text-sm font-semibold bg-surface border border-border text-text-secondary hover:border-primary hover:text-primary transition-all">My Listings</button>
         </div>
 
         <form onSubmit={handleSubmit} className="flex flex-col gap-5" noValidate>
@@ -183,21 +188,21 @@ export default function CreateListingPage() {
           )}
 
           {/* IMAGE UPLOAD */}
-          <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
-            <label className="block text-sm font-semibold text-slate-700 mb-3">📷 Item Photo <span className="text-red-400">*</span></label>
+          <div className="bg-surface rounded-2xl border border-border p-5 shadow-sm">
+            <label className="block text-sm font-semibold text-text mb-3">📷 Item Photo <span className="text-red-400">*</span></label>
             {preview ? (
               <div className="relative">
-                <img src={preview} alt="Preview" className="w-full h-52 object-cover rounded-xl border border-slate-100"/>
+                <img src={preview} alt="Preview" className="w-full h-52 object-cover rounded-xl border border-border"/>
                 <button type="button" onClick={() => { setPreview(null); setForm((p) => ({ ...p, image: null })); }}
-                  className="absolute top-2 right-2 w-8 h-8 bg-white rounded-lg shadow flex items-center justify-center text-slate-500 hover:text-red-400 border border-slate-100 transition-all text-sm">
+                  className="absolute top-2 right-2 w-8 h-8 bg-surface rounded-lg shadow flex items-center justify-center text-text-secondary hover:text-red-400 border border-border transition-all text-sm">
                   ✕
                 </button>
               </div>
             ) : (
-              <label className={`flex flex-col items-center justify-center h-44 border-2 border-dashed rounded-xl cursor-pointer transition-all ${errors.image ? "border-red-300 bg-red-50" : "border-slate-200 bg-slate-50 hover:border-indigo-300 hover:bg-indigo-50"}`}>
+              <label className={`flex flex-col items-center justify-center h-44 border-2 border-dashed rounded-xl cursor-pointer transition-all ${errors.image ? "border-red-300 bg-red-50" : "border-border bg-soft-surface hover:border-primary hover:bg-soft-surface"}`}>
                 <span className="text-3xl mb-2">📁</span>
-                <p className="text-sm font-medium text-slate-500">Click to upload image</p>
-                <p className="text-xs text-slate-400 mt-1">PNG, JPG up to 5MB</p>
+                <p className="text-sm font-medium text-text-secondary">Click to upload image</p>
+                <p className="text-xs text-text-muted mt-1">PNG, JPG up to 5MB</p>
                 <input type="file" accept="image/*" onChange={handleImage} className="hidden"/>
               </label>
             )}
@@ -205,34 +210,34 @@ export default function CreateListingPage() {
           </div>
 
           {/* TITLE */}
-          <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
-            <label className="block text-sm font-semibold text-slate-700 mb-2">📝 Item Title <span className="text-red-400">*</span></label>
+          <div className="bg-surface rounded-2xl border border-border p-5 shadow-sm">
+            <label className="block text-sm font-semibold text-text mb-2">📝 Item Title <span className="text-red-400">*</span></label>
             <input
               type="text" name="title" value={form.title} onChange={handleChange}
               placeholder="e.g. Data Structures Textbook — Cormen 4th Ed"
-              className={`w-full px-4 py-3 rounded-xl border text-sm text-slate-700 outline-none transition-all placeholder:text-slate-400 ${errors.title ? "border-red-300 bg-red-50 focus:border-red-400" : "border-slate-200 focus:border-indigo-400"}`}
+              className={`w-full px-4 py-3 rounded-xl border text-sm text-text outline-none transition-all placeholder:text-text-muted ${errors.title ? "border-red-300 bg-soft-surface focus:border-red-400" : "border-border focus:border-primary"}`}
             />
             <div className="flex justify-between mt-1.5">
               {errors.title ? <p className="text-red-400 text-xs flex items-center gap-1">⚠️ {errors.title}</p> : <span/>}
-              <p className={`text-xs ml-auto ${form.title.length > 80 ? "text-red-400" : "text-slate-400"}`}>{form.title.length}/100</p>
+              <p className={`text-xs ml-auto ${form.title.length > 80 ? "text-red-400" : "text-text-muted"}`}>{form.title.length}/100</p>
             </div>
           </div>
 
           {/* CATEGORY + CONDITION */}
           <div className="grid grid-cols-2 gap-4">
-            <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
-              <label className="block text-sm font-semibold text-slate-700 mb-2">🏷️ Category <span className="text-red-400">*</span></label>
+            <div className="bg-surface rounded-2xl border border-border p-5 shadow-sm">
+              <label className="block text-sm font-semibold text-text mb-2">🏷️ Category <span className="text-red-400">*</span></label>
               <select name="category" value={form.category} onChange={handleChange}
-                className={`w-full px-4 py-3 rounded-xl border text-sm outline-none cursor-pointer transition-all ${errors.category ? "border-red-300 bg-red-50 text-slate-400" : "border-slate-200 text-slate-600 focus:border-indigo-400"}`}>
+                className={`w-full px-4 py-3 rounded-xl border text-sm outline-none cursor-pointer transition-all ${errors.category ? "border-red-300 bg-red-50 text-text-muted" : "border-border text-text-secondary focus:border-primary"}`}>
                 <option value="">Select category</option>
                 {categories.map((c) => <option key={c}>{c}</option>)}
               </select>
               {errors.category && <p className="text-red-400 text-xs mt-1.5 flex items-center gap-1">⚠️ {errors.category}</p>}
             </div>
-            <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
-              <label className="block text-sm font-semibold text-slate-700 mb-2">📦 Condition <span className="text-red-400">*</span></label>
+            <div className="bg-surface rounded-2xl border border-border p-5 shadow-sm">
+              <label className="block text-sm font-semibold text-text mb-2">📦 Condition <span className="text-red-400">*</span></label>
               <select name="condition" value={form.condition} onChange={handleChange}
-                className={`w-full px-4 py-3 rounded-xl border text-sm outline-none cursor-pointer transition-all ${errors.condition ? "border-red-300 bg-red-50 text-slate-400" : "border-slate-200 text-slate-600 focus:border-indigo-400"}`}>
+                className={`w-full px-4 py-3 rounded-xl border text-sm outline-none cursor-pointer transition-all ${errors.condition ? "border-red-300 bg-red-50 text-text-muted" : "border-border text-text-secondary focus:border-primary"}`}>
                 <option value="">Select condition</option>
                 {conditions.map((c) => <option key={c}>{c}</option>)}
               </select>
@@ -241,57 +246,57 @@ export default function CreateListingPage() {
           </div>
 
           {/* PRICE */}
-          <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
-            <label className="block text-sm font-semibold text-slate-700 mb-2">💰 Price (Rs.) <span className="text-red-400">*</span></label>
+          <div className="bg-surface rounded-2xl border border-border p-5 shadow-sm">
+            <label className="block text-sm font-semibold text-text mb-2">💰 Price (Rs.) <span className="text-red-400">*</span></label>
             <div className="relative">
-              <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 font-semibold text-sm">Rs.</span>
+              <span className="absolute left-4 top-1/2 -translate-y-1/2 text-text-muted font-semibold text-sm">Rs.</span>
               <input
                 type="number" name="price" value={form.price} onChange={handleChange}
                 placeholder="0" min="0" max="500000"
                 onKeyDown={(e) => ["-", "+", "e", "E"].includes(e.key) && e.preventDefault()}
-                className={`w-full pl-12 pr-4 py-3 rounded-xl border text-sm text-slate-700 outline-none transition-all placeholder:text-slate-400 ${errors.price ? "border-red-300 bg-red-50 focus:border-red-400" : "border-slate-200 focus:border-indigo-400"}`}
+                className={`w-full pl-12 pr-4 py-3 rounded-xl border text-sm text-text outline-none transition-all placeholder:text-text-muted ${errors.price ? "border-red-300 bg-soft-surface focus:border-red-400" : "border-border focus:border-primary"}`}
               />
             </div>
             {errors.price && <p className="text-red-400 text-xs mt-1.5 flex items-center gap-1">⚠️ {errors.price}</p>}
             <label className="flex items-center gap-2 mt-3 cursor-pointer">
               <div className="relative">
                 <input type="checkbox" name="negotiable" checked={form.negotiable} onChange={handleChange} className="sr-only peer"/>
-                <div className="w-10 h-5 bg-slate-200 rounded-full peer-checked:bg-indigo-500 transition-colors"></div>
-                <div className="absolute top-0.5 left-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform peer-checked:translate-x-5"></div>
+                <div className="w-10 h-5 bg-border rounded-full peer-checked:bg-primary transition-colors"></div>
+                <div className="absolute top-0.5 left-0.5 w-4 h-4 bg-surface rounded-full shadow transition-transform peer-checked:translate-x-5"></div>
               </div>
-              <span className="text-sm text-slate-500">Price is negotiable</span>
+              <span className="text-sm text-text-secondary">Price is negotiable</span>
             </label>
           </div>
 
           {/* DESCRIPTION */}
-          <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
-            <label className="block text-sm font-semibold text-slate-700 mb-2">📄 Description <span className="text-red-400">*</span></label>
+          <div className="bg-surface rounded-2xl border border-border p-5 shadow-sm">
+            <label className="block text-sm font-semibold text-text mb-2">📄 Description <span className="text-red-400">*</span></label>
             <textarea
               name="description" value={form.description} onChange={handleChange} rows={4}
               placeholder="Describe your item — condition details, reason for selling, what's included, etc."
-              className={`w-full px-4 py-3 rounded-xl border text-sm text-slate-700 outline-none transition-all resize-none placeholder:text-slate-400 ${errors.description ? "border-red-300 bg-red-50 focus:border-red-400" : "border-slate-200 focus:border-indigo-400"}`}
+              className={`w-full px-4 py-3 rounded-xl border text-sm text-text outline-none transition-all resize-none placeholder:text-text-muted ${errors.description ? "border-red-300 bg-soft-surface focus:border-red-400" : "border-border focus:border-primary"}`}
             />
             <div className="flex justify-between mt-1">
-              {errors.description ? <p className="text-red-400 text-xs flex items-center gap-1">⚠️ {errors.description}</p> : <span className="text-xs text-slate-400">Minimum 20 characters</span>}
-              <p className={`text-xs ${form.description.length < 20 && form.description.length > 0 ? "text-red-400" : "text-slate-400"}`}>{form.description.length} chars</p>
+              {errors.description ? <p className="text-red-400 text-xs flex items-center gap-1">⚠️ {errors.description}</p> : <span className="text-xs text-text-muted">Minimum 20 characters</span>}
+              <p className={`text-xs ${form.description.length < 20 && form.description.length > 0 ? "text-red-400" : "text-text-muted"}`}>{form.description.length} chars</p>
             </div>
           </div>
 
           {/* SUBMIT */}
           <div className="flex gap-3 pb-6">
             <button type="button" onClick={handleReset}
-              className="flex-1 py-3.5 border border-slate-200 text-slate-500 rounded-xl font-semibold text-sm hover:bg-slate-50 transition-all">
+              className="flex-1 py-3.5 border border-border text-text-secondary rounded-xl font-semibold text-sm hover:bg-soft-surface transition-all">
               Clear Form
             </button>
             <button type="submit"
               disabled={submitting}
-              className="flex-1 py-3.5 bg-gradient-to-r from-indigo-500 to-violet-500 text-white font-semibold rounded-xl shadow-lg shadow-indigo-200 hover:shadow-indigo-300 hover:-translate-y-0.5 transition-all text-sm disabled:opacity-60 disabled:cursor-not-allowed">
+              className="flex-1 py-3.5 bg-primary text-white font-semibold rounded-xl shadow-lg hover:-translate-y-0.5 transition-all text-sm disabled:opacity-60 disabled:cursor-not-allowed">
               {submitting ? "Posting..." : "＋ Post Listing"}
             </button>
           </div>
 
         </form>
       </main>
-    </div>
+    </motion.div>
   );
 }

@@ -70,6 +70,24 @@ const mapReviewsToUI = (reviews = []) => {
     }));
 };
 
+const mapPurchaseRequestsToUI = (requests = []) => {
+  return requests
+    .slice()
+    .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0))
+    .map((request) => ({
+      id: request._id,
+      buyerKey: request.buyerKey || "",
+      buyerName: request.buyerName || "SLIIT Student",
+      scheduledAt: request.scheduledAt,
+      scheduledLabel: request.scheduledAt ? new Date(request.scheduledAt).toLocaleString() : "",
+      place: request.place || "",
+      status: request.status || "pending",
+      note: request.note || "",
+      createdAt: request.createdAt,
+      respondedAt: request.respondedAt,
+    }));
+};
+
 const initialsFromName = (name) => {
   const safe = (name || "SLIIT Student").trim();
   const parts = safe.split(/\s+/).filter(Boolean);
@@ -109,10 +127,14 @@ const mapListingToUI = (listing, index = 0) => {
     images: listing.images || [],
     views: listing.views || 0,
     reviews: mapReviewsToUI(listing.reviews),
+    purchaseRequests: mapPurchaseRequestsToUI(listing.purchaseRequests),
     reviewCount: Number(listing.reviewCount || listing.reviews?.length || 0),
     sellerTrustScore: typeof trustScoreRaw === "number" ? trustScoreRaw : 90,
     createdAt: listing.createdAt,
     ownerKey: listing.ownerKey || "demo-rk",
+    soldToKey: listing.soldToKey || "",
+    soldToName: listing.soldToName || "",
+    soldAt: listing.soldAt || null,
   };
 };
 
@@ -155,6 +177,16 @@ export async function updateListingStatus(id, status, extra = {}) {
 
 export async function submitListingReview(id, payload) {
   const { data } = await api.post(`/listings/${id}/reviews`, payload);
+  return mapListingToUI(data.listing);
+}
+
+export async function createPurchaseRequest(id, payload) {
+  const { data } = await api.post(`/listings/${id}/purchase-requests`, payload);
+  return mapListingToUI(data.listing);
+}
+
+export async function respondToPurchaseRequest(id, requestId, decision) {
+  const { data } = await api.patch(`/listings/${id}/purchase-requests/${requestId}`, { decision });
   return mapListingToUI(data.listing);
 }
 

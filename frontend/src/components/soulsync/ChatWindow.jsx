@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useSelector } from 'react-redux';
-import { useNavigate } from 'react-router-dom';
+
+import { useNavigate, useLocation } from 'react-router-dom';
 import { useChatSocket } from '../../hooks/useChatSocket';
 import { useSoulSync } from '../../hooks/useSoulSync';
 import SuggestedOpeners from './SuggestedOpeners';
@@ -10,16 +11,29 @@ import VoiceRecorder from './VoiceRecorder';
 import MediaMessage from './MediaMessage';
 import MessageReactions from './MessageReactions';
 
-const ChatWindow = ({ conversationId, targetUserId }) => {
+// Normalise sender field: can be a string ID or a populated { _id, ... } object
+const getSenderId = (sender) => {
+    if (!sender) return '';
+    if (typeof sender === 'string') return sender;
+    if (typeof sender === 'object' && sender._id) return String(sender._id);
+    return String(sender);
+};
+
+const ChatWindow = ({ conversationId, targetUserId, onConversationCreated }) => {
     const { user } = useSelector(state => state.auth);
     const { apiCall } = useSoulSync();
     const navigate = useNavigate();
+    const location = useLocation();
+
 
     const [conversation, setConversation] = useState(null);
     const [msgInput, setMsgInput] = useState('');
     const [showEmojiPicker, setShowEmojiPicker] = useState(false);
     const [showMediaUpload, setShowMediaUpload] = useState(false);
     const [showVoiceRecorder, setShowVoiceRecorder] = useState(false);
+    const [showMusicPicker, setShowMusicPicker] = useState(false);
+    const [myFavorites, setMyFavorites] = useState([]);
+
     const messagesEndRef = useRef(null);
 
     const { messages, loadInitialMessages, typingUsers, emitTyping } = useChatSocket(conversationId);
@@ -42,22 +56,34 @@ const ChatWindow = ({ conversationId, targetUserId }) => {
     // Initial Fetch
     useEffect(() => {
         if (!conversationId && !targetUserId) return;
-        
+
         if (!conversationId && targetUserId) {
-            // Fetch partner profile to mock local conversation data
+            // Fetch partner profile to build a local conversation preview
             const loadPartner = async () => {
                 try {
                     const data = await apiCall(`/profile/${targetUserId}`);
-                    if (data.success) {
+                    if (data?.success && data?.profile) {
                         setConversation({
                             participants: [user, data.profile]
                         });
                     }
-                } catch(e) { console.error('Failed to resolve target ID', e); }
+                } catch (e) {
+                    console.error('Failed to resolve target ID', e);
+                    // Show some error in the UI if possible, or fallback
+                }
             };
             loadPartner();
             return;
         }
+
+        const loadMyFavorites = async () => {
+            try {
+                const data = await apiCall('/profile/me');
+                if (data.success) setMyFavorites(data.profile.favoriteTracks || []);
+            } catch (e) { console.error('Failed to load favorites', e); }
+        };
+        loadMyFavorites();
+
 
         const loadChat = async () => {
             try {
@@ -70,13 +96,25 @@ const ChatWindow = ({ conversationId, targetUserId }) => {
             }
         };
         loadChat();
-    }, [conversationId, targetUserId, apiCall, loadInitialMessages, user]);
+        // eslint-disable-next-line
+    }, [conversationId, targetUserId]);
 
     useEffect(() => {
         scrollToBottom();
     }, [messages, typingUsers]);
 
+    // Handle shared track from navigation state
+    useEffect(() => {
+        if (location.state?.sharedTrack && conversationId) {
+            const track = location.state.sharedTrack;
+            sendMessage({ type: 'music', music: track });
+            // Clear state so it doesn't send again on refresh
+            navigate(location.pathname, { replace: true, state: {} });
+        }
+    }, [location.state, conversationId]);
+
     const scrollToBottom = () => {
+
         messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
     };
 
@@ -90,23 +128,28 @@ const ChatWindow = ({ conversationId, targetUserId }) => {
     };
 
     const sendMessage = async (messageData) => {
-        // Partner ID logic
-        let partner = {};
-        if (conversation && conversation.participants) {
-            partner = conversation.participants.find(p => String(p._id) !== String(user?._id)) || conversation.participants[0] || {};
+        // Determine partner ID
+        let partnerId = targetUserId;
+        if (!partnerId && conversation?.participants) {
+            const partner = conversation.participants.find(p => p && String(p._id) !== String(user?._id));
+            partnerId = partner?._realId || partner?._id;
         }
 
         try {
-            const apiEndpoint = conversationId ? `/conversations/${conversationId}/message` : `/conversations/message`;
+            const apiEndpoint = conversationId
+                ? `/conversations/${conversationId}/message`
+                : `/conversations/message`;
 
             const res = await apiCall(apiEndpoint, 'POST', {
                 ...messageData,
-                receiverId: partner._realId || partner._id || targetUserId
+                receiverId: partnerId
             });
 
             if (!conversationId && res.conversationId) {
-                // Instantly pivot user to the new permanent URL thread
-                window.location.href = `/soulsync/chat/${res.conversationId}`;
+                // First message in a new chat — navigate without hard reload
+                // Notify parent to refresh conversations list
+                if (onConversationCreated) onConversationCreated(res.conversationId);
+                navigate(`/soulsync/chat/${res.conversationId}`, { replace: true });
             }
         } catch (err) {
             console.error(err);
@@ -135,9 +178,7 @@ const ChatWindow = ({ conversationId, targetUserId }) => {
     };
 
     const handleReactionUpdate = () => {
-        // Refresh messages to show updated reactions
         if (conversationId) {
-            // Re-fetch conversation to get updated messages with reactions
             const loadChat = async () => {
                 try {
                     const data = await apiCall(`/conversations/${conversationId}`);
@@ -163,32 +204,46 @@ const ChatWindow = ({ conversationId, targetUserId }) => {
         return <div className="flex-1 flex items-center justify-center font-serif text-xl italic text-text-muted">Loading...</div>;
     }
 
-    const partner = conversation.participants.find(p => p._id !== user._id) || conversation.participants[0];
+    const isGroup = conversation?.type === 'group';
+    const isCommunity = conversation?.type === 'community';
+    const partner = !isGroup && !isCommunity
+        ? conversation?.participants?.find(p => p && (p._id ? String(p._id) : String(p)) !== String(user?._id)) || conversation?.participants?.[0]
+        : null;
+    const chatTitle = isGroup || isCommunity ? conversation?.name : (partner ? `${partner.firstName || 'User'} ${partner.lastName || ''}` : 'SoulSync Chat');
+    const chatIcon = isGroup || isCommunity ? (conversation?.groupIcon || (isCommunity ? '🏛️' : '👥')) : (partner?.profilePicture || partner?.firstName?.[0] || '🕵️');
 
     return (
         <div className="flex-1 flex flex-col h-full relative">
             {/* Header */}
             <div className="p-8 border-b border-divider bg-surface flex items-center justify-between shrink-0">
                 <div className="flex items-center space-x-4">
-                    <div 
+                    <div
                         className="w-12 h-12 rounded-full bg-soft-surface shadow-sm flex items-center justify-center font-serif text-accent text-2xl overflow-hidden cursor-pointer"
-                        onClick={() => navigate(`/soulsync/profile/view/${partner?._id}`)}
+                        onClick={() => !isGroup && !isCommunity && navigate(`/soulsync/profile/view/${partner?._id}`)}
                     >
-                        {partner?.profilePicture ? <img src={partner.profilePicture} alt="Avatar" className="w-full h-full object-cover rounded-full" /> : partner?.firstName[0]}
+                        {typeof chatIcon === 'string' && chatIcon.length > 2 ? (
+                            <img src={chatIcon} alt="Avatar" className="w-full h-full object-cover rounded-full" />
+                        ) : (
+                            <span className="text-2xl">{chatIcon}</span>
+                        )}
                     </div>
                     <div className="flex flex-col">
-                        <span className="font-serif text-2xl text-primary">{partner?.firstName} {partner?.lastName}</span>
+                        <span className="font-serif text-2xl text-primary">{chatTitle}</span>
                         <div className="flex flex-col text-xs text-text-muted font-light space-y-1">
-                            <span>{formatTimeAgo(conversation?.lastUpdated)}</span>
-                            {partner && (
-                                <span>
-                                    Goal: {partner.relationshipGoals || 'Networking'} • 
-                                    Shared interests: {(() => {
-                                        // Calculate shared interests (simplified - in real app, compare with current user)
-                                        const sharedCount = Math.floor(Math.random() * 4); // Mock for demo
-                                        return sharedCount;
-                                    })()}
+                            {isGroup || isCommunity ? (
+                                <span className="flex items-center gap-2">
+                                    <span className="w-1.5 h-1.5 rounded-full bg-green-400 animate-pulse" />
+                                    {conversation.participants?.length || 0} members • {isCommunity ? 'Community Hub' : 'Group Chat'}
                                 </span>
+                            ) : (
+                                <>
+                                    <span>{formatTimeAgo(conversation?.lastUpdated)}</span>
+                                    {partner && (
+                                        <span>
+                                            Goal: {partner.relationshipGoals || 'Networking'}
+                                        </span>
+                                    )}
+                                </>
                             )}
                         </div>
                     </div>
@@ -210,20 +265,56 @@ const ChatWindow = ({ conversationId, targetUserId }) => {
                 ) : (
                     <>
                         {messages.map((msg, i) => {
-                            const isMe = msg.sender === user._id;
+                            // ✅ Fix: sender can be a string id OR a populated object — normalise both
+                            const isMe = getSenderId(msg.sender) === String(user?._id);
                             return (
-                                <div key={msg._id || i} className={`flex ${isMe ? 'justify-end' : 'justify-start'} group`}>
+                                <div key={msg._id || i} className={`flex ${isMe ? 'justify-end' : 'justify-start'} group items-end gap-2`}>
+                                    {!isMe && (isGroup || isCommunity) && (
+                                        <div className="w-6 h-6 rounded-full bg-soft-surface flex items-center justify-center overflow-hidden shrink-0 mb-1 border border-divider">
+                                            {msg.sender?.profilePicture ? (
+                                                <img src={msg.sender.profilePicture} alt="sender" className="w-full h-full object-cover" />
+                                            ) : (
+                                                <span className="text-[10px] uppercase font-bold text-primary">{msg.sender?.firstName?.[0] || '?'}</span>
+                                            )}
+                                        </div>
+                                    )}
                                     <div className="relative max-w-[75%]">
-                                        <div className={`px-6 py-4 rounded-[20px] shadow-sm ${isMe ? 'bg-primary text-background rounded-tr-sm' : 'bg-soft-surface text-text rounded-tl-sm'}`}>
+                                        {!isMe && (isGroup || isCommunity) && (
+                                            <p className="text-[9px] font-bold text-primary/60 ml-2 mb-1 uppercase tracking-widest">
+                                                {msg.sender?.firstName}
+                                            </p>
+                                        )}
+                                        <div className={`px-6 py-4 shadow-sm transition-all duration-300 ${isMe ? 'bg-primary text-background rounded-[20px] rounded-br-[4px]' : 'bg-soft-surface text-text rounded-[20px] rounded-bl-[4px] border border-divider/40'}`}>
                                             {(!msg.type || msg.type === 'text') && msg.content ? (
                                                 <p className="text-sm font-light leading-relaxed">{msg.content}</p>
                                             ) : (msg.type === 'image' || msg.type === 'document' || msg.type === 'audio') ? (
                                                 <MediaMessage message={msg} isMe={isMe} />
+                                            ) : msg.type === 'music' ? (
+                                                <div className="flex flex-col space-y-3 min-w-[200px]">
+                                                    <div className="flex items-center gap-3">
+                                                        <div className="w-8 h-8 rounded-full bg-background/20 flex items-center justify-center text-lg">
+                                                            🎵
+                                                        </div>
+                                                        <div className="overflow-hidden">
+                                                            <p className="text-xs font-bold truncate">{msg.music?.title}</p>
+                                                            <p className="text-[10px] opacity-80 truncate">{msg.music?.artist}</p>
+                                                        </div>
+                                                    </div>
+                                                    <a
+                                                        href={msg.music?.url}
+                                                        target="_blank"
+                                                        rel="noopener noreferrer"
+                                                        className={`text-center py-2 rounded-lg text-[10px] font-bold uppercase tracking-widest transition-all ${isMe ? 'bg-background text-primary hover:bg-background/90' : 'bg-primary text-background hover:bg-primary/90'}`}
+                                                    >
+                                                        Play Track
+                                                    </a>
+                                                </div>
                                             ) : (
                                                 <p className="text-sm font-light leading-relaxed text-text-muted italic">
                                                     {msg.type ? `Unsupported message type: ${msg.type}` : 'Message content unavailable'}
                                                 </p>
                                             )}
+
                                         </div>
                                         <MessageReactions
                                             messageId={msg._id}
@@ -235,7 +326,7 @@ const ChatWindow = ({ conversationId, targetUserId }) => {
                             );
                         })}
 
-                        {typingUsers.size > 0 && Array.from(typingUsers).filter(id => id !== user._id).map(id => (
+                        {typingUsers.size > 0 && Array.from(typingUsers).filter(id => id !== user?._id).map(id => (
                             <div key={id} className="flex justify-start">
                                 <div className="max-w-[75%] px-6 py-4 rounded-[20px] bg-soft-surface text-text-muted rounded-tl-sm italic text-xs font-serif">
                                     Typing...
@@ -305,6 +396,55 @@ const ChatWindow = ({ conversationId, targetUserId }) => {
                     >
                         <span className="text-lg">🎤</span>
                     </button>
+
+                    {/* Music Button */}
+                    <div className="relative">
+                        <button
+                            type="button"
+                            onClick={() => setShowMusicPicker(!showMusicPicker)}
+                            className="mb-2 w-10 h-10 rounded-full border border-divider bg-surface flex items-center justify-center text-text-muted hover:bg-soft-surface hover:text-text transition-colors"
+                            title="Share a track"
+                        >
+                            <span className="text-lg">🎵</span>
+                        </button>
+                        {showMusicPicker && (
+                            <div className="absolute bottom-full left-0 mb-4 w-64 bg-surface border border-divider rounded-2xl shadow-xl overflow-hidden z-50 animate-fade-in">
+                                <div className="p-4 border-b border-divider bg-soft-surface">
+                                    <p className="text-[10px] font-bold uppercase tracking-widest text-primary">Your Favorites</p>
+                                </div>
+                                <div className="max-h-60 overflow-y-auto p-2 space-y-1">
+                                    {myFavorites.length > 0 ? (
+                                        myFavorites.map((track, idx) => (
+                                            <button
+                                                key={idx}
+                                                type="button"
+                                                onClick={() => {
+                                                    sendMessage({ type: 'music', music: track });
+                                                    setShowMusicPicker(false);
+                                                }}
+                                                className="w-full text-left p-2 hover:bg-soft-surface rounded-lg transition-colors group"
+                                            >
+                                                <p className="text-xs font-bold text-text group-hover:text-primary truncate">{track.title}</p>
+                                                <p className="text-[10px] text-text-muted truncate">{track.artist}</p>
+                                            </button>
+                                        ))
+                                    ) : (
+                                        <p className="p-4 text-xs text-text-muted italic text-center">No favorites added yet.</p>
+                                    )}
+                                </div>
+                                <div className="p-2 bg-soft-surface border-t border-divider">
+                                    <button
+                                        type="button"
+                                        onClick={() => navigate('/soulsync/music')}
+                                        className="w-full py-2 text-[9px] font-bold uppercase tracking-widest text-text-muted hover:text-primary transition-colors text-center"
+                                    >
+                                        Manage Music
+                                    </button>
+                                </div>
+                            </div>
+                        )}
+                    </div>
+
 
                     <textarea
                         rows="1"

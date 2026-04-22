@@ -1,15 +1,19 @@
-import { useEffect, useMemo, useState } from "react";
+﻿import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { useDispatch, useSelector } from "react-redux";
+import { motion } from "framer-motion";
 import { getListings } from "../../utils/marketplaceApi";
+import {
+  setListings,
+  setLoading,
+  setError,
+  clearError,
+  selectListings,
+  selectLoading,
+  selectError,
+} from "../../redux/slices/marketplaceSlice";
 
-const fallbackListings = [
-  { id: 1, title: "Data Structures & Algorithms — Cormen", category: "Books", condition: "Good", price: 1500, negotiable: true, status: "Available", emoji: "📚", bg: "from-blue-100 to-indigo-100", seller: "Ashan K.", initials: "AK", avatarColor: "from-teal-400 to-violet-400", trustScore: 4.9, trustTier: "Gold", timeAgo: "2 hrs ago" },
-  { id: 2, title: "HP Pavilion 15 Laptop — i5 11th Gen", category: "Electronics", condition: "Good", price: 85000, negotiable: false, status: "Reserved", emoji: "💻", bg: "from-pink-100 to-purple-100", seller: "Dilsara G.", initials: "DG", avatarColor: "from-amber-400 to-red-400", trustScore: 4.3, trustTier: "Silver", timeAgo: "1 day ago" },
-  { id: 3, title: "Casio FX-991EX Scientific Calculator", category: "Stationery", condition: "Brand New", price: 4200, negotiable: false, status: "Available", emoji: "✏️", bg: "from-emerald-100 to-green-100", seller: "Lahiru P.", initials: "LP", avatarColor: "from-emerald-400 to-blue-400", trustScore: 5.0, trustTier: "Gold", timeAgo: "3 hrs ago" },
-  { id: 4, title: "Samsonite Laptop Backpack 20L — Black", category: "Bags", condition: "Good", price: 3800, negotiable: true, status: "Available", emoji: "🎒", bg: "from-yellow-100 to-amber-100", seller: "Piranavan P.", initials: "PP", avatarColor: "from-violet-400 to-pink-400", trustScore: 4.1, trustTier: "Silver", timeAgo: "5 hrs ago" },
-  { id: 5, title: "Samsung Galaxy A52 — 128GB Blue", category: "Electronics", condition: "Fair", price: 42000, negotiable: false, status: "Sold", emoji: "📱", bg: "from-red-100 to-rose-100", seller: "Nimal K.", initials: "NK", avatarColor: "from-indigo-400 to-purple-400", trustScore: 4.7, trustTier: "Gold", timeAgo: "2 days ago" },
-  { id: 6, title: "Operating Systems — Silberschatz (10th Ed)", category: "Books", condition: "Good", price: 2200, negotiable: false, status: "Available", emoji: "📖", bg: "from-sky-100 to-blue-100", seller: "Sahan R.", initials: "SR", avatarColor: "from-teal-400 to-cyan-400", trustScore: 4.8, trustTier: "Gold", timeAgo: "6 hrs ago" },
-];
+const fallbackListings = [];
 
 const categories = ["All", "Books", "Electronics", "Stationery", "Clothing", "Bags", "Gaming", "Other"];
 
@@ -21,14 +25,33 @@ const statusStyles = {
 
 const trustStyles = {
   Gold: "bg-yellow-100 text-yellow-700",
-  Silver: "bg-slate-100 text-slate-600",
+  Silver: "bg-soft-surface text-text-secondary",
+};
+
+const fadeUp = {
+  hidden: { opacity: 0, y: 20 },
+  show: { opacity: 1, y: 0, transition: { duration: 0.5, ease: "easeOut" } },
+};
+
+const cardVariants = {
+  hidden: { opacity: 0, y: 24 },
+  show: (i) => ({
+    opacity: 1,
+    y: 0,
+    transition: { duration: 0.45, ease: "easeOut", delay: i * 0.06 },
+  }),
 };
 
 export default function ListingsPage() {
   const navigate = useNavigate();
-  const [listings, setListings] = useState(fallbackListings);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const dispatch = useDispatch();
+
+  // Redux state
+  const listings = useSelector(selectListings);
+  const loading = useSelector(selectLoading);
+  const error = useSelector(selectError);
+
+  // Local UI state
   const [activeCategory, setActiveCategory] = useState("All");
   const [search, setSearch] = useState("");
   const [sortBy, setSortBy] = useState("Newest");
@@ -40,30 +63,27 @@ export default function ListingsPage() {
     setSaved((prev) => prev.includes(id) ? prev.filter((s) => s !== id) : [...prev, id]);
   };
 
-  useEffect(() => {
-    let active = true;
-    const fetchListings = async () => {
-      try {
-        setLoading(true);
-        const data = await getListings();
-        if (active && data.length > 0) {
-          setListings(data);
-          localStorage.setItem("marketplaceLastId", data[0].id);
-        }
-      } catch (err) {
-        if (active) {
-          setError(err.response?.data?.message || "Could not load marketplace data. Showing demo data.");
-        }
-      } finally {
-        if (active) setLoading(false);
-      }
-    };
+  const refetchListings = async () => {
+    try {
+      dispatch(setLoading(true));
+      dispatch(clearError());
+      const data = await getListings();
+      dispatch(setListings(data));
+    } catch (err) {
+      console.error("Refetch error:", err);
+      dispatch(setError(err.response?.data?.message || "Failed to refresh listings"));
+    } finally {
+      dispatch(setLoading(false));
+    }
+  };
 
-    fetchListings();
-    return () => {
-      active = false;
-    };
+  useEffect(() => {
+    // Only fetch if listings are empty
+    if (listings.length === 0) {
+      refetchListings();
+    }
   }, []);
+  // Removed 30-second auto-refresh timer - was causing stale data display
 
   const filtered = useMemo(() => {
     const filteredItems = listings.filter((l) => {
@@ -93,119 +113,35 @@ export default function ListingsPage() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50" onClick={() => setDropdownOpen(false)}>
+    <div className="min-h-screen bg-background relative overflow-x-clip" onClick={() => setDropdownOpen(false)}>
+      <div className="pointer-events-none absolute -top-16 right-[-80px] h-56 w-56 rounded-full bg-soft-surface opacity-70 blur-2xl" />
+      <div className="pointer-events-none absolute top-[240px] left-[-60px] h-44 w-44 rounded-full bg-soft-surface opacity-60 blur-2xl" />
 
-      {/* NAV */}
-      <nav className="sticky top-0 z-50 bg-white/80 backdrop-blur-md border-b border-slate-200 px-8 h-16 flex items-center justify-between">
-        <span className="font-bold text-xl bg-gradient-to-r from-indigo-500 to-violet-500 bg-clip-text text-transparent tracking-tight">
-          SLIITNEX
-        </span>
-
-        <ul className="flex gap-1 list-none">
-          {[
-            { label: "Home", path: "/" },
-            { label: "Marketplace", path: "/dev/marketplace" },
-            { label: "Uni-Mart", path: "/unimart" },
-            { label: "Dev-Finder", path: "/synergy" },
-            { label: "Soul-Sync", path: "/soulsync" },
-          ].map((link) => (
-            <li key={link.label}>
-              <button
-                type="button"
-                onClick={() => navigate(link.path)}
-                className={`text-sm font-medium px-3 py-1.5 rounded-lg transition-all border-none ${link.label === "Marketplace" ? "bg-indigo-50 text-indigo-600" : "text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 bg-transparent"}`}
-              >
-                {link.label}
-              </button>
-            </li>
-          ))}
-        </ul>
-
-        <div className="flex items-center gap-3 relative" onClick={(e) => e.stopPropagation()}>
-          {/* Notification */}
-          <div className="relative w-9 h-9 rounded-xl border border-slate-200 bg-white flex items-center justify-center cursor-pointer text-base hover:border-indigo-300 transition-all">
-            🔔
-            <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-violet-400 rounded-full border-2 border-white"></span>
-          </div>
-
-          {/* Avatar */}
-          <div className="relative">
-            <div
-              onClick={() => setDropdownOpen(!dropdownOpen)}
-              className={`w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-500 flex items-center justify-center text-white font-bold text-sm cursor-pointer transition-all border-2 ${dropdownOpen ? "border-indigo-400 shadow-lg shadow-indigo-100" : "border-transparent hover:border-indigo-300"}`}
-            >
-              RK
-            </div>
-
-            {/* Dropdown */}
-            {dropdownOpen && (
-              <div className="absolute right-0 top-12 w-60 bg-white rounded-2xl shadow-2xl border border-slate-100 overflow-hidden z-50 animate-in fade-in slide-in-from-top-2 duration-200">
-                {/* Profile card */}
-                <div className="bg-gradient-to-br from-indigo-50 to-violet-50 px-4 py-3 border-b border-slate-100 flex items-center gap-3">
-                  <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-500 flex items-center justify-center text-white font-bold text-base flex-shrink-0">
-                    RK
-                  </div>
-                  <div>
-                    <p className="font-semibold text-slate-800 text-sm">Ravishan K.</p>
-                    <p className="text-xs text-slate-400">IT21234568</p>
-                    <span className="inline-flex items-center gap-1 bg-green-100 text-green-700 text-[10px] font-bold px-2 py-0.5 rounded-full mt-1">
-                      ✓ SLIIT Verified
-                    </span>
-                  </div>
-                </div>
-
-                {/* Menu items */}
-                <div className="p-2">
-                  {[
-                    { icon: "🏠", label: "Marketplace", desc: "Browse all listings", active: true, path: "/dev/marketplace" },
-                    { icon: "📦", label: "My Listings", desc: "Manage your posted items", path: "/dev/marketplace/my-listings" },
-                    { icon: "🤍", label: "Saved Items", desc: "Items you bookmarked", path: null },
-                    { icon: "⭐", label: "Trust Score", desc: "4.9 · Gold Badge", path: null },
-                    { icon: "⚙️", label: "Settings", desc: "Privacy & preferences", path: null },
-                  ].map((item) => (
-                    <button key={item.label} type="button" onClick={() => item.path && navigate(item.path)} className={`w-full text-left flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all border-none bg-transparent group ${item.active ? "bg-indigo-50" : "hover:bg-indigo-50"}`}>
-                      <div className={`w-8 h-8 rounded-lg flex items-center justify-center text-sm transition-all ${item.active ? "bg-indigo-100" : "bg-slate-100 group-hover:bg-indigo-100"}`}>
-                        {item.icon}
-                      </div>
-                      <div>
-                        <p className={`text-sm font-medium ${item.active ? "text-indigo-600" : "text-slate-700"}`}>{item.label}</p>
-                        {item.desc && <p className="text-[11px] text-slate-400">{item.desc}</p>}
-                      </div>
-                    </button>
-                  ))}
-
-                  <div className="h-px bg-slate-100 my-1 mx-1"></div>
-
-                  <button type="button" className="w-full text-left flex items-center gap-3 px-3 py-2.5 rounded-xl border-none bg-transparent hover:bg-red-50 group transition-all">
-                    <div className="w-8 h-8 rounded-lg bg-red-50 flex items-center justify-center text-sm group-hover:bg-red-100 transition-all">🚪</div>
-                    <p className="text-sm font-medium text-red-500">Logout</p>
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      </nav>
-
-      <main className="max-w-7xl mx-auto px-6 py-9">
+      <motion.main
+        className="max-w-7xl mx-auto px-6 py-10"
+        initial="hidden"
+        animate="show"
+        variants={fadeUp}
+      >
 
         {/* PAGE HEADER */}
-        <div className="flex items-start justify-between mb-8">
+        <motion.div className="flex items-start justify-between mb-10" variants={fadeUp}>
           <div>
-            <h1 className="text-3xl font-bold text-slate-800 tracking-tight">
-              Campus <span className="bg-gradient-to-r from-indigo-500 to-violet-500 bg-clip-text text-transparent">Marketplace</span>
-            </h1>
-            <p className="text-slate-400 text-sm mt-1">Buy & sell within the verified SLIIT community</p>
+              <h1 className="font-serif text-4xl font-bold text-text tracking-tight mb-2">
+                🏷️ Campus Marketplace
+              </h1>
+              <p className="text-text-secondary text-base mt-1 max-w-2xl">Buy & sell within the verified SLIIT community</p>
           </div>
-          <button onClick={() => navigate('/dev/marketplace/create')} className="flex items-center gap-2 bg-gradient-to-r from-indigo-500 to-violet-500 text-white font-semibold text-sm px-5 py-3 rounded-xl shadow-lg shadow-indigo-200 hover:shadow-indigo-300 hover:-translate-y-0.5 transition-all">
+            <button onClick={() => navigate('/marketplace/create')} className="flex items-center gap-2 bg-primary text-white font-semibold text-sm px-5 py-3 rounded-xl hover:-translate-y-0.5 transition-all border border-primary">
             ＋ Post an Item
           </button>
-        </div>
+        </motion.div>
 
-        <div className="mb-7 flex flex-wrap items-center gap-2">
-          <button type="button" className="px-4 py-2 rounded-lg text-sm font-semibold bg-indigo-600 text-white shadow-sm">Browse Listings</button>
-          <button type="button" onClick={() => navigate('/dev/marketplace/create')} className="px-4 py-2 rounded-lg text-sm font-semibold bg-white border border-slate-200 text-slate-600 hover:border-indigo-300 hover:text-indigo-600 transition-all">Create Listing</button>
-          <button type="button" onClick={() => navigate('/dev/marketplace/my-listings')} className="px-4 py-2 rounded-lg text-sm font-semibold bg-white border border-slate-200 text-slate-600 hover:border-indigo-300 hover:text-indigo-600 transition-all">My Listings</button>
+        <div className="mb-6 flex flex-wrap items-center gap-2">
+          <button type="button" className="px-4 py-2 rounded-lg text-xs font-semibold bg-primary text-white shadow-sm tracking-wide uppercase">Browse Listings</button>
+          <button type="button" onClick={() => navigate('/marketplace/create')} className="px-4 py-2 rounded-lg text-xs font-semibold bg-surface border border-border text-text-secondary hover:border-primary hover:text-primary transition-all tracking-wide uppercase">Create Listing</button>
+          <button type="button" onClick={() => navigate('/marketplace/my-listings')} className="px-4 py-2 rounded-lg text-xs font-semibold bg-surface border border-border text-text-secondary hover:border-primary hover:text-primary transition-all tracking-wide uppercase">My Listings</button>
+          <button type="button" onClick={refetchListings} className="px-4 py-2 rounded-lg text-xs font-semibold bg-surface border border-border text-text-secondary hover:border-primary hover:text-primary transition-all tracking-wide uppercase">🔄 Refresh</button>
         </div>
 
         {error && (
@@ -215,40 +151,34 @@ export default function ListingsPage() {
         )}
 
         {/* STATS */}
-        <div className="flex gap-3 mb-7 flex-wrap">
-          {[
-            { dot: "bg-green-400", count: stats.available, label: "Available" },
-            { dot: "bg-amber-400", count: stats.reserved, label: "Reserved" },
-            { dot: "bg-indigo-400", count: stats.total, label: "Total Listings" },
-            { label: `⭐ ${stats.avgTrust} Avg Trust Score` },
-          ].map((s, i) => (
-            <div key={i} className="flex items-center gap-2 bg-white border border-slate-200 rounded-xl px-4 py-2.5 text-sm text-slate-400 shadow-sm">
-              {s.dot && <span className={`w-2 h-2 rounded-full ${s.dot}`}></span>}
-              {s.count && <strong className="text-slate-700 font-semibold text-base">{s.count}</strong>}
-              <span>{s.label}</span>
-            </div>
-          ))}
+        <div className="mb-6 rounded-2xl border border-border bg-surface px-4 py-3.5">
+          <div className="flex flex-wrap items-center gap-4 text-sm text-text-secondary">
+            <span><strong className="text-text">{stats.available}</strong> available</span>
+            <span><strong className="text-text">{stats.reserved}</strong> reserved</span>
+            <span><strong className="text-text">{stats.total}</strong> total</span>
+            <span>⭐ <strong className="text-text">{stats.avgTrust}</strong> avg trust</span>
+          </div>
         </div>
 
         {/* SEARCH + FILTERS */}
-        <div className="flex gap-3 mb-7 flex-wrap">
+        <div className="flex gap-3 mb-4 flex-wrap bg-surface border border-border rounded-2xl p-3">
           <div className="flex-1 min-w-52 relative">
-            <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-base">🔍</span>
+            <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-text-muted text-base">🔍</span>
             <input
               type="text"
               placeholder="Search items, textbooks, electronics..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="w-full pl-10 pr-4 py-3 border border-slate-200 rounded-xl bg-white text-sm text-slate-700 outline-none focus:border-indigo-400 shadow-sm placeholder:text-slate-400 transition-all"
+              className="w-full pl-10 pr-4 py-3 border border-border rounded-xl bg-surface text-sm text-text outline-none focus:border-primary shadow-sm placeholder:text-text-muted transition-all"
             />
           </div>
-          <select value={condition} onChange={(e) => setCondition(e.target.value)} className="px-4 py-3 border border-slate-200 rounded-xl bg-white text-sm text-slate-600 outline-none shadow-sm cursor-pointer">
+          <select value={condition} onChange={(e) => setCondition(e.target.value)} className="px-4 py-3 border border-border rounded-xl bg-surface text-sm text-text-secondary outline-none shadow-sm cursor-pointer">
             <option>Condition</option>
             <option>Brand New</option>
             <option>Good</option>
             <option>Fair</option>
           </select>
-          <select value={sortBy} onChange={(e) => setSortBy(e.target.value)} className="px-4 py-3 border border-slate-200 rounded-xl bg-white text-sm text-slate-600 outline-none shadow-sm cursor-pointer">
+          <select value={sortBy} onChange={(e) => setSortBy(e.target.value)} className="px-4 py-3 border border-border rounded-xl bg-surface text-sm text-text-secondary outline-none shadow-sm cursor-pointer">
             <option>Newest</option>
             <option>Price: Low to High</option>
             <option>Price: High to Low</option>
@@ -257,12 +187,12 @@ export default function ListingsPage() {
         </div>
 
         {/* CATEGORY CHIPS */}
-        <div className="flex gap-2 flex-wrap mb-7">
+        <div className="flex gap-2 flex-wrap mb-6">
           {categories.map((cat) => (
             <button
               key={cat}
               onClick={() => setActiveCategory(cat)}
-              className={`flex items-center gap-1.5 px-4 py-1.5 rounded-full text-sm font-medium border transition-all ${activeCategory === cat ? "bg-indigo-50 border-indigo-400 text-indigo-600 font-semibold" : "bg-white border-slate-200 text-slate-400 hover:border-indigo-300 hover:text-indigo-500"}`}
+              className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium border transition-all ${activeCategory === cat ? "bg-soft-surface border-primary text-primary font-semibold" : "bg-surface border-border text-text-muted hover:border-primary hover:text-primary"}`}
             >
               {cat === "Books" && "📚"} {cat === "Electronics" && "💻"} {cat === "Stationery" && "✏️"} {cat === "Clothing" && "👕"} {cat === "Bags" && "🎒"} {cat === "Gaming" && "🎮"} {cat === "Other" && "📦"} {cat === "All" && "🛒"}
               {cat}
@@ -270,20 +200,52 @@ export default function ListingsPage() {
           ))}
         </div>
 
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <h2 className="font-serif text-2xl text-text">Listings</h2>
+          <p className="text-xs text-text-muted">
+            Showing {filtered.length} of {stats.total} items
+          </p>
+        </div>
+
         {/* LISTINGS GRID */}
-        {loading && (
-          <div className="text-center py-16 text-slate-400">
-            <p className="font-semibold text-slate-500">Loading listings...</p>
+        {loading && listings.length === 0 && (
+          <div className="text-center py-16 text-text-muted">
+            <p className="font-semibold text-text-secondary">Loading listings...</p>
+          </div>
+        )}
+
+        {!loading && listings.length === 0 && (
+          <div className="text-center py-16 text-text-muted">
+            <p className="font-semibold text-text-secondary">No listings available</p>
+            <p className="text-sm mt-2">Be the first to post something!</p>
           </div>
         )}
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-          {filtered.map((item) => (
-            <div key={item.id} onClick={() => navigate(`/dev/marketplace/item/${item.id}`)} className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm hover:shadow-xl hover:shadow-indigo-100 hover:-translate-y-1.5 transition-all duration-300 cursor-pointer relative group">
+          {filtered.map((item, index) => (
+            <motion.div
+              key={item.id}
+              custom={index}
+              variants={cardVariants}
+              onClick={() => navigate(`/marketplace/item/${item.id}`)}
+              whileHover={{ y: -6 }}
+              className="bg-surface rounded-2xl border border-border overflow-hidden shadow-sm hover:shadow-lg transition-all duration-300 cursor-pointer relative group"
+            >
 
               {/* Image area */}
-              <div className={`h-44 bg-gradient-to-br ${item.bg} flex items-center justify-center text-5xl`}>
-                {item.emoji}
+              <div className={`h-40 bg-gradient-to-br ${item.bg} flex items-center justify-center text-4xl overflow-hidden relative`}>
+                {item.images && item.images[0] ? (
+                  <img 
+                    src={item.images[0]} 
+                    alt={item.title}
+                    className="w-full h-full object-cover"
+                    onError={(e) => {
+                      e.target.style.display = 'none';
+                    }}
+                  />
+                ) : (
+                  <span>{item.emoji}</span>
+                )}
               </div>
 
               {/* Status badge */}
@@ -294,64 +256,64 @@ export default function ListingsPage() {
               {/* Save button */}
               <button
                 onClick={(e) => { e.stopPropagation(); toggleSave(item.id); }}
-                className="absolute top-3 right-3 w-8 h-8 rounded-lg bg-white/90 backdrop-blur-sm border-none flex items-center justify-center text-base shadow-sm hover:scale-110 transition-all"
+                className="absolute top-3 right-3 w-7 h-7 rounded-md bg-surface/90 backdrop-blur-sm border-none flex items-center justify-center text-sm shadow-sm hover:scale-110 transition-all"
               >
                 {saved.includes(item.id) ? "❤️" : "🤍"}
               </button>
 
               {/* Card body */}
-              <div className="p-4">
-                <p className="text-[10px] font-bold text-indigo-500 uppercase tracking-widest mb-1">{item.category}</p>
-                <h3 className="font-semibold text-slate-800 text-sm leading-snug mb-1.5 truncate">{item.title}</h3>
-                <p className="text-xs text-slate-400 mb-3">📦 {item.condition} · {item.timeAgo}</p>
+              <div className="p-4.5">
+                <p className="text-[10px] font-semibold text-primary uppercase tracking-wider mb-1">{item.category}</p>
+                <h3 className="font-semibold text-text text-base leading-snug mb-1.5 truncate">{item.title}</h3>
+                <p className="text-[11px] text-text-muted mb-3">{item.condition} · {item.timeAgo}</p>
 
-                <div className="flex items-center justify-between border-t border-slate-100 pt-3">
+                <div className="flex items-center justify-between border-t border-border pt-3">
                   <div>
-                    <span className={`text-lg font-bold ${item.status === "Sold" ? "text-slate-300 line-through" : "text-indigo-500"}`}>
+                    <span className={`text-xl font-bold ${item.status === "Sold" ? "text-text-muted line-through" : "text-primary"}`}>
                       Rs. {item.price.toLocaleString()}
                     </span>
-                    {item.negotiable && <span className="text-xs text-slate-400 ml-1">/neg.</span>}
+                    {item.negotiable && <span className="text-[11px] text-text-muted ml-1">negotiable</span>}
                   </div>
                   <div className="flex items-center gap-1.5">
                     <div className={`w-6 h-6 rounded-lg bg-gradient-to-br ${item.avatarColor} flex items-center justify-center text-white text-[10px] font-bold`}>
                       {item.initials}
                     </div>
-                    <span className="text-xs text-slate-400 font-medium">{item.seller}</span>
+                    <span className="text-[11px] text-text-muted font-medium">{item.seller}</span>
                   </div>
                 </div>
 
                 {/* Trust score */}
-                <div className="flex items-center gap-1.5 mt-2">
-                  <span className="text-xs text-slate-400">Trust Score:</span>
+                <div className="flex items-center gap-1.5 mt-2.5">
+                  <span className="text-[11px] text-text-muted">Trust</span>
                   <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-md ${trustStyles[item.trustTier]}`}>
-                    {item.trustTier === "Gold" ? "⭐" : "🥈"} {item.trustScore} · {item.trustTier}
+                    {item.trustTier === "Gold" ? "⭐" : "🥈"} {item.trustScore}
                   </span>
                 </div>
 
                 {/* Contact button */}
                 <button
-                  onClick={(e) => { e.stopPropagation(); navigate(`/dev/marketplace/item/${item.id}`); }}
+                  onClick={(e) => { e.stopPropagation(); navigate(`/marketplace/item/${item.id}`); }}
                   disabled={item.status !== "Available"}
-                  className={`w-full mt-3 py-2.5 rounded-xl text-sm font-semibold border transition-all ${
+                  className={`w-full mt-3 py-2.5 rounded-xl text-xs font-semibold tracking-wide uppercase border transition-all ${
                     item.status === "Available"
-                      ? "border-indigo-400 bg-indigo-50 text-indigo-600 hover:bg-indigo-500 hover:text-white"
+                      ? "border-primary bg-soft-surface text-primary hover:bg-primary hover:text-white"
                       : item.status === "Reserved"
-                      ? "border-slate-200 bg-slate-50 text-slate-400 cursor-not-allowed"
-                      : "border-slate-200 bg-white text-slate-300 cursor-not-allowed"
+                      ? "border-border bg-soft-surface text-text-muted cursor-not-allowed"
+                      : "border-border bg-surface text-text-muted cursor-not-allowed"
                   }`}
                 >
-                  {item.status === "Available" ? "Contact Seller" : item.status === "Reserved" ? "Currently Reserved" : "Item Sold"}
+                  {item.status === "Available" ? "Buy / View Details" : item.status === "Reserved" ? "Currently Reserved" : "Item Sold"}
                 </button>
               </div>
-            </div>
+            </motion.div>
           ))}
         </div>
 
         {/* EMPTY STATE */}
         {filtered.length === 0 && (
-          <div className="text-center py-20 text-slate-400">
+          <div className="text-center py-20 text-text-muted">
             <div className="text-5xl mb-4">🔍</div>
-            <p className="font-semibold text-slate-500">No listings found</p>
+            <p className="font-semibold text-text-secondary">No listings found</p>
             <p className="text-sm mt-1">Try a different search or category</p>
           </div>
         )}
@@ -359,13 +321,13 @@ export default function ListingsPage() {
         {/* PAGINATION */}
         <div className="flex justify-center items-center gap-2 mt-14">
           {["←", "1", "2", "3", "…", "8", "→"].map((p, i) => (
-            <button key={i} className={`w-9 h-9 rounded-xl text-sm font-medium border transition-all flex items-center justify-center ${p === "1" ? "bg-indigo-500 text-white border-indigo-500 shadow-lg shadow-indigo-200" : "bg-white text-slate-400 border-slate-200 hover:border-indigo-300 hover:text-indigo-500"}`}>
+            <button key={i} className={`w-9 h-9 rounded-xl text-sm font-medium border transition-all flex items-center justify-center ${p === "1" ? "bg-primary text-white border-primary" : "bg-surface text-text-muted border-border hover:border-primary hover:text-primary"}`}>
               {p}
             </button>
           ))}
         </div>
 
-      </main>
+      </motion.main>
     </div>
   );
 }

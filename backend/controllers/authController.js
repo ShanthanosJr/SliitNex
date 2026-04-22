@@ -13,14 +13,14 @@ const generateToken = (id) => {
 const registerUser = async (req, res) => {
     try {
         const {
-            sliitId, firstName, lastName, email, phone, year, semester,
+            username, sliitId, firstName, lastName, email, phone, year, semester,
             gender, age, password, interests, hobbies, funActivities,
             relationshipGoals, bio, profilePicture, themePrefs
         } = req.body;
 
         // Validation
-        if (!sliitId || !firstName || !lastName || !email || !password) {
-            return res.status(400).json({ success: false, message: 'Required fields: SLIIT ID, First Name, Last Name, Email, Password' });
+        if (!username || !sliitId || !firstName || !lastName || !email || !password) {
+            return res.status(400).json({ success: false, message: 'Required fields: Username, SLIIT ID, First Name, Last Name, Email, Password' });
         }
 
         if (!/^IT2[0-9]{7}$/.test(sliitId) && !/^SLIIT\/202[0-9]\/[0-9]{3}$/.test(sliitId)) {
@@ -35,8 +35,8 @@ const registerUser = async (req, res) => {
             return res.status(400).json({ success: false, message: 'Password must be at least 6 characters' });
         }
 
-        if (age < 16 || age > 100) {
-            return res.status(400).json({ success: false, message: 'Age must be between 16 and 100' });
+        if (age < 18 || age > 100) {
+            return res.status(400).json({ success: false, message: 'You must be at least 18 years old to join SoulSync' });
         }
 
         if (!['Male', 'Female', 'Other', 'Prefer not to say'].includes(gender)) {
@@ -55,9 +55,9 @@ const registerUser = async (req, res) => {
             return res.status(400).json({ success: false, message: 'Bio must be less than 500 characters' });
         }
 
-        const userExists = await User.findOne({ $or: [{ sliitId }, { email }] });
+        const userExists = await User.findOne({ $or: [{ username }, { sliitId }, { email }] });
         if (userExists) {
-            return res.status(400).json({ success: false, message: 'User already exists with this SLIIT ID or Email' });
+            return res.status(400).json({ success: false, message: 'User already exists with this Username, SLIIT ID or Email' });
         }
 
         // Handle profile pictures
@@ -70,6 +70,7 @@ const registerUser = async (req, res) => {
         }
 
         const user = await User.create({
+            username,
             sliitId,
             firstName,
             lastName,
@@ -87,10 +88,20 @@ const registerUser = async (req, res) => {
             bio,
             profilePicture: profilePictures[0] || '', // Keep backward compatibility
             profilePictures,
-            themePrefs // Overwritten by themeGenMiddleware if interests exist
+            themePrefs, // Overwritten by themeGenMiddleware if interests exist
+            reputationScore: 100 // Starting score
         });
 
         if (user) {
+            // Import notification utility (it's better to do this at top, but for minor change let's require here)
+            const { createNotification } = require('../utils/notification');
+            await createNotification(
+                user._id,
+                "Welcome to SLIITNEX! 🎓",
+                `Hi ${firstName}, we're glad you're here. Your journey to a smarter campus life starts now. Check out Soul-Sync to find your first match!`,
+                'General'
+            );
+
             const userObj = user.toObject();
             delete userObj.password;
 
@@ -112,11 +123,20 @@ const registerUser = async (req, res) => {
 // @access  Public
 const loginUser = async (req, res) => {
     try {
-        const { sliitId, email, password } = req.body;
+        const { identity, password } = req.body;
+        
+        if (!identity || !password) {
+            return res.status(400).json({ success: false, message: 'Identity and password are required' });
+        }
 
-        // Find user by sliitId OR email, and explicitly select password to verify
-        const query = sliitId ? { sliitId } : { email };
-        const user = await User.findOne(query).select('+password');
+        // Find user by username OR sliitId OR email
+        const user = await User.findOne({
+            $or: [
+                { username: identity },
+                { sliitId: identity.toUpperCase() },
+                { email: identity.toLowerCase() }
+            ]
+        }).select('+password');
 
         if (user && (await user.matchPassword(password))) {
             const userObj = user.toObject();
@@ -128,7 +148,7 @@ const loginUser = async (req, res) => {
                 token: generateToken(user._id)
             });
         } else {
-            res.status(401).json({ success: false, message: 'Invalid SLIIT ID or password' });
+            res.status(401).json({ success: false, message: 'Invalid credentials. Please check your username/ID and password.' });
         }
     } catch (error) {
         res.status(500).json({ success: false, message: error.message });

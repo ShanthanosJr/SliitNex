@@ -8,6 +8,20 @@ const reviewSchema = new mongoose.Schema({
     createdAt: { type: Date, default: Date.now }
 }, { _id: false });
 
+const purchaseRequestSchema = new mongoose.Schema({
+    buyerKey: { type: String, required: true },
+    buyerName: { type: String, required: true },
+    scheduledAt: { type: Date, required: true },
+    place: { type: String, default: '', trim: true, maxlength: 120 },
+    status: {
+        type: String,
+        enum: ['pending', 'accepted', 'rejected'],
+        default: 'pending'
+    },
+    note: { type: String, default: '', trim: true, maxlength: 300 },
+    respondedAt: { type: Date }
+}, { timestamps: true });
+
 const ListingSchema = new mongoose.Schema({
     seller: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: false },
     ownerKey: { type: String, default: 'demo-rk' },
@@ -27,6 +41,10 @@ const ListingSchema = new mongoose.Schema({
     status: { type: String, enum: ['available', 'reserved', 'sold'], default: 'available' },
     reservedByKey: { type: String, default: '' },
     reservedByName: { type: String, default: '' },
+    soldToKey: { type: String, default: '' },
+    soldToName: { type: String, default: '' },
+    soldAt: { type: Date },
+    purchaseRequests: { type: [purchaseRequestSchema], default: [] },
     views: { type: Number, default: 0 },
     trustScoreRequired: { type: Number, default: 0 },
     reviews: { type: [reviewSchema], default: [] },

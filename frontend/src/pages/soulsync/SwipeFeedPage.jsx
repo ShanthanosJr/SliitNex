@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Link, useNavigate } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
@@ -6,6 +6,7 @@ import { useSoulSync } from '../../hooks/useSoulSync';
 import { fetchMatches, removeProfileFromFeed, triggerRefresh, fetchConnections, clearRefreshFlag, updateFilters } from '../../redux/slices/soulSyncSlice';
 import SoulSyncSearchBar from '../../components/soulsync/SoulSyncSearchBar';
 import SoulSyncFilterDrawer from '../../components/soulsync/SoulSyncFilterDrawer';
+import SoulSyncToast from '../../components/soulsync/SoulSyncToast';
 
 const SwipeFeedPage = () => {
     const dispatch = useDispatch();
@@ -16,6 +17,18 @@ const SwipeFeedPage = () => {
     const { feed: stack, loadingFeed: loading, needsRefresh, filters } = useSelector(state => state.soulSync);
     const [isFilterDrawerOpen, setIsFilterDrawerOpen] = useState(false);
 
+    // Toast state
+    const [toasts, setToasts] = useState([]);
+
+    const addToast = useCallback((message, type = 'info') => {
+        const id = Date.now();
+        setToasts(prev => [...prev, { id, message, type }]);
+    }, []);
+
+    const dismissToast = useCallback((id) => {
+        setToasts(prev => prev.filter(t => t.id !== id));
+    }, []);
+
     useEffect(() => {
         if (stack.length === 0 || needsRefresh) {
             dispatch(fetchMatches(10));
@@ -24,7 +37,7 @@ const SwipeFeedPage = () => {
     }, [needsRefresh]);
 
     const handleStartChat = (profileId) => {
-        navigate(`/soulsync/chat?userId=${profileId}`);
+        navigate(`/soulsync/profile/view/${profileId}`);
     };
 
     const handleSearch = (query) => {
@@ -36,7 +49,7 @@ const SwipeFeedPage = () => {
     };
 
     const handleApplyFilters = () => {
-        dispatch(fetchMatches(10));
+        setIsFilterDrawerOpen(false);
     };
 
     const handleClearFilters = () => {
@@ -51,7 +64,6 @@ const SwipeFeedPage = () => {
             onlineRecently: false,
             searchQuery: ''
         }));
-        dispatch(fetchMatches(10));
     };
 
     const handleSwipeAction = async (direction, profileId) => {
@@ -61,20 +73,30 @@ const SwipeFeedPage = () => {
         dispatch(removeProfileFromFeed(profileId));
 
         try {
+            console.log(`[SWIPE DEBUG] Sending API call for ${profileId} with action ${action}`);
             const res = await apiCall('/swipe', 'POST', { targetUserId: profileId, action });
-            
-            // Set refresh flag and fetch connections to update UI
+            console.log(`[SWIPE DEBUG] API Response:`, res);
+
             dispatch(triggerRefresh());
             dispatch(fetchConnections());
-            
-            if (res.isMatch) {
-                alert("It's a Mutual Connection!");
+
+            if (res.success === false) {
+                console.error(`[SWIPE DEBUG] API returned success: false!`, res.message);
+                addToast("Error: " + res.message, 'info');
+            } else if (res.isMatch) {
+                addToast("It's a mutual connection — say hello!", 'match');
+            } else if (res.message === 'Already swiped') {
+                addToast("You already swiped this user.", 'info');
+            } else if (action === 'like') {
+                addToast("Connection request sent!", 'info');
+            } else {
+                console.log(`[SWIPE DEBUG] Valid pass action`);
             }
         } catch (err) {
-            console.error('Swipe error:', err);
+            console.error('[SWIPE DEBUG] Swipe error catch block:', err);
+            addToast(`Network Error: ${err.message}`, 'info');
         }
 
-        // If stack running low, refetch strictly
         if (stack.length <= 3) {
             dispatch(fetchMatches(10));
         }
@@ -84,11 +106,10 @@ const SwipeFeedPage = () => {
         try {
             const res = await apiCall('/save', 'POST', { targetUserId: profileId });
             if (res.isSaved) {
-                alert("Profile Bookmarked!");
+                addToast('Profile saved to your bookmarks.', 'bookmark');
             } else {
-                alert("Profile removed from Bookmarks.");
+                addToast('Removed from bookmarks.', 'unbookmark');
             }
-            // Set refresh flag and fetch connections to update UI
             dispatch(triggerRefresh());
             dispatch(fetchConnections());
         } catch (err) {
@@ -97,11 +118,24 @@ const SwipeFeedPage = () => {
     };
 
     if (loading && stack.length === 0) {
-        return <div className="theme-soulsync min-h-screen bg-background flex items-center justify-center font-serif text-primary text-2xl animate-pulse">Curating your ecosystem...</div>;
+        return (
+            <div className="theme-soulsync min-h-screen bg-background flex items-center justify-center">
+                <motion.div
+                    animate={{ opacity: [0.4, 1, 0.4] }}
+                    transition={{ duration: 1.8, repeat: Infinity }}
+                    className="font-serif text-primary text-2xl"
+                >
+                    Curating your ecosystem...
+                </motion.div>
+            </div>
+        );
     }
 
     return (
         <div className="theme-soulsync min-h-screen bg-background text-text font-sans p-4 sm:p-6 md:p-8 pb-32 overflow-y-auto">
+            {/* Toast Portal */}
+            <SoulSyncToast toasts={toasts} onDismiss={dismissToast} />
+
             <div className="max-w-4xl mx-auto w-full flex flex-col animate-fade-in">
 
                 {/* Header Section */}
@@ -115,7 +149,7 @@ const SwipeFeedPage = () => {
                     </Link>
                 </header>
 
-                {/* Search and Filter Controls - Fixed spacing */}
+                {/* Search and Filter Controls */}
                 <div className="flex flex-col sm:flex-row gap-4 mb-8">
                     <div className="flex-1">
                         <SoulSyncSearchBar onSearch={handleSearch} />
@@ -131,12 +165,18 @@ const SwipeFeedPage = () => {
                     </button>
                 </div>
 
-                {/* Card Area - Centered and properly sized */}
+                {/* Card Area */}
                 <div className="relative w-full min-h-[700px] mb-24 flex justify-center items-center">
                     <AnimatePresence>
                         {stack.map((match, index) => {
                             const isTop = index === 0;
-                            const { profile, score } = match;
+                            const { profile, score, commonGenres, commonArtists } = match;
+                            const hasMusicOverlap = (commonGenres?.length > 0) || (commonArtists?.length > 0);
+
+
+                            // Resolve photo with fallback
+                            const photos = Array.isArray(profile.profilePictures) ? profile.profilePictures.filter(Boolean) : [];
+                            const photoSrc = photos.length > 0 ? photos[0] : (profile.profilePicture || null);
 
                             return (
                                 isTop && (
@@ -148,7 +188,7 @@ const SwipeFeedPage = () => {
                                         exit={{ scale: 0.9, opacity: 0, transition: { duration: 0.2 } }}
                                         drag="x"
                                         dragConstraints={{ left: 0, right: 0 }}
-                                        onDragEnd={(e, { offset, velocity }) => {
+                                        onDragEnd={(e, { offset }) => {
                                             const swipeThreshold = 100;
                                             if (offset.x > swipeThreshold) {
                                                 handleSwipeAction('right', profile._id);
@@ -158,12 +198,19 @@ const SwipeFeedPage = () => {
                                         }}
                                         whileDrag={{ scale: 1.05 }}
                                     >
-                                        {/* Image Section with proper spacing */}
+                                        {/* Image Section */}
                                         <div className="h-[400px] bg-soft-surface relative select-none">
-                                            {profile.profilePictures && profile.profilePictures.length > 0 ? (
-                                                <img src={profile.profilePictures[0]} alt="Profile" className="w-full h-full object-cover pointer-events-none" />
+                                            {photoSrc ? (
+                                                <img
+                                                    src={photoSrc}
+                                                    alt="Profile"
+                                                    className="w-full h-full object-cover pointer-events-none"
+                                                    onError={(e) => { e.target.style.display = 'none'; }}
+                                                />
                                             ) : (
-                                                <div className="w-full h-full flex items-center justify-center text-6xl text-text-muted select-none pointer-events-none">{profile.incognitoAvatar || '✨'}</div>
+                                                <div className="w-full h-full flex items-center justify-center text-6xl text-text-muted select-none pointer-events-none">
+                                                    {profile.incognitoAvatar || '✨'}
+                                                </div>
                                             )}
 
                                             <div className="absolute top-3 left-3 bg-background/90 backdrop-blur-md px-3 py-1.5 rounded-full border border-divider shadow-sm">
@@ -173,22 +220,37 @@ const SwipeFeedPage = () => {
                                             <div className="absolute top-3 right-3 bg-background/90 backdrop-blur-md px-3 py-1.5 rounded-full border border-divider shadow-sm">
                                                 <span className="text-[10px] font-bold tracking-widest uppercase text-text-secondary">Trust: {profile.trustScore || 50}</span>
                                             </div>
+
+                                            {hasMusicOverlap && (
+                                                <div className="absolute bottom-3 left-3 bg-primary/20 backdrop-blur-md px-3 py-1.5 rounded-full border border-primary/30 shadow-sm">
+                                                    <span className="text-[10px] font-bold tracking-widest uppercase text-primary flex items-center gap-1">
+                                                        <svg className="w-3 h-3" fill="currentColor" viewBox="0 0 24 24">
+                                                            <path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z" />
+                                                        </svg>
+                                                        Music vibe: {[
+                                                            commonGenres?.length > 0 ? `${commonGenres.length} shared genre${commonGenres.length > 1 ? 's' : ''}` : null,
+                                                            commonArtists?.length > 0 ? `${commonArtists.length} shared artist${commonArtists.length > 1 ? 's' : ''}` : null
+                                                        ].filter(Boolean).join(' · ')}
+                                                    </span>
+                                                </div>
+                                            )}
                                         </div>
 
-                                        {/* Content Section with proper padding */}
+                                        {/* Content Section */}
                                         <div className="p-6" onClick={() => handleStartChat(profile._id)} style={{ cursor: 'pointer' }}>
                                             <div className="flex justify-between items-start mb-4">
                                                 <div className="flex-1">
                                                     <h2 className="font-serif text-2xl text-primary mb-1">{profile.firstName} {profile.lastName}</h2>
-                                                    <p className="text-xs font-light text-text-secondary uppercase tracking-wide">{profile.year ? `Year ${profile.year}` : ''}{profile.relationshipGoals && ` • ${profile.relationshipGoals}`}</p>
+                                                    <p className="text-xs font-light text-text-secondary uppercase tracking-wide">
+                                                        {profile.year ? `Year ${profile.year}` : ''}{profile.relationshipGoals && ` • ${profile.relationshipGoals}`}
+                                                    </p>
                                                 </div>
                                             </div>
 
                                             <p className="text-text-secondary font-light leading-relaxed mb-5 line-clamp-2 text-sm">
-                                                {profile.bio || "No biography provided. Discover more by connecting."}
+                                                {profile.bio || 'No biography provided. Discover more by connecting.'}
                                             </p>
 
-                                            {/* Tags with better spacing */}
                                             <div className="flex gap-2 flex-wrap mb-5">
                                                 {(profile.interests || []).slice(0, 3).map((i, idx) => (
                                                     <span key={idx} className="text-[10px] border border-divider text-text-secondary px-2.5 py-1 rounded-sm truncate max-w-[120px]">{i}</span>
@@ -210,30 +272,36 @@ const SwipeFeedPage = () => {
                         })}
                     </AnimatePresence>
 
-                    {/* Action Buttons - Properly positioned with more space from card */}
+                    {/* Action Buttons */}
                     {stack.length > 0 && (
                         <div className="absolute bottom-[-120px] left-1/2 transform -translate-x-1/2 flex gap-8 z-50 pointer-events-auto">
-                            <button
+                            <motion.button
                                 onClick={(e) => { e.preventDefault(); e.stopPropagation(); handleSwipeAction('left', stack[0].profile._id); }}
-                                className="w-16 h-16 rounded-full border-2 border-divider bg-surface flex items-center justify-center text-2xl text-text-muted hover:bg-soft-surface hover:text-primary hover:border-primary hover:shadow-lg transition-all duration-300"
+                                whileHover={{ scale: 1.08 }}
+                                whileTap={{ scale: 0.93 }}
+                                className="w-16 h-16 rounded-full border-2 border-divider bg-surface flex items-center justify-center text-2xl text-text-muted hover:bg-soft-surface hover:text-primary hover:border-primary hover:shadow-lg transition-colors duration-300"
                                 title="Pass"
                             >
                                 ✕
-                            </button>
-                            <button
+                            </motion.button>
+                            <motion.button
                                 onClick={(e) => { e.preventDefault(); e.stopPropagation(); handleSaveAction(stack[0].profile._id); }}
-                                className="w-12 h-12 rounded-full border-2 border-divider bg-surface flex items-center justify-center text-xl text-[#B89F8B] hover:bg-soft-surface hover:text-primary hover:border-primary hover:shadow-lg transition-all duration-300 self-center"
+                                whileHover={{ scale: 1.1, rotate: -8 }}
+                                whileTap={{ scale: 0.9 }}
+                                className="w-12 h-12 rounded-full border-2 border-divider bg-surface flex items-center justify-center text-xl text-[#B89F8B] hover:bg-soft-surface hover:text-primary hover:border-primary hover:shadow-lg transition-colors duration-300 self-center"
                                 title="Bookmark Profile"
                             >
                                 🔖
-                            </button>
-                            <button
+                            </motion.button>
+                            <motion.button
                                 onClick={(e) => { e.preventDefault(); e.stopPropagation(); handleSwipeAction('right', stack[0].profile._id); }}
-                                className="w-16 h-16 rounded-full bg-gradient-to-br from-primary to-primary/80 text-background flex items-center justify-center text-2xl hover:scale-110 hover:shadow-xl transition-all duration-300"
+                                whileHover={{ scale: 1.1 }}
+                                whileTap={{ scale: 0.93 }}
+                                className="w-16 h-16 rounded-full bg-gradient-to-br from-primary to-primary/80 text-background flex items-center justify-center text-2xl hover:shadow-xl transition-shadow duration-300"
                                 title="Like"
                             >
                                 ❤
-                            </button>
+                            </motion.button>
                         </div>
                     )}
 
@@ -243,8 +311,8 @@ const SwipeFeedPage = () => {
                             <p className="text-text-secondary font-light mb-10 max-w-md mx-auto leading-relaxed">
                                 You've seen all potential connections matching your current parameters. Expand your search or check back later.
                             </p>
-                            <button 
-                                onClick={() => dispatch(fetchMatches(10))} 
+                            <button
+                                onClick={() => dispatch(fetchMatches(10))}
                                 className="px-8 py-4 border border-divider text-text-secondary text-sm uppercase tracking-widest font-bold hover:bg-soft-surface hover:border-text transition-all duration-300"
                             >
                                 Refresh Feed
