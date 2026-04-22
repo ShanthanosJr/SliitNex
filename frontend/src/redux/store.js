@@ -6,6 +6,7 @@ import reputationReducer from './slices/reputationSlice';
 import soulSyncReducer from './slices/soulSyncSlice';
 import soulSyncFeedReducer from './slices/soulSyncFeedSlice';
 import uniMartReducer from './slices/uniMartSlice';
+import marketplaceReducer from './slices/marketplaceSlice';
 
 export const store = configureStore({
     reducer: {
@@ -14,6 +15,8 @@ export const store = configureStore({
         notifications: notificationReducer,
         reputation: reputationReducer,
         soulSync: soulSyncReducer,
+        uniMart: uniMartReducer,
+        marketplace: marketplaceReducer
         soulSyncFeed: soulSyncFeedReducer,
         uniMart: uniMartReducer
     }

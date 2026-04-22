@@ -8,6 +8,12 @@ import Dashboard from './pages/Dashboard';
 
 import UniMart from './pages/modules/UniMart';
 import Marketplace from './pages/modules/Marketplace';
+import ListingsPage from './pages/modules/ListingsPage';
+import ItemDetailPage from './pages/modules/ItemDetailPage';
+import CreateListingPage from './pages/modules/CreateListingPage';
+import MyListingsPage from './pages/modules/MyListingsPage';
+import EditListingPage from './pages/modules/EditListingPage';
+
 import Synergy from './pages/modules/Synergy';
 import SoulSyncHomePage from './pages/soulsync/SoulSyncHomePage';
 import SwipeFeedPage from './pages/soulsync/SwipeFeedPage';
@@ -35,9 +41,22 @@ function App() {
           <Route path="/login" element={<LoginRegister />} />
           <Route path="/" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
           <Route path="/unimart/*" element={<ProtectedRoute><UniMart /></ProtectedRoute>} />
-          <Route path="/marketplace" element={<ProtectedRoute><Marketplace /></ProtectedRoute>} />
-          <Route path="/synergy" element={<ProtectedRoute><Synergy /></ProtectedRoute>} />
 
+          <Route path="/marketplace" element={<ProtectedRoute><ListingsPage /></ProtectedRoute>} />
+          <Route path="/marketplace/create" element={<ProtectedRoute><CreateListingPage /></ProtectedRoute>} />
+          <Route path="/marketplace/item/:id" element={<ProtectedRoute><ItemDetailPage /></ProtectedRoute>} />
+          <Route path="/marketplace/my-listings" element={<ProtectedRoute><MyListingsPage /></ProtectedRoute>} />
+          <Route path="/marketplace/edit/:id" element={<ProtectedRoute><EditListingPage /></ProtectedRoute>} />
+
+          {/* Dev preview routes (no login needed) */}
+          <Route path="/dev/marketplace" element={<ListingsPage />} />
+          <Route path="/dev/marketplace/create" element={<CreateListingPage />} />
+          <Route path="/dev/marketplace/item/:id" element={<ItemDetailPage />} />
+          <Route path="/dev/marketplace/my-listings" element={<MyListingsPage />} />
+          <Route path="/dev/marketplace/edit/:id" element={<EditListingPage />} />
+
+          
+          <Route path="/synergy" element={<ProtectedRoute><Synergy /></ProtectedRoute>} />
           <Route path="/soulsync" element={<ProtectedRoute><SoulSyncHomePage /></ProtectedRoute>} />
           <Route path="/soulsync/discover" element={<ProtectedRoute><SwipeFeedPage /></ProtectedRoute>} />
           <Route path="/soulsync/connections" element={<ProtectedRoute><ConnectionListPage /></ProtectedRoute>} />
