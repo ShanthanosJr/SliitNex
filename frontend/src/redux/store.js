@@ -16,7 +16,7 @@ export const store = configureStore({
         reputation: reputationReducer,
         soulSync: soulSyncReducer,
         uniMart: uniMartReducer,
-        marketplace: marketplaceReducer
+        marketplace: marketplaceReducer,
         soulSyncFeed: soulSyncFeedReducer,
         uniMart: uniMartReducer
     }
