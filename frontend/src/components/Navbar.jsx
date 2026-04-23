@@ -27,10 +27,10 @@ const Navbar = () => {
         navigate('/login');
     };
 
-    const canAccessUniMartStaffDashboard = ['staff', 'admin', 'management'].includes(user?.role);
+    const isPrivilegedUser = ['staff', 'admin', 'management'].includes(user?.role);
 
     // Module definitions with their dropdown content
-    const modules = [
+    const standardModules = [
         {
             name: 'Uni-Mart',
             path: '/unimart',
@@ -38,10 +38,7 @@ const Navbar = () => {
                 { label: 'Overview', path: '/unimart', description: 'Browse all services' },
                 { label: 'Canteen & Food', path: '/unimart/food', description: 'Order meals & snacks' },
                 { label: 'Stationery & Essentials', path: '/unimart/stationery', description: 'Study materials & supplies' },
-                { label: 'Urgent Print Requests', path: '/unimart/print', description: 'Quick printing services' },
-                ...(canAccessUniMartStaffDashboard
-                    ? [{ label: 'Staff Dashboard', path: '/unimart/staff/dashboard', description: 'Manage inventory and complaints' }]
-                    : [])
+                { label: 'Urgent Print Requests', path: '/unimart/print', description: 'Quick printing services' }
             ]
         },
         {
@@ -76,6 +73,22 @@ const Navbar = () => {
             ]
         }
     ];
+
+    const staffModules = [
+        {
+            name: 'Staff Dashboard',
+            path: '/unimart/staff/dashboard',
+            dropdown: [
+                {
+                    label: 'UniMart Operations',
+                    path: '/unimart/staff/dashboard',
+                    description: 'Manage inventory and complaints'
+                }
+            ]
+        }
+    ];
+
+    const modules = isPrivilegedUser ? staffModules : standardModules;
 
     const handleMouseEnter = (moduleName) => {
         if (dropdownTimeoutRef.current) {
@@ -263,24 +276,35 @@ const Navbar = () => {
                                                 </div>
                                             </div>
                                             <div className="space-y-1">
-                                                <Link
-                                                    to="/soulsync/profile"
-                                                    className="block px-6 py-3 text-base text-text-secondary hover:text-text hover:bg-soft-surface/80 transition-all duration-300"
-                                                >
-                                                    View Profile
-                                                </Link>
-                                                <Link
-                                                    to="/soulsync/connections"
-                                                    className="block px-6 py-3 text-base text-text-secondary hover:text-text hover:bg-soft-surface/80 transition-all duration-300"
-                                                >
-                                                    Connections
-                                                </Link>
-                                                <Link
-                                                    to="/soulsync/profile"
-                                                    className="block px-6 py-3 text-base text-text-secondary hover:text-text hover:bg-soft-surface/80 transition-all duration-300"
-                                                >
-                                                    Settings
-                                                </Link>
+                                                {isPrivilegedUser ? (
+                                                    <Link
+                                                        to="/unimart/staff/dashboard"
+                                                        className="block px-6 py-3 text-base text-text-secondary hover:text-text hover:bg-soft-surface/80 transition-all duration-300"
+                                                    >
+                                                        Staff Dashboard
+                                                    </Link>
+                                                ) : (
+                                                    <>
+                                                        <Link
+                                                            to="/soulsync/profile"
+                                                            className="block px-6 py-3 text-base text-text-secondary hover:text-text hover:bg-soft-surface/80 transition-all duration-300"
+                                                        >
+                                                            View Profile
+                                                        </Link>
+                                                        <Link
+                                                            to="/soulsync/connections"
+                                                            className="block px-6 py-3 text-base text-text-secondary hover:text-text hover:bg-soft-surface/80 transition-all duration-300"
+                                                        >
+                                                            Connections
+                                                        </Link>
+                                                        <Link
+                                                            to="/soulsync/profile"
+                                                            className="block px-6 py-3 text-base text-text-secondary hover:text-text hover:bg-soft-surface/80 transition-all duration-300"
+                                                        >
+                                                            Settings
+                                                        </Link>
+                                                    </>
+                                                )}
                                                 <button
                                                     onClick={handleLogout}
                                                     className="block w-full text-left px-6 py-3 text-base text-text-secondary hover:text-text hover:bg-soft-surface/80 transition-all duration-300 cursor-pointer"

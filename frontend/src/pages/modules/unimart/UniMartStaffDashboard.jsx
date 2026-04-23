@@ -273,8 +273,8 @@ const UniMartStaffDashboard = () => {
     return (
         <div className="min-h-screen bg-background text-text">
             <div className="p-6 md:p-12 lg:p-24 border-b border-border">
-                <Link to="/unimart" className="inline-flex items-center gap-2 text-primary hover:underline mb-6 font-bold">
-                    ← Back to Uni-Mart
+                <Link to="/unimart/staff/dashboard" className="inline-flex items-center gap-2 text-primary hover:underline mb-6 font-bold">
+                    ← Staff Dashboard Home
                 </Link>
 
                 <motion.div initial={{ opacity: 0, y: -12 }} animate={{ opacity: 1, y: 0 }}>

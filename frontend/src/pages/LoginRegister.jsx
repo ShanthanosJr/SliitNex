@@ -202,7 +202,7 @@ const LoginRegister = () => {
             dispatch(setCredentials({ user: data.user, token: data.token }));
             if (data.user?.themePrefs) dispatch(setTheme(data.user.themePrefs));
 
-            if (data.user?.role === 'staff') {
+            if (['staff', 'admin', 'management'].includes(data.user?.role)) {
                 navigate('/unimart/staff/dashboard');
             } else {
                 navigate('/');
