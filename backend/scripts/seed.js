@@ -1,6 +1,7 @@
 const mongoose = require('mongoose');
 const dotenv = require('dotenv');
 const User = require('../models/User');
+const AdminStaff = require('../models/AdminStaff');
 const Community = require('../models/Community');
 const Conversation = require('../models/Conversation');
 
@@ -13,8 +14,28 @@ mongoose.connect(process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/sliitnex'
 const seedData = async () => {
     try {
         await User.deleteMany();
+        await AdminStaff.deleteMany();
         await Community.deleteMany();
         await Conversation.deleteMany({ type: { $in: ['group', 'community'] } });
+
+        const adminStaffAccounts = [
+            {
+                username: 'unimart_admin',
+                password: 'admin123',
+                firstName: 'UniMart',
+                lastName: 'Admin',
+                role: 'admin'
+            },
+            {
+                username: 'unimart_staff',
+                password: 'staff123',
+                firstName: 'UniMart',
+                lastName: 'Staff',
+                role: 'staff'
+            }
+        ];
+
+        await AdminStaff.create(adminStaffAccounts);
 
         const users = [
             {
@@ -314,11 +335,14 @@ const seedData = async () => {
             await community.save();
         }
 
-        console.log(`Successfully seeded ${users.length} users and ${communities.length} communities to the database!`);
+        console.log(`Successfully seeded ${users.length} students, ${adminStaffAccounts.length} admin/staff accounts, and ${communities.length} communities to the database!`);
         console.log('\nLogin credentials for all users:');
         console.log('Email: it2300000X@my.sliit.lk (replace X with 1-10)');
         console.log('Password: password123');
         console.log('\nExample: Email: it23000001@my.sliit.lk, Password: password123');
+        console.log('\nAdmin/Staff credentials:');
+        console.log('Admin -> Username: unimart_admin, Password: admin123');
+        console.log('Staff -> Username: unimart_staff, Password: staff123');
 
         process.exit();
     } catch (error) {
