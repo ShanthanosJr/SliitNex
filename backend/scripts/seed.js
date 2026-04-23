@@ -1,11 +1,12 @@
 const mongoose = require('mongoose');
+const path = require('path');
 const dotenv = require('dotenv');
 const User = require('../models/User');
 const AdminStaff = require('../models/AdminStaff');
 const Community = require('../models/Community');
 const Conversation = require('../models/Conversation');
 
-dotenv.config();
+dotenv.config({ path: path.resolve(__dirname, '../.env') });
 
 mongoose.connect(process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/sliitnex')
     .then(() => console.log('MongoDB Connected'))

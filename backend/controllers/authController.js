@@ -129,34 +129,36 @@ const registerUser = async (req, res) => {
 // @access  Public
 const loginUser = async (req, res) => {
     try {
-        const { identity, password } = req.body;
+        const { identity, password, isAdminStaffLogin = false } = req.body;
         
         if (!identity || !password) {
             return res.status(400).json({ success: false, message: 'Identity and password are required' });
         }
 
-        // Check admin/staff table first (username based)
-        const adminStaff = await AdminStaff.findOne({
-            username: identity.toLowerCase()
-        }).select('+password');
+        if (isAdminStaffLogin) {
+            const adminStaff = await AdminStaff.findOne({
+                username: identity.toLowerCase()
+            }).select('+password');
 
-        if (adminStaff && (await adminStaff.matchPassword(password))) {
-            const account = {
-                _id: adminStaff._id,
-                username: adminStaff.username,
-                firstName: adminStaff.firstName,
-                lastName: adminStaff.lastName,
-                role: adminStaff.role
-            };
+            if (adminStaff && (await adminStaff.matchPassword(password))) {
+                const account = {
+                    _id: adminStaff._id,
+                    username: adminStaff.username,
+                    firstName: adminStaff.firstName,
+                    lastName: adminStaff.lastName,
+                    role: adminStaff.role
+                };
 
-            return res.json({
-                success: true,
-                user: account,
-                token: generateToken(adminStaff._id)
-            });
+                return res.json({
+                    success: true,
+                    user: account,
+                    token: generateToken(adminStaff._id)
+                });
+            }
+
+            return res.status(401).json({ success: false, message: 'Invalid admin/staff credentials.' });
         }
 
-        // Fallback: Find student user by username OR sliitId OR email
         const user = await User.findOne({
             $or: [
                 { username: identity },
@@ -169,14 +171,14 @@ const loginUser = async (req, res) => {
             const userObj = user.toObject();
             delete userObj.password;
 
-            res.json({
+            return res.json({
                 success: true,
                 user: userObj,
                 token: generateToken(user._id)
             });
-        } else {
-            res.status(401).json({ success: false, message: 'Invalid credentials. Please check your username/ID and password.' });
         }
+
+        return res.status(401).json({ success: false, message: 'Invalid credentials. Please check your username/ID and password.' });
     } catch (error) {
         res.status(500).json({ success: false, message: error.message });
     }

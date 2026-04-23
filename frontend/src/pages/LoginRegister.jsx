@@ -8,6 +8,7 @@ import { setTheme } from '../redux/slices/themeSlice';
 const LoginRegister = () => {
     const [isLogin, setIsLogin] = useState(true);
     const [step, setStep] = useState(1);
+    const [isAdminStaffLogin, setIsAdminStaffLogin] = useState(false);
     
     // Core Form State
     const [formData, setFormData] = useState({
@@ -152,7 +153,11 @@ const LoginRegister = () => {
             let data;
 
             if (isLogin) {
-                const payload = { ...formData };
+                const payload = {
+                    identity: formData.identity,
+                    password: formData.password,
+                    isAdminStaffLogin
+                };
                 const res = await fetch(endpoint, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
@@ -391,6 +396,16 @@ const LoginRegister = () => {
                                             <button type="button" className="text-[10px] text-text-muted hover:text-primary uppercase tracking-widest transition-colors font-bold">Forgot Password?</button>
                                         </div>
                                     </div>
+
+                                    <label className="flex items-center gap-3 text-sm text-text-secondary mt-2 cursor-pointer select-none">
+                                        <input
+                                            type="checkbox"
+                                            checked={isAdminStaffLogin}
+                                            onChange={(e) => setIsAdminStaffLogin(e.target.checked)}
+                                            className="h-4 w-4 accent-primary"
+                                        />
+                                        <span>Login as Admin/Staff</span>
+                                    </label>
 
                                     <button type="submit" disabled={loading} className="w-full mt-10 px-8 py-4 bg-primary text-background text-sm font-bold uppercase tracking-widest hover:shadow-strong transition-all duration-500 disabled:opacity-50 disabled:shadow-none">
                                         {loading ? 'Authenticating...' : 'Enter Ecosystem'}
