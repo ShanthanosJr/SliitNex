@@ -37,6 +37,8 @@ const fileFilter = (req, file, cb) => {
 };
 
 const upload = multer({ storage, fileFilter });
+const STAFF_ROLES = ['staff', 'admin', 'management'];
+const ALLOWED_CATEGORIES = ['food', 'stationery'];
 
 // ───────────────────────────────────────
 // 📦 INVENTORY ENDPOINTS
@@ -47,7 +49,7 @@ const upload = multer({ storage, fileFilter });
 // @access  Public
 router.get('/food', async (req, res) => {
     try {
-        const items = await Inventory.find({ category: 'food' });
+        const items = await Inventory.find({ category: 'food', isAvailable: { $ne: false } });
         res.json({ success: true, items });
     } catch (error) {
         res.status(500).json({ success: false, message: error.message });
@@ -59,7 +61,7 @@ router.get('/food', async (req, res) => {
 // @access  Public
 router.get('/stationery', async (req, res) => {
     try {
-        const items = await Inventory.find({ category: 'stationery' });
+        const items = await Inventory.find({ category: 'stationery', isAvailable: { $ne: false } });
         res.json({ success: true, items });
     } catch (error) {
         res.status(500).json({ success: false, message: error.message });
@@ -71,7 +73,7 @@ router.get('/stationery', async (req, res) => {
 // @access  Public
 router.get('/inventory', async (req, res) => {
     try {
-        const items = await Inventory.find({});
+        const items = await Inventory.find({ isAvailable: { $ne: false } });
         res.json({ success: true, items });
     } catch (error) {
         res.status(500).json({ success: false, message: error.message });
@@ -80,10 +82,10 @@ router.get('/inventory', async (req, res) => {
 
 // @desc    Add a new food item
 // @route   POST /api/unimart/food
-// @access  Public
-router.post('/food', async (req, res) => {
+// @access  Private - Staff/Admin/Management only
+router.post('/food', protect, checkRole(STAFF_ROLES), async (req, res) => {
     try {
-        const { name, description, price, stock, image } = req.body;
+        const { name, description, price, stock, image, isAvailable } = req.body;
 
         if (!name || price === undefined || stock === undefined) {
             return res.status(400).json({ 
@@ -97,6 +99,7 @@ router.post('/food', async (req, res) => {
             description: description || '',
             price,
             stock,
+            isAvailable: isAvailable !== undefined ? Boolean(isAvailable) : true,
             category: 'food',
             image: image || null
         });
@@ -113,10 +116,10 @@ router.post('/food', async (req, res) => {
 
 // @desc    Add a new stationery item
 // @route   POST /api/unimart/stationery
-// @access  Public
-router.post('/stationery', async (req, res) => {
+// @access  Private - Staff/Admin/Management only
+router.post('/stationery', protect, checkRole(STAFF_ROLES), async (req, res) => {
     try {
-        const { name, description, price, stock, image } = req.body;
+        const { name, description, price, stock, image, isAvailable } = req.body;
 
         if (!name || price === undefined || stock === undefined) {
             return res.status(400).json({ 
@@ -130,6 +133,7 @@ router.post('/stationery', async (req, res) => {
             description: description || '',
             price,
             stock,
+            isAvailable: isAvailable !== undefined ? Boolean(isAvailable) : true,
             category: 'stationery',
             image: image || null
         });
@@ -146,10 +150,10 @@ router.post('/stationery', async (req, res) => {
 
 // @desc    Add item to generic inventory endpoint
 // @route   POST /api/unimart/inventory
-// @access  Public
-router.post('/inventory', async (req, res) => {
+// @access  Private - Staff/Admin/Management only
+router.post('/inventory', protect, checkRole(STAFF_ROLES), async (req, res) => {
     try {
-        const { name, description, price, stock, category, image } = req.body;
+        const { name, description, price, stock, category, image, isAvailable } = req.body;
 
         if (!name || !category || price === undefined || stock === undefined) {
             return res.status(400).json({ 
@@ -158,7 +162,7 @@ router.post('/inventory', async (req, res) => {
             });
         }
 
-        if (!['food', 'stationery'].includes(category)) {
+        if (!ALLOWED_CATEGORIES.includes(category)) {
             return res.status(400).json({ 
                 success: false, 
                 message: 'category must be "food" or "stationery"' 
@@ -171,6 +175,7 @@ router.post('/inventory', async (req, res) => {
             price,
             stock,
             category,
+            isAvailable: isAvailable !== undefined ? Boolean(isAvailable) : true,
             image: image || null
         });
 
@@ -179,6 +184,194 @@ router.post('/inventory', async (req, res) => {
             message: 'Item added successfully',
             item 
         });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+});
+
+// @desc    Staff dashboard inventory view
+// @route   GET /api/unimart/staff/inventory
+// @access  Private - Staff/Admin/Management only
+router.get('/staff/inventory', protect, checkRole(STAFF_ROLES), async (req, res) => {
+    try {
+        const { category, availability } = req.query;
+        const filter = {};
+
+        if (category && ALLOWED_CATEGORIES.includes(category)) {
+            filter.category = category;
+        }
+
+        if (availability === 'available') {
+            filter.isAvailable = true;
+        }
+        if (availability === 'unavailable') {
+            filter.isAvailable = false;
+        }
+
+        const [items, totalItems, availableItems, unavailableItems, lowStockItems] = await Promise.all([
+            Inventory.find(filter).sort({ createdAt: -1 }),
+            Inventory.countDocuments({}),
+            Inventory.countDocuments({ isAvailable: true }),
+            Inventory.countDocuments({ isAvailable: false }),
+            Inventory.countDocuments({ stock: { $lte: 5 }, isAvailable: { $ne: false } })
+        ]);
+
+        res.json({
+            success: true,
+            items,
+            summary: {
+                totalItems,
+                availableItems,
+                unavailableItems,
+                lowStockItems
+            }
+        });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+});
+
+// @desc    Staff adds inventory item
+// @route   POST /api/unimart/staff/inventory
+// @access  Private - Staff/Admin/Management only
+router.post('/staff/inventory', protect, checkRole(STAFF_ROLES), async (req, res) => {
+    try {
+        const { name, description, price, stock, category, image, isAvailable } = req.body;
+
+        if (!name || !category || price === undefined || stock === undefined) {
+            return res.status(400).json({
+                success: false,
+                message: 'name, category, price, and stock are required'
+            });
+        }
+
+        if (!ALLOWED_CATEGORIES.includes(category)) {
+            return res.status(400).json({
+                success: false,
+                message: 'category must be "food" or "stationery"'
+            });
+        }
+
+        const item = await Inventory.create({
+            name,
+            description: description || '',
+            price,
+            stock,
+            category,
+            image: image || null,
+            isAvailable: isAvailable !== undefined ? Boolean(isAvailable) : true
+        });
+
+        res.status(201).json({ success: true, message: 'Item created successfully', item });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+});
+
+// @desc    Staff updates inventory item details
+// @route   PUT /api/unimart/staff/inventory/:itemId
+// @access  Private - Staff/Admin/Management only
+router.put('/staff/inventory/:itemId', protect, checkRole(STAFF_ROLES), async (req, res) => {
+    try {
+        const { name, description, price, stock, category, image, isAvailable } = req.body;
+
+        const update = {};
+        if (name !== undefined) update.name = name;
+        if (description !== undefined) update.description = description;
+        if (price !== undefined) update.price = price;
+        if (stock !== undefined) update.stock = stock;
+        if (image !== undefined) update.image = image;
+        if (isAvailable !== undefined) update.isAvailable = Boolean(isAvailable);
+
+        if (category !== undefined) {
+            if (!ALLOWED_CATEGORIES.includes(category)) {
+                return res.status(400).json({ success: false, message: 'Invalid category value' });
+            }
+            update.category = category;
+        }
+
+        const item = await Inventory.findByIdAndUpdate(
+            req.params.itemId,
+            update,
+            { new: true, runValidators: true }
+        );
+
+        if (!item) {
+            return res.status(404).json({ success: false, message: 'Item not found' });
+        }
+
+        res.json({ success: true, message: 'Item updated successfully', item });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+});
+
+// @desc    Staff toggles item availability
+// @route   PATCH /api/unimart/staff/inventory/:itemId/availability
+// @access  Private - Staff/Admin/Management only
+router.patch('/staff/inventory/:itemId/availability', protect, checkRole(STAFF_ROLES), async (req, res) => {
+    try {
+        const { isAvailable } = req.body;
+
+        if (typeof isAvailable !== 'boolean') {
+            return res.status(400).json({ success: false, message: 'isAvailable must be true or false' });
+        }
+
+        const item = await Inventory.findByIdAndUpdate(
+            req.params.itemId,
+            { isAvailable },
+            { new: true, runValidators: true }
+        );
+
+        if (!item) {
+            return res.status(404).json({ success: false, message: 'Item not found' });
+        }
+
+        res.json({ success: true, message: 'Availability updated successfully', item });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+});
+
+// @desc    Staff updates stock count
+// @route   PATCH /api/unimart/staff/inventory/:itemId/stock
+// @access  Private - Staff/Admin/Management only
+router.patch('/staff/inventory/:itemId/stock', protect, checkRole(STAFF_ROLES), async (req, res) => {
+    try {
+        const { stock } = req.body;
+
+        if (!Number.isInteger(stock) || stock < 0) {
+            return res.status(400).json({ success: false, message: 'stock must be a non-negative integer' });
+        }
+
+        const item = await Inventory.findByIdAndUpdate(
+            req.params.itemId,
+            { stock },
+            { new: true, runValidators: true }
+        );
+
+        if (!item) {
+            return res.status(404).json({ success: false, message: 'Item not found' });
+        }
+
+        res.json({ success: true, message: 'Stock updated successfully', item });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+});
+
+// @desc    Staff deletes an inventory item
+// @route   DELETE /api/unimart/staff/inventory/:itemId
+// @access  Private - Staff/Admin/Management only
+router.delete('/staff/inventory/:itemId', protect, checkRole(STAFF_ROLES), async (req, res) => {
+    try {
+        const item = await Inventory.findByIdAndDelete(req.params.itemId);
+
+        if (!item) {
+            return res.status(404).json({ success: false, message: 'Item not found' });
+        }
+
+        res.json({ success: true, message: 'Item deleted successfully' });
     } catch (error) {
         res.status(500).json({ success: false, message: error.message });
     }
@@ -203,6 +396,10 @@ router.post('/book', protect, async (req, res) => {
         const item = await Inventory.findById(itemId);
         if (!item) {
             return res.status(404).json({ success: false, message: 'Item not found' });
+        }
+
+        if (item.isAvailable === false) {
+            return res.status(400).json({ success: false, message: 'This item is currently unavailable' });
         }
 
         // Check stock availability
@@ -273,6 +470,10 @@ router.post('/book-cart', protect, async (req, res) => {
             const item = await Inventory.findById(cartItem.itemId);
             if (!item) {
                 return res.status(404).json({ success: false, message: `Item ${cartItem.itemName} not found` });
+            }
+
+            if (item.isAvailable === false) {
+                return res.status(400).json({ success: false, message: `${item.name} is currently unavailable` });
             }
 
             if (item.stock < cartItem.quantity) {

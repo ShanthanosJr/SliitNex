@@ -29,6 +29,20 @@ const ProtectedRoute = ({ children }) => {
   return isAuthenticated ? children : <Navigate to="/login" replace />;
 };
 
+const HomeRoute = () => {
+  const { isAuthenticated, user } = useSelector((state) => state.auth);
+
+  if (!isAuthenticated) {
+    return <Navigate to="/login" replace />;
+  }
+
+  if (user?.role === 'staff') {
+    return <Navigate to="/unimart/staff/dashboard" replace />;
+  }
+
+  return <Dashboard />;
+};
+
 function App() {
   const location = useLocation();
   const isFullWidthTheme = location.pathname.startsWith('/soulsync') || location.pathname.startsWith('/unimart') || location.pathname === '/' || location.pathname === '/login';
@@ -39,7 +53,7 @@ function App() {
       <main className={isFullWidthTheme ? "w-full" : "container mx-auto px-4 py-8"}>
         <Routes>
           <Route path="/login" element={<LoginRegister />} />
-          <Route path="/" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
+          <Route path="/" element={<HomeRoute />} />
           <Route path="/unimart/*" element={<ProtectedRoute><UniMart /></ProtectedRoute>} />
 
           <Route path="/marketplace" element={<ProtectedRoute><ListingsPage /></ProtectedRoute>} />

@@ -197,7 +197,11 @@ const LoginRegister = () => {
             dispatch(setCredentials({ user: data.user, token: data.token }));
             if (data.user?.themePrefs) dispatch(setTheme(data.user.themePrefs));
 
-            navigate('/');
+            if (data.user?.role === 'staff') {
+                navigate('/unimart/staff/dashboard');
+            } else {
+                navigate('/');
+            }
         } catch (err) {
             setError(err.message);
             // Only reset to step 1 for server-side validation errors (not network errors)

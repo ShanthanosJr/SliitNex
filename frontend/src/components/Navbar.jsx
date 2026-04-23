@@ -27,6 +27,8 @@ const Navbar = () => {
         navigate('/login');
     };
 
+    const canAccessUniMartStaffDashboard = ['staff', 'admin', 'management'].includes(user?.role);
+
     // Module definitions with their dropdown content
     const modules = [
         {
@@ -36,7 +38,10 @@ const Navbar = () => {
                 { label: 'Overview', path: '/unimart', description: 'Browse all services' },
                 { label: 'Canteen & Food', path: '/unimart/food', description: 'Order meals & snacks' },
                 { label: 'Stationery & Essentials', path: '/unimart/stationery', description: 'Study materials & supplies' },
-                { label: 'Urgent Print Requests', path: '/unimart/print', description: 'Quick printing services' }
+                { label: 'Urgent Print Requests', path: '/unimart/print', description: 'Quick printing services' },
+                ...(canAccessUniMartStaffDashboard
+                    ? [{ label: 'Staff Dashboard', path: '/unimart/staff/dashboard', description: 'Manage inventory and complaints' }]
+                    : [])
             ]
         },
         {

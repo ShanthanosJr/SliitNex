@@ -247,6 +247,178 @@ export const unimartAPI = {
             throw new Error(data.message || 'Failed to fetch item summary');
         }
         return data;
+    },
+
+    // ─── Staff Dashboard: Inventory & Complaints ───
+    async getStaffInventory(token, filters = {}) {
+        const query = new URLSearchParams();
+        if (filters.category && filters.category !== 'all') query.set('category', filters.category);
+        if (filters.availability && filters.availability !== 'all') query.set('availability', filters.availability);
+
+        const res = await fetch(`${API_BASE}/staff/inventory${query.toString() ? `?${query.toString()}` : ''}`, {
+            headers: {
+                'Authorization': `Bearer ${token}`
+            }
+        });
+
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+            throw new Error(data.message || 'Failed to fetch staff inventory');
+        }
+        return data;
+    },
+
+    async createStaffInventoryItem(payload, token) {
+        const res = await fetch(`${API_BASE}/staff/inventory`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${token}`
+            },
+            body: JSON.stringify(payload)
+        });
+
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+            throw new Error(data.message || 'Failed to create inventory item');
+        }
+        return data;
+    },
+
+    async updateStaffInventoryItem(itemId, payload, token) {
+        const res = await fetch(`${API_BASE}/staff/inventory/${itemId}`, {
+            method: 'PUT',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${token}`
+            },
+            body: JSON.stringify(payload)
+        });
+
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+            throw new Error(data.message || 'Failed to update inventory item');
+        }
+        return data;
+    },
+
+    async updateStaffInventoryAvailability(itemId, isAvailable, token) {
+        const res = await fetch(`${API_BASE}/staff/inventory/${itemId}/availability`, {
+            method: 'PATCH',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${token}`
+            },
+            body: JSON.stringify({ isAvailable })
+        });
+
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+            throw new Error(data.message || 'Failed to update availability');
+        }
+        return data;
+    },
+
+    async updateStaffInventoryStock(itemId, stock, token) {
+        const res = await fetch(`${API_BASE}/staff/inventory/${itemId}/stock`, {
+            method: 'PATCH',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${token}`
+            },
+            body: JSON.stringify({ stock })
+        });
+
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+            throw new Error(data.message || 'Failed to update stock');
+        }
+        return data;
+    },
+
+    async deleteStaffInventoryItem(itemId, token) {
+        const res = await fetch(`${API_BASE}/staff/inventory/${itemId}`, {
+            method: 'DELETE',
+            headers: {
+                'Authorization': `Bearer ${token}`
+            }
+        });
+
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+            throw new Error(data.message || 'Failed to delete item');
+        }
+        return data;
+    },
+
+    async getStaffComplaints(filters, token) {
+        const query = new URLSearchParams();
+        if (filters.status && filters.status !== 'all') query.set('status', filters.status);
+        if (filters.priority && filters.priority !== 'all') query.set('priority', filters.priority);
+        if (filters.category && filters.category !== 'all') query.set('category', filters.category);
+
+        const res = await fetch(`${API_BASE}/complaints/staff/all?${query.toString()}`, {
+            headers: {
+                'Authorization': `Bearer ${token}`
+            }
+        });
+
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+            throw new Error(data.message || 'Failed to fetch complaints');
+        }
+        return data;
+    },
+
+    async addComplaintNote(complaintId, note, token) {
+        const res = await fetch(`${API_BASE}/complaints/staff/${complaintId}/note`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${token}`
+            },
+            body: JSON.stringify({ note })
+        });
+
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+            throw new Error(data.message || 'Failed to add note');
+        }
+        return data;
+    },
+
+    async updateComplaintStatus(complaintId, status, priority, token) {
+        const res = await fetch(`${API_BASE}/complaints/staff/${complaintId}/status`, {
+            method: 'PUT',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${token}`
+            },
+            body: JSON.stringify({ status, priority })
+        });
+
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+            throw new Error(data.message || 'Failed to update complaint');
+        }
+        return data;
+    },
+
+    async resolveComplaint(complaintId, resolution, token) {
+        const res = await fetch(`${API_BASE}/complaints/staff/${complaintId}/resolve`, {
+            method: 'PUT',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${token}`
+            },
+            body: JSON.stringify({ resolution, status: 'resolved' })
+        });
+
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+            throw new Error(data.message || 'Failed to resolve complaint');
+        }
+        return data;
     }
 };
 
@@ -282,6 +454,18 @@ export const useUnimartAPI = () => {
         submitReview: (bookingId, itemId, rating, reviewText, category, cartItemIndex) =>
             unimartAPI.submitReview(bookingId, itemId, rating, reviewText, category, cartItemIndex, token),
         getItemReviews: (itemId) => unimartAPI.getItemReviews(itemId),
-        getItemSummary: (itemId) => unimartAPI.getItemSummary(itemId)
+        getItemSummary: (itemId) => unimartAPI.getItemSummary(itemId),
+
+        // Staff Dashboard
+        getStaffInventory: (filters) => unimartAPI.getStaffInventory(token, filters),
+        createStaffInventoryItem: (payload) => unimartAPI.createStaffInventoryItem(payload, token),
+        updateStaffInventoryItem: (itemId, payload) => unimartAPI.updateStaffInventoryItem(itemId, payload, token),
+        updateStaffInventoryAvailability: (itemId, isAvailable) => unimartAPI.updateStaffInventoryAvailability(itemId, isAvailable, token),
+        updateStaffInventoryStock: (itemId, stock) => unimartAPI.updateStaffInventoryStock(itemId, stock, token),
+        deleteStaffInventoryItem: (itemId) => unimartAPI.deleteStaffInventoryItem(itemId, token),
+        getStaffComplaints: (filters) => unimartAPI.getStaffComplaints(filters, token),
+        addComplaintNote: (complaintId, note) => unimartAPI.addComplaintNote(complaintId, note, token),
+        updateComplaintStatus: (complaintId, status, priority) => unimartAPI.updateComplaintStatus(complaintId, status, priority, token),
+        resolveComplaint: (complaintId, resolution) => unimartAPI.resolveComplaint(complaintId, resolution, token)
     }), [token]);
 };
