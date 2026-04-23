@@ -731,6 +731,56 @@ router.delete('/print/:printId', protect, async (req, res) => {
     }
 });
 
+// @desc    Update a pending print request
+// @route   PUT /api/unimart/print/:printId
+// @access  Private
+router.put('/print/:printId', protect, async (req, res) => {
+    try {
+        const { copies, type, pages, total } = req.body;
+
+        const printRequest = await PrintRequest.findOne({ 
+            printId: req.params.printId, 
+            userId: req.user._id 
+        });
+
+        if (!printRequest) {
+            return res.status(404).json({ success: false, message: 'Print request not found' });
+        }
+
+        // Only allow updates if status is pending
+        if (printRequest.status !== 'pending') {
+            return res.status(400).json({ 
+                success: false, 
+                message: `Cannot update print request with status: ${printRequest.status}` 
+            });
+        }
+
+        // Update the print request
+        if (copies !== undefined) printRequest.copies = copies;
+        if (type !== undefined) printRequest.printType = type;
+        if (pages !== undefined) printRequest.pages = pages;
+        if (total !== undefined) printRequest.total = total;
+
+        await printRequest.save();
+
+        res.json({
+            success: true,
+            message: 'Print request updated successfully',
+            printRequest: {
+                printId: printRequest.printId,
+                fileName: printRequest.fileName,
+                copies: printRequest.copies,
+                type: printRequest.printType,
+                pages: printRequest.pages,
+                total: printRequest.total,
+                status: printRequest.status
+            }
+        });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+});
+
 // ───────────────────────────────────────
 // ⭐ REVIEW & RATING ENDPOINTS
 // ───────────────────────────────────────

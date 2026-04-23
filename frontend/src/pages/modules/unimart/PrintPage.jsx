@@ -23,6 +23,12 @@ const PrintPage = () => {
     const [printLoading, setPrintLoading] = useState(false);
     const [showCancelConfirm, setShowCancelConfirm] = useState(false);
     const [cancellingPrintId, setCancellingPrintId] = useState(null);
+    const [editingPrintId, setEditingPrintId] = useState(null);
+    const [editCopies, setEditCopies] = useState(1);
+    const [editPrintType, setEditPrintType] = useState('bw');
+    const [editPageStart, setEditPageStart] = useState(1);
+    const [editPageEnd, setEditPageEnd] = useState(1);
+    const [editTotalCost, setEditTotalCost] = useState(0);
 
     // Fetch user's print requests on mount
     useEffect(() => {
@@ -54,6 +60,16 @@ const PrintPage = () => {
 
         calculateCost();
     }, [pageStart, pageEnd, printType, copies, api]);
+
+    // Calculate edit cost when edit parameters change
+    useEffect(() => {
+        if (editingPrintId) {
+            const numPages = Math.max(1, editPageEnd - editPageStart + 1);
+            if (numPages && editCopies) {
+                calculateEditCost(numPages, editPrintType, editCopies);
+            }
+        }
+    }, [editPageStart, editPageEnd, editPrintType, editCopies, editingPrintId]);
 
     const handleFileUpload = async (file) => {
         try {
@@ -126,6 +142,55 @@ const PrintPage = () => {
             dispatch(setError(err.message));
             setShowCancelConfirm(false);
             setCancellingPrintId(null);
+        }
+    };
+
+    const handleStartEditPrintRequest = (request) => {
+        setEditingPrintId(request.printId);
+        setEditCopies(request.copies);
+        setEditPrintType(request.printType);
+        setEditPageStart(1);
+        setEditPageEnd(request.pages);
+        calculateEditCost(request.pages, request.printType, request.copies);
+    };
+
+    const calculateEditCost = async (pages, type, copiesNum) => {
+        try {
+            const response = await api.calculatePrintCost(pages, type, copiesNum);
+            setEditTotalCost(response.total);
+        } catch (err) {
+            console.error('Cost calculation error:', err);
+        }
+    };
+
+    const handleConfirmEditPrintRequest = async () => {
+        if (editPageEnd < editPageStart) {
+            dispatch(setError('End page must be greater than or equal to start page'));
+            return;
+        }
+
+        try {
+            setPrintLoading(true);
+            const numPages = editPageEnd - editPageStart + 1;
+            
+            const response = await api.updatePrintRequest(
+                editingPrintId,
+                editCopies,
+                editPrintType,
+                numPages,
+                editTotalCost
+            );
+
+            // Refresh print requests
+            const printRequestsResponse = await api.getPrintRequests();
+            dispatch(setPrintRequests(printRequestsResponse.printRequests));
+            
+            dispatch(setError(null));
+            setEditingPrintId(null);
+        } catch (err) {
+            dispatch(setError(err.message));
+        } finally {
+            setPrintLoading(false);
         }
     };
 
@@ -340,12 +405,20 @@ const PrintPage = () => {
                                             📥 Receipt PDF
                                         </button>
                                         {request.status === 'pending' && (
-                                            <button
-                                                onClick={() => handleCancelPrintRequest(request.printId)}
-                                                className="flex-1 py-2 px-3 border border-red-500 text-red-500 rounded font-semibold text-sm hover:bg-red-500/10 transition"
-                                            >
-                                                ✕ Cancel
-                                            </button>
+                                            <>
+                                                <button
+                                                    onClick={() => handleStartEditPrintRequest(request)}
+                                                    className="flex-1 py-2 px-3 border border-primary text-primary rounded font-semibold text-sm hover:bg-primary/10 transition"
+                                                >
+                                                    ✎ Edit
+                                                </button>
+                                                <button
+                                                    onClick={() => handleCancelPrintRequest(request.printId)}
+                                                    className="flex-1 py-2 px-3 border border-red-500 text-red-500 rounded font-semibold text-sm hover:bg-red-500/10 transition"
+                                                >
+                                                    ✕ Cancel
+                                                </button>
+                                            </>
                                         )}
                                     </div>
                                 </motion.div>
@@ -403,6 +476,130 @@ const PrintPage = () => {
                             >
                                 Cancel Request
                             </button>
+                        </div>
+                    </motion.div>
+                </div>
+            )}
+
+            {/* Edit Print Request Modal */}
+            {editingPrintId && (
+                <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 overflow-y-auto">
+                    <motion.div
+                        initial={{ opacity: 0, scale: 0.9 }}
+                        animate={{ opacity: 1, scale: 1 }}
+                        className="bg-surface border border-border rounded-xl p-8 w-full max-w-md shadow-strong my-8"
+                    >
+                        <h2 className="text-2xl font-bold text-text mb-6">Edit Print Request</h2>
+                        
+                        <div className="space-y-6">
+                            {/* Page Range */}
+                            <div className="grid grid-cols-2 gap-4">
+                                <div>
+                                    <label className="block text-text font-bold mb-2">Start Page</label>
+                                    <input
+                                        type="number"
+                                        min="1"
+                                        value={editPageStart}
+                                        onChange={(e) => setEditPageStart(Math.max(1, parseInt(e.target.value) || 1))}
+                                        className="w-full bg-background border border-border rounded px-3 py-2 text-text"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-text font-bold mb-2">End Page</label>
+                                    <input
+                                        type="number"
+                                        min="1"
+                                        value={editPageEnd}
+                                        onChange={(e) => setEditPageEnd(Math.max(editPageStart, parseInt(e.target.value) || 1))}
+                                        className="w-full bg-background border border-border rounded px-3 py-2 text-text"
+                                    />
+                                </div>
+                            </div>
+
+                            {/* Print Type */}
+                            <div>
+                                <label className="block text-text font-bold mb-2">Print Type</label>
+                                <div className="flex gap-2">
+                                    <button
+                                        onClick={() => setEditPrintType('bw')}
+                                        className={`flex-1 py-2 rounded font-bold transition text-sm ${
+                                            editPrintType === 'bw'
+                                                ? 'bg-primary text-background'
+                                                : 'border border-border text-text hover:bg-hover'
+                                        }`}
+                                    >
+                                        ⬜ B&W
+                                    </button>
+                                    <button
+                                        onClick={() => setEditPrintType('color')}
+                                        className={`flex-1 py-2 rounded font-bold transition text-sm ${
+                                            editPrintType === 'color'
+                                                ? 'bg-primary text-background'
+                                                : 'border border-border text-text hover:bg-hover'
+                                        }`}
+                                    >
+                                        🌈 Color
+                                    </button>
+                                </div>
+                            </div>
+
+                            {/* Copies */}
+                            <div>
+                                <label className="block text-text font-bold mb-2">Number of Copies</label>
+                                <div className="flex items-center gap-2">
+                                    <button
+                                        onClick={() => setEditCopies(Math.max(1, editCopies - 1))}
+                                        className="bg-hover text-text w-10 h-10 rounded font-bold hover:opacity-80 text-sm"
+                                    >
+                                        −
+                                    </button>
+                                    <input
+                                        type="number"
+                                        min="1"
+                                        value={editCopies}
+                                        onChange={(e) => setEditCopies(Math.max(1, parseInt(e.target.value) || 1))}
+                                        className="flex-1 bg-background border border-border rounded px-3 py-2 text-text text-center text-sm"
+                                    />
+                                    <button
+                                        onClick={() => setEditCopies(editCopies + 1)}
+                                        className="bg-hover text-text w-10 h-10 rounded font-bold hover:opacity-80 text-sm"
+                                    >
+                                        +
+                                    </button>
+                                </div>
+                            </div>
+
+                            {/* Cost Breakdown */}
+                            <div className="p-4 bg-soft-surface border border-border rounded">
+                                <div className="flex justify-between text-sm mb-2">
+                                    <span className="text-text-secondary">Pages: {editPageStart}-{editPageEnd} ({Math.max(1, editPageEnd - editPageStart + 1)})</span>
+                                    <span className="text-text-secondary">Rs. {Math.max(1, editPageEnd - editPageStart + 1) * (editPrintType === 'bw' ? 5 : 20)}</span>
+                                </div>
+                                <div className="flex justify-between text-sm pb-2 border-b border-border mb-2">
+                                    <span className="text-text-secondary">Copies: {editCopies}×</span>
+                                </div>
+                                <div className="flex justify-between font-bold text-text">
+                                    <span>Total Cost</span>
+                                    <span className="text-primary">Rs. {editTotalCost}</span>
+                                </div>
+                            </div>
+
+                            {/* Actions */}
+                            <div className="flex gap-2">
+                                <button
+                                    onClick={() => setEditingPrintId(null)}
+                                    className="flex-1 border border-border text-text py-2 rounded font-bold hover:bg-hover transition"
+                                >
+                                    Cancel
+                                </button>
+                                <button
+                                    onClick={handleConfirmEditPrintRequest}
+                                    disabled={printLoading}
+                                    className="flex-1 bg-primary text-background py-2 rounded font-bold hover:opacity-90 disabled:opacity-50 transition"
+                                >
+                                    {printLoading ? 'Updating...' : 'Update'}
+                                </button>
+                            </div>
                         </div>
                     </motion.div>
                 </div>
