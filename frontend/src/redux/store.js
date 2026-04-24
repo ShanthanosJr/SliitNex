@@ -17,8 +17,7 @@ export const store = configureStore({
         soulSync: soulSyncReducer,
         uniMart: uniMartReducer,
         marketplace: marketplaceReducer,
-        soulSyncFeed: soulSyncFeedReducer,
-        uniMart: uniMartReducer
+        soulSyncFeed: soulSyncFeedReducer
     }
 });
 
