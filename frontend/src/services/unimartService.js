@@ -249,6 +249,42 @@ export const unimartAPI = {
         return data;
     },
 
+    async getStaffReviews(filters, token) {
+        const query = new URLSearchParams();
+        if (filters.category && filters.category !== 'all') query.set('category', filters.category);
+        if (filters.rating && filters.rating !== 'all') query.set('rating', filters.rating);
+        if (filters.reply && filters.reply !== 'all') query.set('reply', filters.reply);
+
+        const res = await fetch(`${API_BASE}/reviews/staff/all${query.toString() ? `?${query.toString()}` : ''}`, {
+            headers: {
+                'Authorization': `Bearer ${token}`
+            }
+        });
+
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+            throw new Error(data.message || 'Failed to fetch staff reviews');
+        }
+        return data;
+    },
+
+    async replyToReview(reviewId, message, token) {
+        const res = await fetch(`${API_BASE}/reviews/staff/${reviewId}/reply`, {
+            method: 'PUT',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${token}`
+            },
+            body: JSON.stringify({ message })
+        });
+
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+            throw new Error(data.message || 'Failed to save review reply');
+        }
+        return data;
+    },
+
     // ─── Staff Dashboard: Inventory & Complaints ───
     async getStaffInventory(token, filters = {}) {
         const query = new URLSearchParams();
@@ -455,6 +491,8 @@ export const useUnimartAPI = () => {
             unimartAPI.submitReview(bookingId, itemId, rating, reviewText, category, cartItemIndex, token),
         getItemReviews: (itemId) => unimartAPI.getItemReviews(itemId),
         getItemSummary: (itemId) => unimartAPI.getItemSummary(itemId),
+        getStaffReviews: (filters) => unimartAPI.getStaffReviews(filters, token),
+        replyToReview: (reviewId, message) => unimartAPI.replyToReview(reviewId, message, token),
 
         // Staff Dashboard
         getStaffInventory: (filters) => unimartAPI.getStaffInventory(token, filters),

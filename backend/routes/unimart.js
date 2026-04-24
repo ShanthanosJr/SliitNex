@@ -1168,6 +1168,124 @@ router.post('/reviews', protect, async (req, res) => {
     }
 });
 
+// @desc    Get reviews for staff dashboard
+// @route   GET /api/unimart/reviews/staff/all
+// @access  Private - Staff/Admin/Management only
+router.get('/reviews/staff/all', protect, checkRole(STAFF_ROLES), async (req, res) => {
+    try {
+        const { category, rating, reply } = req.query;
+        const scopedCategory = getScopedCategoryForStaff(req.user);
+        const filter = {};
+
+        if (scopedCategory) {
+            filter.category = scopedCategory;
+        } else if (category && ALLOWED_CATEGORIES.includes(category)) {
+            filter.category = category;
+        }
+
+        if (rating) {
+            const numericRating = Number(rating);
+            if (Number.isInteger(numericRating) && numericRating >= 1 && numericRating <= 5) {
+                filter.rating = numericRating;
+            }
+        }
+
+        if (reply === 'replied') {
+            filter['staffReply.message'] = { $exists: true, $ne: '' };
+        }
+
+        if (reply === 'not_replied') {
+            filter.$or = [
+                { staffReply: { $exists: false } },
+                { 'staffReply.message': { $exists: false } },
+                { 'staffReply.message': '' }
+            ];
+        }
+
+        const reviews = await Review.find(filter)
+            .populate('itemId', 'name category image')
+            .populate('userId', 'username firstName lastName')
+            .sort({ createdAt: -1 });
+
+        res.json({
+            success: true,
+            reviews: reviews.map((review) => ({
+                _id: review._id,
+                itemId: review.itemId,
+                userId: review.userId,
+                category: review.category,
+                rating: review.rating,
+                reviewText: review.reviewText,
+                createdAt: review.createdAt,
+                staffReply: {
+                    message: review.staffReply?.message || '',
+                    repliedByName: review.staffReply?.repliedByName || '',
+                    repliedAt: review.staffReply?.repliedAt || null,
+                    updatedAt: review.staffReply?.updatedAt || null
+                }
+            }))
+        });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+});
+
+// @desc    Add or update staff reply for a review
+// @route   PUT /api/unimart/reviews/staff/:reviewId/reply
+// @access  Private - Staff/Admin/Management only
+router.put('/reviews/staff/:reviewId/reply', protect, checkRole(STAFF_ROLES), async (req, res) => {
+    try {
+        const { message } = req.body;
+
+        if (!message || !message.trim()) {
+            return res.status(400).json({ success: false, message: 'Reply message is required' });
+        }
+
+        if (message.trim().length > 500) {
+            return res.status(400).json({ success: false, message: 'Reply must be less than 500 characters' });
+        }
+
+        const review = await Review.findById(req.params.reviewId);
+        if (!review) {
+            return res.status(404).json({ success: false, message: 'Review not found' });
+        }
+
+        if (!ensureStaffItemAccess(req.user, review.category)) {
+            return res.status(403).json({ success: false, message: 'Not allowed to reply to this review' });
+        }
+
+        const now = new Date();
+        const trimmedMessage = message.trim();
+        const replierName = `${req.user.firstName || ''} ${req.user.lastName || ''}`.trim() || req.user.username || 'Staff';
+
+        review.staffReply = {
+            message: trimmedMessage,
+            repliedBy: req.user._id,
+            repliedByName: replierName,
+            repliedAt: review.staffReply?.repliedAt || now,
+            updatedAt: now
+        };
+
+        await review.save();
+
+        res.json({
+            success: true,
+            message: 'Review reply saved successfully',
+            review: {
+                _id: review._id,
+                staffReply: {
+                    message: review.staffReply.message,
+                    repliedByName: review.staffReply.repliedByName,
+                    repliedAt: review.staffReply.repliedAt,
+                    updatedAt: review.staffReply.updatedAt
+                }
+            }
+        });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+});
+
 // @desc    Get all reviews for an item
 // @route   GET /api/unimart/items/:itemId/reviews
 // @access  Public
@@ -1186,7 +1304,13 @@ router.get('/items/:itemId/reviews', async (req, res) => {
                 rating: r.rating,
                 reviewText: r.reviewText,
                 userName: r.userId.username,
-                createdAt: r.createdAt
+                createdAt: r.createdAt,
+                staffReply: {
+                    message: r.staffReply?.message || '',
+                    repliedByName: r.staffReply?.repliedByName || '',
+                    repliedAt: r.staffReply?.repliedAt || null,
+                    updatedAt: r.staffReply?.updatedAt || null
+                }
             }))
         });
     } catch (error) {

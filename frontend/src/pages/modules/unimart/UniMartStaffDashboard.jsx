@@ -21,9 +21,11 @@ const UniMartStaffDashboard = ({ dashboardType = 'canteen' }) => {
         lowStockItems: 0
     });
     const [complaints, setComplaints] = useState([]);
+    const [reviews, setReviews] = useState([]);
 
     const [inventoryFilters, setInventoryFilters] = useState({ category: enforcedCategory, availability: 'all' });
     const [complaintFilters, setComplaintFilters] = useState({ status: 'pending', priority: 'all', category: enforcedCategory });
+    const [reviewFilters, setReviewFilters] = useState({ category: enforcedCategory, rating: 'all', reply: 'all' });
 
     const [itemForm, setItemForm] = useState({
         name: '',
@@ -39,9 +41,11 @@ const UniMartStaffDashboard = ({ dashboardType = 'canteen' }) => {
     const [selectedComplaintId, setSelectedComplaintId] = useState(null);
     const [noteText, setNoteText] = useState('');
     const [resolutionText, setResolutionText] = useState('');
+    const [reviewReplyDrafts, setReviewReplyDrafts] = useState({});
 
     const [loadingInventory, setLoadingInventory] = useState(true);
     const [loadingComplaints, setLoadingComplaints] = useState(true);
+    const [loadingReviews, setLoadingReviews] = useState(true);
     const [processingAction, setProcessingAction] = useState(false);
     const [error, setError] = useState('');
     const [success, setSuccess] = useState('');
@@ -62,6 +66,7 @@ const UniMartStaffDashboard = ({ dashboardType = 'canteen' }) => {
     useEffect(() => {
         setInventoryFilters((prev) => ({ ...prev, category: enforcedCategory }));
         setComplaintFilters((prev) => ({ ...prev, category: enforcedCategory }));
+        setReviewFilters((prev) => ({ ...prev, category: enforcedCategory }));
         setItemForm((prev) => ({ ...prev, category: enforcedCategory }));
     }, [enforcedCategory]);
 
@@ -113,6 +118,29 @@ const UniMartStaffDashboard = ({ dashboardType = 'canteen' }) => {
         }
     };
 
+    const loadReviews = async () => {
+        try {
+            setLoadingReviews(true);
+            const data = await api.getStaffReviews(reviewFilters);
+            const reviewList = data.reviews || [];
+            setReviews(reviewList);
+
+            setReviewReplyDrafts((prev) => {
+                const next = { ...prev };
+                reviewList.forEach((review) => {
+                    if (next[review._id] === undefined) {
+                        next[review._id] = review.staffReply?.message || '';
+                    }
+                });
+                return next;
+            });
+        } catch (err) {
+            setError(err.message || 'Failed to load reviews');
+        } finally {
+            setLoadingReviews(false);
+        }
+    };
+
     useEffect(() => {
         if (isStaff) {
             loadInventory();
@@ -124,6 +152,12 @@ const UniMartStaffDashboard = ({ dashboardType = 'canteen' }) => {
             loadComplaints();
         }
     }, [complaintFilters, isStaff]);
+
+    useEffect(() => {
+        if (isStaff) {
+            loadReviews();
+        }
+    }, [reviewFilters, isStaff]);
 
     if (!isStaff) {
         return <Navigate to="/" replace />;
@@ -279,6 +313,27 @@ const UniMartStaffDashboard = ({ dashboardType = 'canteen' }) => {
             await loadComplaints();
         } catch (err) {
             setError(err.message || 'Failed to resolve complaint');
+        } finally {
+            setProcessingAction(false);
+        }
+    };
+
+    const handleReviewReply = async (reviewId) => {
+        clearStatus();
+        const message = (reviewReplyDrafts[reviewId] || '').trim();
+
+        if (!message) {
+            setError('Please enter a reply before saving');
+            return;
+        }
+
+        try {
+            setProcessingAction(true);
+            await api.replyToReview(reviewId, message);
+            setSuccess('Review reply saved successfully');
+            await loadReviews();
+        } catch (err) {
+            setError(err.message || 'Failed to save review reply');
         } finally {
             setProcessingAction(false);
         }
@@ -607,6 +662,101 @@ const UniMartStaffDashboard = ({ dashboardType = 'canteen' }) => {
                             </div>
                         )}
                     </div>
+                </section>
+
+                <section className="border border-border bg-soft-surface rounded-xl p-6 space-y-5">
+                    <div className="flex flex-wrap gap-3 justify-between items-center">
+                        <h2 className="text-2xl font-bold text-text">{dashboardMeta.sectionLabel} Item Reviews</h2>
+                        <div className="flex gap-2">
+                            <select
+                                value={reviewFilters.rating}
+                                onChange={(e) => setReviewFilters((prev) => ({ ...prev, rating: e.target.value }))}
+                                className="bg-background border border-border rounded px-3 py-2 text-sm text-text"
+                            >
+                                <option value="all">All Ratings</option>
+                                <option value="5">5 Stars</option>
+                                <option value="4">4 Stars</option>
+                                <option value="3">3 Stars</option>
+                                <option value="2">2 Stars</option>
+                                <option value="1">1 Star</option>
+                            </select>
+                            <select
+                                value={reviewFilters.reply}
+                                onChange={(e) => setReviewFilters((prev) => ({ ...prev, reply: e.target.value }))}
+                                className="bg-background border border-border rounded px-3 py-2 text-sm text-text"
+                            >
+                                <option value="all">All Replies</option>
+                                <option value="replied">Replied</option>
+                                <option value="not_replied">Not Replied</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    {loadingReviews ? (
+                        <p className="text-text-muted">Loading reviews...</p>
+                    ) : reviews.length === 0 ? (
+                        <p className="text-text-muted">No reviews found for selected filters.</p>
+                    ) : (
+                        <div className="space-y-4 max-h-[680px] overflow-y-auto pr-1">
+                            {reviews.map((review) => {
+                                const hasReply = !!review.staffReply?.message;
+                                const reviewerName = review.userId?.firstName
+                                    ? `${review.userId.firstName} ${review.userId?.lastName || ''}`.trim()
+                                    : review.userId?.username || 'Student';
+
+                                return (
+                                    <div key={review._id} className="border border-border rounded-xl p-4 bg-background space-y-3">
+                                        <div className="flex flex-wrap items-start justify-between gap-3">
+                                            <div>
+                                                <p className="font-semibold text-text">{review.itemId?.name || 'Item'}</p>
+                                                <p className="text-xs uppercase tracking-widest text-text-secondary mt-1">
+                                                    {review.category}
+                                                </p>
+                                            </div>
+                                            <span className={`px-2 py-1 rounded text-xs font-bold ${hasReply ? 'bg-green-500/10 text-green-700' : 'bg-orange-500/10 text-orange-700'}`}>
+                                                {hasReply ? 'REPLIED' : 'PENDING REPLY'}
+                                            </span>
+                                        </div>
+
+                                        <div className="text-sm text-text-secondary">
+                                            <p className="font-medium">{reviewerName}</p>
+                                            <p className="mt-1 text-amber-600">{'★'.repeat(Math.max(0, Math.min(5, review.rating || 0)))}{'☆'.repeat(Math.max(0, 5 - (review.rating || 0)))}</p>
+                                            <p className="mt-2 text-text">{review.reviewText || 'No written comment provided.'}</p>
+                                        </div>
+
+                                        {hasReply && (
+                                            <div className="border border-border rounded p-3 bg-soft-surface">
+                                                <p className="text-xs uppercase tracking-widest text-text-secondary">Current Staff Reply</p>
+                                                <p className="text-sm text-text mt-1">{review.staffReply.message}</p>
+                                                <p className="text-xs text-text-muted mt-2">
+                                                    By {review.staffReply.repliedByName || 'Staff'}
+                                                </p>
+                                            </div>
+                                        )}
+
+                                        <div className="space-y-2">
+                                            <label className="text-xs uppercase tracking-widest text-text-secondary">Reply to Review</label>
+                                            <textarea
+                                                rows="3"
+                                                maxLength="500"
+                                                value={reviewReplyDrafts[review._id] ?? ''}
+                                                onChange={(e) => setReviewReplyDrafts((prev) => ({ ...prev, [review._id]: e.target.value }))}
+                                                placeholder="Write a helpful response to the student"
+                                                className="w-full bg-soft-surface border border-border rounded px-3 py-2 text-sm text-text"
+                                            />
+                                            <button
+                                                onClick={() => handleReviewReply(review._id)}
+                                                disabled={processingAction || !(reviewReplyDrafts[review._id] || '').trim()}
+                                                className="px-4 py-2 bg-primary text-background rounded text-sm font-semibold hover:opacity-90 transition disabled:opacity-50"
+                                            >
+                                                {hasReply ? 'Update Reply' : 'Send Reply'}
+                                            </button>
+                                        </div>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    )}
                 </section>
             </div>
         </div>
