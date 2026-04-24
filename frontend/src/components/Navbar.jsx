@@ -6,6 +6,7 @@ import { logout } from '../redux/slices/authSlice';
 import NotificationHub from './NotificationHub';
 import Badge from './Badge';
 import { useNotifications } from '../hooks/useNotifications';
+import { getStaffDashboardPath, isPrivilegedUser as isPrivilegedRole } from '../utils/staffDashboard';
 
 const Navbar = () => {
     const [activeDropdown, setActiveDropdown] = useState(null);
@@ -27,7 +28,9 @@ const Navbar = () => {
         navigate('/login');
     };
 
-    const isPrivilegedUser = ['staff', 'admin', 'management'].includes(user?.role);
+    const isPrivilegedUser = isPrivilegedRole(user);
+    const staffDashboardPath = getStaffDashboardPath(user);
+    const staffDashboardLabel = user?.department === 'stationery' ? 'Stationery Dashboard' : 'Canteen Dashboard';
 
     // Module definitions with their dropdown content
     const standardModules = [
@@ -76,12 +79,12 @@ const Navbar = () => {
 
     const staffModules = [
         {
-            name: 'Staff Dashboard',
-            path: '/unimart/staff/dashboard',
+            name: staffDashboardLabel,
+            path: staffDashboardPath,
             dropdown: [
                 {
-                    label: 'UniMart Operations',
-                    path: '/unimart/staff/dashboard',
+                    label: `Open ${staffDashboardLabel}`,
+                    path: staffDashboardPath,
                     description: 'Manage inventory and complaints'
                 }
             ]
@@ -278,10 +281,10 @@ const Navbar = () => {
                                             <div className="space-y-1">
                                                 {isPrivilegedUser ? (
                                                     <Link
-                                                        to="/unimart/staff/dashboard"
+                                                        to={staffDashboardPath}
                                                         className="block px-6 py-3 text-base text-text-secondary hover:text-text hover:bg-soft-surface/80 transition-all duration-300"
                                                     >
-                                                        Staff Dashboard
+                                                        {staffDashboardLabel}
                                                     </Link>
                                                 ) : (
                                                     <>

@@ -29,6 +29,13 @@ const AdminStaffSchema = new mongoose.Schema({
         type: String,
         enum: ['staff', 'admin', 'management'],
         default: 'staff'
+    },
+    department: {
+        type: String,
+        enum: ['canteen', 'stationery'],
+        required: function () {
+            return this.role === 'staff';
+        }
     }
 }, { timestamps: true });
 

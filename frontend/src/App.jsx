@@ -7,7 +7,8 @@ import LoginRegister from './pages/LoginRegister';
 import Dashboard from './pages/Dashboard';
 
 import UniMart from './pages/modules/UniMart';
-import UniMartStaffDashboard from './pages/modules/unimart/UniMartStaffDashboard';
+import UniMartCanteenStaffDashboard from './pages/modules/unimart/UniMartCanteenStaffDashboard';
+import UniMartStationeryStaffDashboard from './pages/modules/unimart/UniMartStationeryStaffDashboard';
 import Marketplace from './pages/modules/Marketplace';
 import ListingsPage from './pages/modules/ListingsPage';
 import ItemDetailPage from './pages/modules/ItemDetailPage';
@@ -24,10 +25,7 @@ import ChatPage from './pages/soulsync/ChatPage';
 import ProfileEditPage from './pages/soulsync/ProfileEditPage';
 import SoulSyncMusicPage from './pages/soulsync/SoulSyncMusicPage';
 import NexiaPage from './pages/soulsync/NexiaPage';
-
-const PRIVILEGED_ROLES = ['staff', 'admin', 'management'];
-
-const isPrivilegedUser = (user) => PRIVILEGED_ROLES.includes(user?.role);
+import { getStaffDashboardPath, getStaffDepartment, isPrivilegedUser } from './utils/staffDashboard';
 
 const StandardUserRoute = ({ children }) => {
   const { isAuthenticated, user } = useSelector((state) => state.auth);
@@ -37,13 +35,13 @@ const StandardUserRoute = ({ children }) => {
   }
 
   if (isPrivilegedUser(user)) {
-    return <Navigate to="/unimart/staff/dashboard" replace />;
+    return <Navigate to={getStaffDashboardPath(user)} replace />;
   }
 
   return children;
 };
 
-const PrivilegedDashboardRoute = ({ children }) => {
+const PrivilegedDashboardRoute = ({ children, dashboardType }) => {
   const { isAuthenticated, user } = useSelector((state) => state.auth);
 
   if (!isAuthenticated) {
@@ -54,7 +52,25 @@ const PrivilegedDashboardRoute = ({ children }) => {
     return <Navigate to="/" replace />;
   }
 
+  if (user?.role === 'staff' && getStaffDepartment(user) !== dashboardType) {
+    return <Navigate to={getStaffDashboardPath(user)} replace />;
+  }
+
   return children;
+};
+
+const PrivilegedDefaultRoute = () => {
+  const { isAuthenticated, user } = useSelector((state) => state.auth);
+
+  if (!isAuthenticated) {
+    return <Navigate to="/login" replace />;
+  }
+
+  if (!isPrivilegedUser(user)) {
+    return <Navigate to="/" replace />;
+  }
+
+  return <Navigate to={getStaffDashboardPath(user)} replace />;
 };
 
 const HomeRoute = () => {
@@ -65,7 +81,7 @@ const HomeRoute = () => {
   }
 
   if (isPrivilegedUser(user)) {
-    return <Navigate to="/unimart/staff/dashboard" replace />;
+    return <Navigate to={getStaffDashboardPath(user)} replace />;
   }
 
   return <Dashboard />;
@@ -82,7 +98,9 @@ function App() {
         <Routes>
           <Route path="/login" element={<LoginRegister />} />
           <Route path="/" element={<HomeRoute />} />
-          <Route path="/unimart/staff/dashboard" element={<PrivilegedDashboardRoute><UniMartStaffDashboard /></PrivilegedDashboardRoute>} />
+          <Route path="/unimart/staff/dashboard" element={<PrivilegedDefaultRoute />} />
+          <Route path="/unimart/staff/canteen-dashboard" element={<PrivilegedDashboardRoute dashboardType="canteen"><UniMartCanteenStaffDashboard /></PrivilegedDashboardRoute>} />
+          <Route path="/unimart/staff/stationery-dashboard" element={<PrivilegedDashboardRoute dashboardType="stationery"><UniMartStationeryStaffDashboard /></PrivilegedDashboardRoute>} />
           <Route path="/unimart/*" element={<StandardUserRoute><UniMart /></StandardUserRoute>} />
 
           <Route path="/marketplace" element={<StandardUserRoute><ListingsPage /></StandardUserRoute>} />

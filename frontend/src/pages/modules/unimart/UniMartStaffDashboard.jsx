@@ -3,22 +3,15 @@ import { Link, Navigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { useSelector } from 'react-redux';
 import { useUnimartAPI } from '../../../services/unimartService';
+import { getDashboardMeta, getStaffDashboardPath, getStaffDepartment } from '../../../utils/staffDashboard';
 
 const STAFF_ROLES = ['staff', 'admin', 'management'];
 
-const defaultItemForm = {
-    name: '',
-    description: '',
-    price: '',
-    stock: '',
-    category: 'food',
-    image: '',
-    isAvailable: true
-};
-
-const UniMartStaffDashboard = () => {
+const UniMartStaffDashboard = ({ dashboardType = 'canteen' }) => {
     const { user } = useSelector((state) => state.auth);
     const api = useUnimartAPI();
+    const dashboardMeta = getDashboardMeta(dashboardType);
+    const enforcedCategory = dashboardMeta.category;
 
     const [inventory, setInventory] = useState([]);
     const [summary, setSummary] = useState({
@@ -29,10 +22,18 @@ const UniMartStaffDashboard = () => {
     });
     const [complaints, setComplaints] = useState([]);
 
-    const [inventoryFilters, setInventoryFilters] = useState({ category: 'all', availability: 'all' });
-    const [complaintFilters, setComplaintFilters] = useState({ status: 'pending', priority: 'all', category: 'all' });
+    const [inventoryFilters, setInventoryFilters] = useState({ category: enforcedCategory, availability: 'all' });
+    const [complaintFilters, setComplaintFilters] = useState({ status: 'pending', priority: 'all', category: enforcedCategory });
 
-    const [itemForm, setItemForm] = useState(defaultItemForm);
+    const [itemForm, setItemForm] = useState({
+        name: '',
+        description: '',
+        price: '',
+        stock: '',
+        category: enforcedCategory,
+        image: '',
+        isAvailable: true
+    });
     const [stockDrafts, setStockDrafts] = useState({});
 
     const [selectedComplaintId, setSelectedComplaintId] = useState(null);
@@ -51,11 +52,18 @@ const UniMartStaffDashboard = () => {
     );
 
     const isStaff = STAFF_ROLES.includes(user?.role);
+    const canManageThisDashboard = user?.role !== 'staff' || getStaffDepartment(user) === dashboardType;
 
     const clearStatus = () => {
         setError('');
         setSuccess('');
     };
+
+    useEffect(() => {
+        setInventoryFilters((prev) => ({ ...prev, category: enforcedCategory }));
+        setComplaintFilters((prev) => ({ ...prev, category: enforcedCategory }));
+        setItemForm((prev) => ({ ...prev, category: enforcedCategory }));
+    }, [enforcedCategory]);
 
     const loadInventory = async () => {
         try {
@@ -121,6 +129,10 @@ const UniMartStaffDashboard = () => {
         return <Navigate to="/" replace />;
     }
 
+    if (!canManageThisDashboard) {
+        return <Navigate to={getStaffDashboardPath(user)} replace />;
+    }
+
     const handleAddItem = async (e) => {
         e.preventDefault();
         clearStatus();
@@ -134,6 +146,7 @@ const UniMartStaffDashboard = () => {
                 description: itemForm.description.trim(),
                 price: Number(itemForm.price),
                 stock: Number(itemForm.stock),
+                category: enforcedCategory,
                 image: itemForm.image.trim()
             };
 
@@ -146,7 +159,15 @@ const UniMartStaffDashboard = () => {
             }
 
             await api.createStaffInventoryItem(payload);
-            setItemForm(defaultItemForm);
+            setItemForm({
+                name: '',
+                description: '',
+                price: '',
+                stock: '',
+                category: enforcedCategory,
+                image: '',
+                isAvailable: true
+            });
             setSuccess('Item added successfully');
             await loadInventory();
         } catch (err) {
@@ -273,14 +294,14 @@ const UniMartStaffDashboard = () => {
     return (
         <div className="min-h-screen bg-background text-text">
             <div className="p-6 md:p-12 lg:p-24 border-b border-border">
-                <Link to="/unimart/staff/dashboard" className="inline-flex items-center gap-2 text-primary hover:underline mb-6 font-bold">
-                    ← Staff Dashboard Home
+                <Link to={dashboardMeta.routePath} className="inline-flex items-center gap-2 text-primary hover:underline mb-6 font-bold">
+                    ← {dashboardMeta.sectionLabel} Dashboard Home
                 </Link>
 
                 <motion.div initial={{ opacity: 0, y: -12 }} animate={{ opacity: 1, y: 0 }}>
-                    <h1 className="font-serif text-4xl md:text-5xl font-bold text-primary mb-3">UniMart Staff Dashboard</h1>
+                    <h1 className="font-serif text-4xl md:text-5xl font-bold text-primary mb-3">{dashboardMeta.title}</h1>
                     <p className="text-text-secondary">
-                        Manage UniMart inventory and handle service complaints with role-based access.
+                        {dashboardMeta.subtitle}
                     </p>
                 </motion.div>
             </div>
@@ -304,7 +325,7 @@ const UniMartStaffDashboard = () => {
                 <section className="grid grid-cols-1 xl:grid-cols-12 gap-8">
                     <div className="xl:col-span-7 space-y-6">
                         <div className="border border-border bg-soft-surface rounded-xl p-6">
-                            <h2 className="text-2xl font-bold text-text mb-4">Add UniMart Item</h2>
+                            <h2 className="text-2xl font-bold text-text mb-4">Add {dashboardMeta.sectionLabel} Item</h2>
                             <form onSubmit={handleAddItem} className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                 <input
                                     type="text"
@@ -314,14 +335,9 @@ const UniMartStaffDashboard = () => {
                                     className="bg-background border border-border rounded px-3 py-2 text-text"
                                     required
                                 />
-                                <select
-                                    value={itemForm.category}
-                                    onChange={(e) => setItemForm((prev) => ({ ...prev, category: e.target.value }))}
-                                    className="bg-background border border-border rounded px-3 py-2 text-text"
-                                >
-                                    <option value="food">Food</option>
-                                    <option value="stationery">Stationery</option>
-                                </select>
+                                <div className="bg-background border border-border rounded px-3 py-2 text-text flex items-center text-sm">
+                                    Category: {dashboardMeta.sectionLabel}
+                                </div>
                                 <input
                                     type="number"
                                     min="0"
@@ -376,17 +392,8 @@ const UniMartStaffDashboard = () => {
 
                         <div className="border border-border bg-soft-surface rounded-xl p-6">
                             <div className="flex flex-wrap gap-3 justify-between items-center mb-4">
-                                <h2 className="text-2xl font-bold text-text">Inventory Management</h2>
+                                <h2 className="text-2xl font-bold text-text">{dashboardMeta.sectionLabel} Inventory Management</h2>
                                 <div className="flex gap-2">
-                                    <select
-                                        value={inventoryFilters.category}
-                                        onChange={(e) => setInventoryFilters((prev) => ({ ...prev, category: e.target.value }))}
-                                        className="bg-background border border-border rounded px-3 py-2 text-sm text-text"
-                                    >
-                                        <option value="all">All Categories</option>
-                                        <option value="food">Food</option>
-                                        <option value="stationery">Stationery</option>
-                                    </select>
                                     <select
                                         value={inventoryFilters.availability}
                                         onChange={(e) => setInventoryFilters((prev) => ({ ...prev, availability: e.target.value }))}

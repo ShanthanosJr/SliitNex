@@ -9,6 +9,7 @@
     "test": "jest --config=../jest.config.js --detectOpenHandles --forceExit",
     "test:watch": "jest --config=../jest.config.js --watch",
     "test:unimart": "jest --config=../jest.config.js tests/unimart.spec.js --detectOpenHandles --forceExit",
+    "seed:adminstaff": "node scripts/seedAdminStaff.js",
     "seed:unimart": "node scripts/seedUniMart.js",
     "seed:reviews": "node scripts/seedReviews.js"
   },

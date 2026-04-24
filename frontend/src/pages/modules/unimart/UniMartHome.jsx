@@ -2,10 +2,12 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { useSelector } from 'react-redux';
+import { getStaffDashboardPath, isPrivilegedUser } from '../../../utils/staffDashboard';
 
 const UniMartHome = () => {
     const { user } = useSelector((state) => state.auth);
-    const canAccessStaffDashboard = ['staff', 'admin', 'management'].includes(user?.role);
+    const canAccessStaffDashboard = isPrivilegedUser(user);
+    const staffDashboardPath = getStaffDashboardPath(user);
 
     const cards = [
         {
@@ -34,7 +36,7 @@ const UniMartHome = () => {
                 icon: '🧭',
                 title: 'Staff Dashboard',
                 description: 'Manage inventory and complaints',
-                path: '/unimart/staff/dashboard',
+                path: staffDashboardPath,
                 color: 'from-emerald-400/20 to-emerald-600/20'
             }]
             : [])

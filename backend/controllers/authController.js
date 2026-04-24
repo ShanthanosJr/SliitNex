@@ -146,7 +146,8 @@ const loginUser = async (req, res) => {
                     username: adminStaff.username,
                     firstName: adminStaff.firstName,
                     lastName: adminStaff.lastName,
-                    role: adminStaff.role
+                    role: adminStaff.role,
+                    department: adminStaff.department || null
                 };
 
                 return res.json({

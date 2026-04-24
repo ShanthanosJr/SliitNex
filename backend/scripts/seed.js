@@ -28,11 +28,20 @@ const seedData = async () => {
                 role: 'admin'
             },
             {
-                username: 'unimart_staff',
+                username: 'canteen_staff',
                 password: 'staff123',
-                firstName: 'UniMart',
+                firstName: 'Canteen',
                 lastName: 'Staff',
-                role: 'staff'
+                role: 'staff',
+                department: 'canteen'
+            },
+            {
+                username: 'stationery_staff',
+                password: 'staff123',
+                firstName: 'Stationery',
+                lastName: 'Staff',
+                role: 'staff',
+                department: 'stationery'
             }
         ];
 
@@ -343,7 +352,8 @@ const seedData = async () => {
         console.log('\nExample: Email: it23000001@my.sliit.lk, Password: password123');
         console.log('\nAdmin/Staff credentials:');
         console.log('Admin -> Username: unimart_admin, Password: admin123');
-        console.log('Staff -> Username: unimart_staff, Password: staff123');
+        console.log('Canteen Staff -> Username: canteen_staff, Password: staff123');
+        console.log('Stationery Staff -> Username: stationery_staff, Password: staff123');
 
         process.exit();
     } catch (error) {

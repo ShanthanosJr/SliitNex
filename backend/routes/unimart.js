@@ -39,6 +39,21 @@ const fileFilter = (req, file, cb) => {
 const upload = multer({ storage, fileFilter });
 const STAFF_ROLES = ['staff', 'admin', 'management'];
 const ALLOWED_CATEGORIES = ['food', 'stationery'];
+const STAFF_DEPARTMENT_CATEGORY_MAP = {
+    canteen: 'food',
+    stationery: 'stationery'
+};
+
+const getScopedCategoryForStaff = (user) => {
+    if (user?.role !== 'staff') return null;
+    return STAFF_DEPARTMENT_CATEGORY_MAP[user.department] || 'food';
+};
+
+const ensureStaffItemAccess = (user, itemCategory) => {
+    const scopedCategory = getScopedCategoryForStaff(user);
+    if (!scopedCategory) return true;
+    return scopedCategory === itemCategory;
+};
 
 // ───────────────────────────────────────
 // 📦 INVENTORY ENDPOINTS
@@ -195,9 +210,14 @@ router.post('/inventory', protect, checkRole(STAFF_ROLES), async (req, res) => {
 router.get('/staff/inventory', protect, checkRole(STAFF_ROLES), async (req, res) => {
     try {
         const { category, availability } = req.query;
+        const scopedCategory = getScopedCategoryForStaff(req.user);
         const filter = {};
 
-        if (category && ALLOWED_CATEGORIES.includes(category)) {
+        if (scopedCategory) {
+            filter.category = scopedCategory;
+        }
+
+        if (!scopedCategory && category && ALLOWED_CATEGORIES.includes(category)) {
             filter.category = category;
         }
 
@@ -208,12 +228,14 @@ router.get('/staff/inventory', protect, checkRole(STAFF_ROLES), async (req, res)
             filter.isAvailable = false;
         }
 
+        const summaryScope = scopedCategory ? { category: scopedCategory } : {};
+
         const [items, totalItems, availableItems, unavailableItems, lowStockItems] = await Promise.all([
             Inventory.find(filter).sort({ createdAt: -1 }),
-            Inventory.countDocuments({}),
-            Inventory.countDocuments({ isAvailable: true }),
-            Inventory.countDocuments({ isAvailable: false }),
-            Inventory.countDocuments({ stock: { $lte: 5 }, isAvailable: { $ne: false } })
+            Inventory.countDocuments(summaryScope),
+            Inventory.countDocuments({ ...summaryScope, isAvailable: true }),
+            Inventory.countDocuments({ ...summaryScope, isAvailable: false }),
+            Inventory.countDocuments({ ...summaryScope, stock: { $lte: 5 }, isAvailable: { $ne: false } })
         ]);
 
         res.json({
@@ -237,15 +259,17 @@ router.get('/staff/inventory', protect, checkRole(STAFF_ROLES), async (req, res)
 router.post('/staff/inventory', protect, checkRole(STAFF_ROLES), async (req, res) => {
     try {
         const { name, description, price, stock, category, image, isAvailable } = req.body;
+        const scopedCategory = getScopedCategoryForStaff(req.user);
+        const finalCategory = scopedCategory || category;
 
-        if (!name || !category || price === undefined || stock === undefined) {
+        if (!name || !finalCategory || price === undefined || stock === undefined) {
             return res.status(400).json({
                 success: false,
                 message: 'name, category, price, and stock are required'
             });
         }
 
-        if (!ALLOWED_CATEGORIES.includes(category)) {
+        if (!ALLOWED_CATEGORIES.includes(finalCategory)) {
             return res.status(400).json({
                 success: false,
                 message: 'category must be "food" or "stationery"'
@@ -257,7 +281,7 @@ router.post('/staff/inventory', protect, checkRole(STAFF_ROLES), async (req, res
             description: description || '',
             price,
             stock,
-            category,
+            category: finalCategory,
             image: image || null,
             isAvailable: isAvailable !== undefined ? Boolean(isAvailable) : true
         });
@@ -274,6 +298,17 @@ router.post('/staff/inventory', protect, checkRole(STAFF_ROLES), async (req, res
 router.put('/staff/inventory/:itemId', protect, checkRole(STAFF_ROLES), async (req, res) => {
     try {
         const { name, description, price, stock, category, image, isAvailable } = req.body;
+        const existingItem = await Inventory.findById(req.params.itemId);
+
+        if (!existingItem) {
+            return res.status(404).json({ success: false, message: 'Item not found' });
+        }
+
+        if (!ensureStaffItemAccess(req.user, existingItem.category)) {
+            return res.status(403).json({ success: false, message: 'Not allowed to update this category item' });
+        }
+
+        const scopedCategory = getScopedCategoryForStaff(req.user);
 
         const update = {};
         if (name !== undefined) update.name = name;
@@ -287,7 +322,14 @@ router.put('/staff/inventory/:itemId', protect, checkRole(STAFF_ROLES), async (r
             if (!ALLOWED_CATEGORIES.includes(category)) {
                 return res.status(400).json({ success: false, message: 'Invalid category value' });
             }
+
+            if (scopedCategory && category !== scopedCategory) {
+                return res.status(403).json({ success: false, message: 'Not allowed to move item to this category' });
+            }
+
             update.category = category;
+        } else if (scopedCategory) {
+            update.category = scopedCategory;
         }
 
         const item = await Inventory.findByIdAndUpdate(
@@ -317,15 +359,17 @@ router.patch('/staff/inventory/:itemId/availability', protect, checkRole(STAFF_R
             return res.status(400).json({ success: false, message: 'isAvailable must be true or false' });
         }
 
-        const item = await Inventory.findByIdAndUpdate(
-            req.params.itemId,
-            { isAvailable },
-            { new: true, runValidators: true }
-        );
+        const existingItem = await Inventory.findById(req.params.itemId);
 
-        if (!item) {
+        if (!existingItem) {
             return res.status(404).json({ success: false, message: 'Item not found' });
         }
+
+        if (!ensureStaffItemAccess(req.user, existingItem.category)) {
+            return res.status(403).json({ success: false, message: 'Not allowed to update this category item' });
+        }
+
+        const item = await Inventory.findByIdAndUpdate(req.params.itemId, { isAvailable }, { new: true, runValidators: true });
 
         res.json({ success: true, message: 'Availability updated successfully', item });
     } catch (error) {
@@ -344,15 +388,17 @@ router.patch('/staff/inventory/:itemId/stock', protect, checkRole(STAFF_ROLES), 
             return res.status(400).json({ success: false, message: 'stock must be a non-negative integer' });
         }
 
-        const item = await Inventory.findByIdAndUpdate(
-            req.params.itemId,
-            { stock },
-            { new: true, runValidators: true }
-        );
+        const existingItem = await Inventory.findById(req.params.itemId);
 
-        if (!item) {
+        if (!existingItem) {
             return res.status(404).json({ success: false, message: 'Item not found' });
         }
+
+        if (!ensureStaffItemAccess(req.user, existingItem.category)) {
+            return res.status(403).json({ success: false, message: 'Not allowed to update this category item' });
+        }
+
+        const item = await Inventory.findByIdAndUpdate(req.params.itemId, { stock }, { new: true, runValidators: true });
 
         res.json({ success: true, message: 'Stock updated successfully', item });
     } catch (error) {
@@ -365,11 +411,17 @@ router.patch('/staff/inventory/:itemId/stock', protect, checkRole(STAFF_ROLES), 
 // @access  Private - Staff/Admin/Management only
 router.delete('/staff/inventory/:itemId', protect, checkRole(STAFF_ROLES), async (req, res) => {
     try {
-        const item = await Inventory.findByIdAndDelete(req.params.itemId);
+        const existingItem = await Inventory.findById(req.params.itemId);
 
-        if (!item) {
+        if (!existingItem) {
             return res.status(404).json({ success: false, message: 'Item not found' });
         }
+
+        if (!ensureStaffItemAccess(req.user, existingItem.category)) {
+            return res.status(403).json({ success: false, message: 'Not allowed to delete this category item' });
+        }
+
+        const item = await Inventory.findByIdAndDelete(req.params.itemId);
 
         res.json({ success: true, message: 'Item deleted successfully' });
     } catch (error) {
@@ -1235,11 +1287,17 @@ router.get('/complaints', protect, async (req, res) => {
 router.get('/complaints/staff/all', protect, checkRole(['staff', 'admin', 'management']), async (req, res) => {
     try {
         const { status, priority, category } = req.query;
+        const scopedCategory = getScopedCategoryForStaff(req.user);
         
         let filter = {};
         if (status) filter.status = status;
         if (priority) filter.priority = priority;
-        if (category) filter.category = category;
+
+        if (scopedCategory) {
+            filter.category = scopedCategory;
+        } else if (category) {
+            filter.category = category;
+        }
 
         const complaints = await UniMartComplaint.find(filter)
             .populate('userId', 'firstName lastName email sliitId')
@@ -1269,6 +1327,10 @@ router.get('/complaints/staff/:complaintId', protect, checkRole(['staff', 'admin
             return res.status(404).json({ success: false, message: 'Complaint not found' });
         }
 
+        if (!ensureStaffItemAccess(req.user, complaint.category)) {
+            return res.status(403).json({ success: false, message: 'Not allowed to access this complaint' });
+        }
+
         res.json({ success: true, complaint });
     } catch (error) {
         res.status(500).json({ success: false, message: error.message });
@@ -1285,6 +1347,10 @@ router.put('/complaints/staff/:complaintId/status', protect, checkRole(['staff',
         const complaint = await UniMartComplaint.findById(req.params.complaintId);
         if (!complaint) {
             return res.status(404).json({ success: false, message: 'Complaint not found' });
+        }
+
+        if (!ensureStaffItemAccess(req.user, complaint.category)) {
+            return res.status(403).json({ success: false, message: 'Not allowed to update this complaint' });
         }
 
         if (status) complaint.status = status;
@@ -1312,6 +1378,10 @@ router.post('/complaints/staff/:complaintId/note', protect, checkRole(['staff', 
         const complaint = await UniMartComplaint.findById(req.params.complaintId);
         if (!complaint) {
             return res.status(404).json({ success: false, message: 'Complaint not found' });
+        }
+
+        if (!ensureStaffItemAccess(req.user, complaint.category)) {
+            return res.status(403).json({ success: false, message: 'Not allowed to update this complaint' });
         }
 
         complaint.internalNotes.push({
@@ -1345,6 +1415,10 @@ router.put('/complaints/staff/:complaintId/resolve', protect, checkRole(['staff'
         const complaint = await UniMartComplaint.findById(req.params.complaintId);
         if (!complaint) {
             return res.status(404).json({ success: false, message: 'Complaint not found' });
+        }
+
+        if (!ensureStaffItemAccess(req.user, complaint.category)) {
+            return res.status(403).json({ success: false, message: 'Not allowed to resolve this complaint' });
         }
 
         complaint.resolution = resolution;

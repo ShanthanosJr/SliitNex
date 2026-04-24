@@ -17,6 +17,7 @@ const protect = async (req, res, next) => {
                     firstName: adminStaff.firstName,
                     lastName: adminStaff.lastName,
                     role: adminStaff.role,
+                    department: adminStaff.department || null,
                     accountType: 'staff'
                 };
                 return next();

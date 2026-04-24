@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { setCredentials } from '../redux/slices/authSlice';
 import { setTheme } from '../redux/slices/themeSlice';
+import { getStaffDashboardPath, isPrivilegedUser } from '../utils/staffDashboard';
 
 const LoginRegister = () => {
     const [isLogin, setIsLogin] = useState(true);
@@ -202,8 +203,8 @@ const LoginRegister = () => {
             dispatch(setCredentials({ user: data.user, token: data.token }));
             if (data.user?.themePrefs) dispatch(setTheme(data.user.themePrefs));
 
-            if (['staff', 'admin', 'management'].includes(data.user?.role)) {
-                navigate('/unimart/staff/dashboard');
+            if (isPrivilegedUser(data.user)) {
+                navigate(getStaffDashboardPath(data.user));
             } else {
                 navigate('/');
             }
