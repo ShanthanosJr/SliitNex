@@ -285,6 +285,20 @@ export const unimartAPI = {
         return data;
     },
 
+    async getComplaints(token) {
+        const res = await fetch(`${API_BASE}/complaints`, {
+            headers: {
+                'Authorization': `Bearer ${token}`
+            }
+        });
+
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+            throw new Error(data.message || 'Failed to fetch complaints');
+        }
+        return data;
+    },
+
     // ─── Staff Dashboard: Inventory & Complaints ───
     async getStaffInventory(token, filters = {}) {
         const query = new URLSearchParams();
@@ -423,6 +437,23 @@ export const unimartAPI = {
         return data;
     },
 
+    async replyToComplaint(complaintId, message, token) {
+        const res = await fetch(`${API_BASE}/complaints/staff/${complaintId}/reply`, {
+            method: 'PUT',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${token}`
+            },
+            body: JSON.stringify({ message })
+        });
+
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+            throw new Error(data.message || 'Failed to save complaint reply');
+        }
+        return data;
+    },
+
     async updateComplaintStatus(complaintId, status, priority, token) {
         const res = await fetch(`${API_BASE}/complaints/staff/${complaintId}/status`, {
             method: 'PUT',
@@ -493,6 +524,7 @@ export const useUnimartAPI = () => {
         getItemSummary: (itemId) => unimartAPI.getItemSummary(itemId),
         getStaffReviews: (filters) => unimartAPI.getStaffReviews(filters, token),
         replyToReview: (reviewId, message) => unimartAPI.replyToReview(reviewId, message, token),
+        getComplaints: () => unimartAPI.getComplaints(token),
 
         // Staff Dashboard
         getStaffInventory: (filters) => unimartAPI.getStaffInventory(token, filters),
@@ -503,6 +535,7 @@ export const useUnimartAPI = () => {
         deleteStaffInventoryItem: (itemId) => unimartAPI.deleteStaffInventoryItem(itemId, token),
         getStaffComplaints: (filters) => unimartAPI.getStaffComplaints(filters, token),
         addComplaintNote: (complaintId, note) => unimartAPI.addComplaintNote(complaintId, note, token),
+        replyToComplaint: (complaintId, message) => unimartAPI.replyToComplaint(complaintId, message, token),
         updateComplaintStatus: (complaintId, status, priority) => unimartAPI.updateComplaintStatus(complaintId, status, priority, token),
         resolveComplaint: (complaintId, resolution) => unimartAPI.resolveComplaint(complaintId, resolution, token)
     }), [token]);

@@ -1,59 +1,226 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
-import { motion } from 'framer-motion';
 import { useSelector } from 'react-redux';
+import {
+    ArrowLeft,
+    BadgeAlert,
+    Box,
+    ClipboardList,
+    Eye,
+    MessageSquare,
+    PackagePlus,
+    Pencil,
+    RefreshCcw,
+    Search,
+    Star,
+    Trash2
+} from 'lucide-react';
 import { useUnimartAPI } from '../../../services/unimartService';
 import { getDashboardMeta, getStaffDashboardPath, getStaffDepartment } from '../../../utils/staffDashboard';
 
 const STAFF_ROLES = ['staff', 'admin', 'management'];
+const TABS = ['overview', 'inventory', 'complaints', 'reviews'];
+
+const DEFAULT_SUMMARY = {
+    totalItems: 0,
+    availableItems: 0,
+    unavailableItems: 0,
+    lowStockItems: 0
+};
+
+const createItemForm = (category) => ({
+    name: '',
+    description: '',
+    price: '',
+    stock: '',
+    category,
+    image: '',
+    isAvailable: true
+});
+
+const priorityWeight = {
+    critical: 4,
+    high: 3,
+    medium: 2,
+    low: 1
+};
+
+const currencyFormatter = new Intl.NumberFormat('en-LK', {
+    style: 'currency',
+    currency: 'LKR',
+    maximumFractionDigits: 2
+});
+
+const formatPrice = (value) => currencyFormatter.format(Number(value) || 0);
+
+const formatDate = (value) => {
+    if (!value) return 'No timestamp';
+    return new Intl.DateTimeFormat('en-LK', {
+        dateStyle: 'medium',
+        timeStyle: 'short'
+    }).format(new Date(value));
+};
+
+const toTitleCase = (value = '') =>
+    value
+        .split('_')
+        .filter(Boolean)
+        .map((segment) => segment.charAt(0).toUpperCase() + segment.slice(1))
+        .join(' ');
+
+const getComplaintTone = (priority) => {
+    if (priority === 'critical') return 'border-red-400/40 bg-red-500/10 text-red-800';
+    if (priority === 'high') return 'border-amber-400/40 bg-amber-500/10 text-amber-800';
+    if (priority === 'medium') return 'border-sky-400/40 bg-sky-500/10 text-sky-800';
+    return 'border-emerald-400/40 bg-emerald-500/10 text-emerald-800';
+};
+
+const getAvailabilityTone = (isAvailable) =>
+    isAvailable
+        ? 'border-emerald-400/40 bg-emerald-500/10 text-emerald-800'
+        : 'border-slate-300 bg-slate-500/10 text-slate-700';
+
+const getReplyTone = (hasReply) =>
+    hasReply
+        ? 'border-emerald-400/40 bg-emerald-500/10 text-emerald-800'
+        : 'border-amber-400/40 bg-amber-500/10 text-amber-800';
+
+const getStockTone = (stock) => {
+    if (stock <= 0) return 'text-red-700';
+    if (stock <= 5) return 'text-amber-700';
+    return 'text-emerald-700';
+};
+
+const SectionCard = ({ id, eyebrow, title, description, action, children }) => (
+    <section
+        id={id}
+        className="rounded-[2rem] border border-border/80 bg-background/90 shadow-[0_20px_60px_rgba(15,23,42,0.08)] backdrop-blur-sm"
+    >
+        <div className="flex flex-col gap-4 border-b border-border/70 px-5 py-5 md:flex-row md:items-start md:justify-between md:px-7">
+            <div className="min-w-0">
+                <p className="text-[11px] uppercase tracking-[0.24em] text-text-secondary">{eyebrow}</p>
+                <h2 className="mt-2 text-2xl font-bold text-text">{title}</h2>
+                {description ? <p className="mt-2 max-w-2xl text-sm text-text-secondary">{description}</p> : null}
+            </div>
+            {action ? <div className="shrink-0">{action}</div> : null}
+        </div>
+        <div className="px-5 py-5 md:px-7 md:py-6">{children}</div>
+    </section>
+);
+
+const StatCard = ({ icon, label, value, note, accent = 'from-primary/18 to-primary/5' }) => {
+    const IconComponent = icon;
+
+    return (
+        <div className={`h-full rounded-[1.6rem] border border-border/70 bg-gradient-to-br ${accent} p-5 shadow-sm`}>
+            <div className="flex h-full items-start justify-between gap-4">
+                <div className="min-w-0">
+                    <p className="text-[11px] uppercase tracking-[0.22em] text-text-secondary">{label}</p>
+                    <p className="mt-3 text-3xl font-bold text-text">{value}</p>
+                    <p className="mt-2 text-sm text-text-secondary">{note}</p>
+                </div>
+                <div className="shrink-0 rounded-2xl border border-border/70 bg-background/80 p-3 text-primary shadow-sm">
+                    <IconComponent size={18} />
+                </div>
+            </div>
+        </div>
+    );
+};
+
+const FilterSelect = ({ value, onChange, options, className = '' }) => (
+    <select
+        value={value}
+        onChange={onChange}
+        className={`rounded-2xl border border-border bg-soft-surface px-4 py-2.5 text-sm text-text outline-none transition focus:border-primary ${className}`}
+    >
+        {options.map((option) => (
+            <option key={option.value} value={option.value}>
+                {option.label}
+            </option>
+        ))}
+    </select>
+);
+
+const SearchField = ({ value, onChange, placeholder }) => (
+    <label className="flex items-center gap-2 rounded-2xl border border-border bg-soft-surface px-4 py-2.5">
+        <Search size={16} className="text-text-secondary" />
+        <input
+            value={value}
+            onChange={onChange}
+            placeholder={placeholder}
+            className="w-full bg-transparent text-sm text-text outline-none placeholder:text-text-muted"
+        />
+    </label>
+);
+
+const StatusBanner = ({ tone, message }) => {
+    if (!message) return null;
+
+    const classes = tone === 'error'
+        ? 'border-red-300 bg-red-500/10 text-red-800'
+        : 'border-emerald-300 bg-emerald-500/10 text-emerald-800';
+
+    return (
+        <div className={`rounded-2xl border px-4 py-3 text-sm font-medium ${classes}`}>
+            {message}
+        </div>
+    );
+};
+
+const EmptyState = ({ title, description }) => (
+    <div className="rounded-[1.6rem] border border-dashed border-border bg-soft-surface/60 px-6 py-12 text-center">
+        <p className="text-lg font-semibold text-text">{title}</p>
+        <p className="mx-auto mt-2 max-w-xl text-sm text-text-secondary">{description}</p>
+    </div>
+);
+
+const RatingStars = ({ rating = 0 }) => (
+    <div className="flex items-center gap-1 text-amber-500">
+        {Array.from({ length: 5 }).map((_, index) => (
+            <Star key={index} size={15} fill={index < rating ? 'currentColor' : 'none'} />
+        ))}
+    </div>
+);
 
 const UniMartStaffDashboard = ({ dashboardType = 'canteen' }) => {
     const { user } = useSelector((state) => state.auth);
     const api = useUnimartAPI();
     const dashboardMeta = getDashboardMeta(dashboardType);
     const enforcedCategory = dashboardMeta.category;
+    const sectionHomePath = enforcedCategory === 'food' ? '/unimart/food' : '/unimart/stationery';
 
+    const [activeTab, setActiveTab] = useState('overview');
     const [inventory, setInventory] = useState([]);
-    const [summary, setSummary] = useState({
-        totalItems: 0,
-        availableItems: 0,
-        unavailableItems: 0,
-        lowStockItems: 0
-    });
+    const [summary, setSummary] = useState(DEFAULT_SUMMARY);
     const [complaints, setComplaints] = useState([]);
     const [reviews, setReviews] = useState([]);
 
     const [inventoryFilters, setInventoryFilters] = useState({ category: enforcedCategory, availability: 'all' });
-    const [complaintFilters, setComplaintFilters] = useState({ status: 'pending', priority: 'all', category: enforcedCategory });
+    const [complaintFilters, setComplaintFilters] = useState({ status: 'all', priority: 'all', category: enforcedCategory });
     const [reviewFilters, setReviewFilters] = useState({ category: enforcedCategory, rating: 'all', reply: 'all' });
 
-    const [itemForm, setItemForm] = useState({
-        name: '',
-        description: '',
-        price: '',
-        stock: '',
-        category: enforcedCategory,
-        image: '',
-        isAvailable: true
-    });
-    const [stockDrafts, setStockDrafts] = useState({});
+    const [inventorySearch, setInventorySearch] = useState('');
+    const [complaintSearch, setComplaintSearch] = useState('');
+    const [reviewSearch, setReviewSearch] = useState('');
+    const [inventorySort, setInventorySort] = useState('low-stock');
+    const [complaintSort, setComplaintSort] = useState('priority');
+    const [reviewSort, setReviewSort] = useState('recent');
 
-    const [selectedComplaintId, setSelectedComplaintId] = useState(null);
-    const [noteText, setNoteText] = useState('');
-    const [resolutionText, setResolutionText] = useState('');
+    const [itemForm, setItemForm] = useState(createItemForm(enforcedCategory));
+    const [editingItemId, setEditingItemId] = useState(null);
+    const [editForm, setEditForm] = useState(createItemForm(enforcedCategory));
+    const [stockDrafts, setStockDrafts] = useState({});
+    const [complaintNoteDrafts, setComplaintNoteDrafts] = useState({});
+    const [complaintResolutionDrafts, setComplaintResolutionDrafts] = useState({});
+    const [complaintReplyDrafts, setComplaintReplyDrafts] = useState({});
     const [reviewReplyDrafts, setReviewReplyDrafts] = useState({});
 
     const [loadingInventory, setLoadingInventory] = useState(true);
     const [loadingComplaints, setLoadingComplaints] = useState(true);
     const [loadingReviews, setLoadingReviews] = useState(true);
-    const [processingAction, setProcessingAction] = useState(false);
+    const [activeAction, setActiveAction] = useState('');
     const [error, setError] = useState('');
     const [success, setSuccess] = useState('');
-
-    const selectedComplaint = useMemo(
-        () => complaints.find((complaint) => complaint._id === selectedComplaintId) || null,
-        [complaints, selectedComplaintId]
-    );
 
     const isStaff = STAFF_ROLES.includes(user?.role);
     const canManageThisDashboard = user?.role !== 'staff' || getStaffDepartment(user) === dashboardType;
@@ -64,30 +231,37 @@ const UniMartStaffDashboard = ({ dashboardType = 'canteen' }) => {
     };
 
     useEffect(() => {
+        if (!error && !success) return undefined;
+
+        const timer = setTimeout(() => {
+            setError('');
+            setSuccess('');
+        }, 4000);
+
+        return () => clearTimeout(timer);
+    }, [error, success]);
+
+    useEffect(() => {
         setInventoryFilters((prev) => ({ ...prev, category: enforcedCategory }));
         setComplaintFilters((prev) => ({ ...prev, category: enforcedCategory }));
         setReviewFilters((prev) => ({ ...prev, category: enforcedCategory }));
-        setItemForm((prev) => ({ ...prev, category: enforcedCategory }));
+        setItemForm(createItemForm(enforcedCategory));
+        setEditForm(createItemForm(enforcedCategory));
+        setEditingItemId(null);
     }, [enforcedCategory]);
 
-    const loadInventory = async () => {
+    const loadInventory = useCallback(async () => {
         try {
             setLoadingInventory(true);
             const data = await api.getStaffInventory(inventoryFilters);
-            setInventory(data.items || []);
-            setSummary(data.summary || {
-                totalItems: 0,
-                availableItems: 0,
-                unavailableItems: 0,
-                lowStockItems: 0
-            });
+            const items = data.items || [];
 
+            setInventory(items);
+            setSummary(data.summary || DEFAULT_SUMMARY);
             setStockDrafts((prev) => {
                 const next = { ...prev };
-                (data.items || []).forEach((item) => {
-                    if (next[item._id] === undefined) {
-                        next[item._id] = String(item.stock ?? 0);
-                    }
+                items.forEach((item) => {
+                    next[item._id] = String(item.stock ?? 0);
                 });
                 return next;
             });
@@ -96,41 +270,54 @@ const UniMartStaffDashboard = ({ dashboardType = 'canteen' }) => {
         } finally {
             setLoadingInventory(false);
         }
-    };
+    }, [api, inventoryFilters]);
 
-    const loadComplaints = async () => {
+    const loadComplaints = useCallback(async () => {
         try {
             setLoadingComplaints(true);
             const data = await api.getStaffComplaints(complaintFilters);
-            const allComplaints = data.complaints || [];
-            setComplaints(allComplaints);
+            const complaintList = data.complaints || [];
 
-            if (allComplaints.length > 0 && !allComplaints.some((complaint) => complaint._id === selectedComplaintId)) {
-                setSelectedComplaintId(allComplaints[0]._id);
-            }
-            if (allComplaints.length === 0) {
-                setSelectedComplaintId(null);
-            }
+            setComplaints(complaintList);
+            setComplaintReplyDrafts((prev) => {
+                const next = { ...prev };
+                complaintList.forEach((complaint) => {
+                    next[complaint._id] = next[complaint._id] ?? complaint.staffReply?.message ?? '';
+                });
+                return next;
+            });
+            setComplaintResolutionDrafts((prev) => {
+                const next = { ...prev };
+                complaintList.forEach((complaint) => {
+                    next[complaint._id] = next[complaint._id] ?? complaint.resolution ?? '';
+                });
+                return next;
+            });
+            setComplaintNoteDrafts((prev) => {
+                const next = { ...prev };
+                complaintList.forEach((complaint) => {
+                    next[complaint._id] = next[complaint._id] ?? '';
+                });
+                return next;
+            });
         } catch (err) {
             setError(err.message || 'Failed to load complaints');
         } finally {
             setLoadingComplaints(false);
         }
-    };
+    }, [api, complaintFilters]);
 
-    const loadReviews = async () => {
+    const loadReviews = useCallback(async () => {
         try {
             setLoadingReviews(true);
             const data = await api.getStaffReviews(reviewFilters);
             const reviewList = data.reviews || [];
-            setReviews(reviewList);
 
+            setReviews(reviewList);
             setReviewReplyDrafts((prev) => {
                 const next = { ...prev };
                 reviewList.forEach((review) => {
-                    if (next[review._id] === undefined) {
-                        next[review._id] = review.staffReply?.message || '';
-                    }
+                    next[review._id] = next[review._id] ?? review.staffReply?.message ?? '';
                 });
                 return next;
             });
@@ -139,25 +326,134 @@ const UniMartStaffDashboard = ({ dashboardType = 'canteen' }) => {
         } finally {
             setLoadingReviews(false);
         }
-    };
+    }, [api, reviewFilters]);
 
     useEffect(() => {
         if (isStaff) {
             loadInventory();
         }
-    }, [inventoryFilters, isStaff]);
+    }, [isStaff, loadInventory]);
 
     useEffect(() => {
         if (isStaff) {
             loadComplaints();
         }
-    }, [complaintFilters, isStaff]);
+    }, [isStaff, loadComplaints]);
 
     useEffect(() => {
         if (isStaff) {
             loadReviews();
         }
-    }, [reviewFilters, isStaff]);
+    }, [isStaff, loadReviews]);
+
+    const filteredInventory = useMemo(() => {
+        const searchTerm = inventorySearch.trim().toLowerCase();
+        const filtered = inventory.filter((item) => {
+            if (!searchTerm) return true;
+            return [
+                item.name,
+                item.description,
+                item.category
+            ]
+                .filter(Boolean)
+                .some((value) => String(value).toLowerCase().includes(searchTerm));
+        });
+
+        return [...filtered].sort((left, right) => {
+            if (inventorySort === 'low-stock') return (left.stock ?? 0) - (right.stock ?? 0);
+            if (inventorySort === 'price-high') return (right.price ?? 0) - (left.price ?? 0);
+            if (inventorySort === 'price-low') return (left.price ?? 0) - (right.price ?? 0);
+            if (inventorySort === 'name') return (left.name || '').localeCompare(right.name || '');
+            return new Date(right.createdAt || 0) - new Date(left.createdAt || 0);
+        });
+    }, [inventory, inventorySearch, inventorySort]);
+
+    const filteredComplaints = useMemo(() => {
+        const searchTerm = complaintSearch.trim().toLowerCase();
+        const filtered = complaints.filter((complaint) => {
+            if (!searchTerm) return true;
+
+            const reporterName = complaint.userId?.firstName
+                ? `${complaint.userId.firstName} ${complaint.userId?.lastName || ''}`.trim()
+                : complaint.userId?.username || '';
+
+            return [
+                complaint.title,
+                complaint.description,
+                complaint.itemId?.name,
+                reporterName,
+                complaint.userId?.sliitId,
+                complaint.complaintType,
+                complaint.status,
+                complaint.priority
+            ]
+                .filter(Boolean)
+                .some((value) => String(value).toLowerCase().includes(searchTerm));
+        });
+
+        return [...filtered].sort((left, right) => {
+            if (complaintSort === 'oldest') return new Date(left.createdAt || 0) - new Date(right.createdAt || 0);
+            if (complaintSort === 'recent') return new Date(right.createdAt || 0) - new Date(left.createdAt || 0);
+
+            const priorityDelta = (priorityWeight[right.priority] || 0) - (priorityWeight[left.priority] || 0);
+            if (priorityDelta !== 0) return priorityDelta;
+
+            return new Date(right.updatedAt || right.createdAt || 0) - new Date(left.updatedAt || left.createdAt || 0);
+        });
+    }, [complaints, complaintSearch, complaintSort]);
+
+    const filteredReviews = useMemo(() => {
+        const searchTerm = reviewSearch.trim().toLowerCase();
+        const filtered = reviews.filter((review) => {
+            if (!searchTerm) return true;
+
+            const reviewerName = review.userId?.firstName
+                ? `${review.userId.firstName} ${review.userId?.lastName || ''}`.trim()
+                : review.userId?.username || '';
+
+            return [
+                review.itemId?.name,
+                reviewerName,
+                review.reviewText,
+                review.category,
+                review.staffReply?.message
+            ]
+                .filter(Boolean)
+                .some((value) => String(value).toLowerCase().includes(searchTerm));
+        });
+
+        return [...filtered].sort((left, right) => {
+            if (reviewSort === 'rating-high') return (right.rating ?? 0) - (left.rating ?? 0);
+            if (reviewSort === 'rating-low') return (left.rating ?? 0) - (right.rating ?? 0);
+            return new Date(right.createdAt || 0) - new Date(left.createdAt || 0);
+        });
+    }, [reviews, reviewSearch, reviewSort]);
+
+    const lowStockItems = useMemo(
+        () => [...inventory].filter((item) => (item.stock ?? 0) <= 5).sort((a, b) => (a.stock ?? 0) - (b.stock ?? 0)).slice(0, 4),
+        [inventory]
+    );
+
+    const openComplaintsCount = useMemo(
+        () => complaints.filter((complaint) => !['resolved', 'rejected'].includes(complaint.status)).length,
+        [complaints]
+    );
+
+    const unresolvedComplaintReplies = useMemo(
+        () => complaints.filter((complaint) => !complaint.staffReply?.message).length,
+        [complaints]
+    );
+
+    const pendingReviewReplies = useMemo(
+        () => reviews.filter((review) => !review.staffReply?.message).length,
+        [reviews]
+    );
+
+    const averageReviewRating = useMemo(() => {
+        if (!reviews.length) return 0;
+        const total = reviews.reduce((sum, review) => sum + (review.rating || 0), 0);
+        return (total / reviews.length).toFixed(1);
+    }, [reviews]);
 
     if (!isStaff) {
         return <Navigate to="/" replace />;
@@ -167,47 +463,102 @@ const UniMartStaffDashboard = ({ dashboardType = 'canteen' }) => {
         return <Navigate to={getStaffDashboardPath(user)} replace />;
     }
 
-    const handleAddItem = async (e) => {
-        e.preventDefault();
+    const refreshAll = async () => {
+        clearStatus();
+        setActiveAction('refresh-all');
+
+        try {
+            await Promise.all([loadInventory(), loadComplaints(), loadReviews()]);
+            setSuccess('Dashboard data refreshed');
+        } catch (err) {
+            setError(err.message || 'Failed to refresh dashboard');
+        } finally {
+            setActiveAction('');
+        }
+    };
+
+    const handleAddItem = async (event) => {
+        event.preventDefault();
         clearStatus();
 
         try {
-            setProcessingAction(true);
-
             const payload = {
                 ...itemForm,
                 name: itemForm.name.trim(),
                 description: itemForm.description.trim(),
+                image: itemForm.image.trim(),
                 price: Number(itemForm.price),
                 stock: Number(itemForm.stock),
-                category: enforcedCategory,
-                image: itemForm.image.trim()
+                category: enforcedCategory
             };
 
-            if (!payload.name || !payload.category || Number.isNaN(payload.price) || Number.isNaN(payload.stock)) {
-                throw new Error('Please provide valid name, category, price, and stock values');
+            if (!payload.name || Number.isNaN(payload.price) || Number.isNaN(payload.stock)) {
+                throw new Error('Please provide a valid name, price, and stock amount');
             }
 
             if (payload.price < 0 || payload.stock < 0) {
                 throw new Error('Price and stock must be non-negative numbers');
             }
 
+            setActiveAction('add-item');
             await api.createStaffInventoryItem(payload);
-            setItemForm({
-                name: '',
-                description: '',
-                price: '',
-                stock: '',
-                category: enforcedCategory,
-                image: '',
-                isAvailable: true
-            });
-            setSuccess('Item added successfully');
+            setItemForm(createItemForm(enforcedCategory));
             await loadInventory();
+            setSuccess(`${dashboardMeta.sectionLabel} item added successfully`);
         } catch (err) {
             setError(err.message || 'Failed to add item');
         } finally {
-            setProcessingAction(false);
+            setActiveAction('');
+        }
+    };
+
+    const handleStartEdit = (item) => {
+        clearStatus();
+        setEditingItemId(item._id);
+        setEditForm({
+            name: item.name || '',
+            description: item.description || '',
+            price: String(item.price ?? ''),
+            stock: String(item.stock ?? ''),
+            category: item.category || enforcedCategory,
+            image: item.image || '',
+            isAvailable: item.isAvailable !== false
+        });
+    };
+
+    const handleSaveEdit = async (event) => {
+        event.preventDefault();
+        clearStatus();
+
+        try {
+            const payload = {
+                ...editForm,
+                name: editForm.name.trim(),
+                description: editForm.description.trim(),
+                image: editForm.image.trim(),
+                price: Number(editForm.price),
+                stock: Number(editForm.stock),
+                category: enforcedCategory
+            };
+
+            if (!payload.name || Number.isNaN(payload.price) || Number.isNaN(payload.stock)) {
+                throw new Error('Please provide a valid name, price, and stock amount');
+            }
+
+            if (payload.price < 0 || payload.stock < 0) {
+                throw new Error('Price and stock must be non-negative numbers');
+            }
+
+            setActiveAction(`edit-${editingItemId}`);
+            await api.updateStaffInventoryItem(editingItemId, payload);
+            setEditingItemId(null);
+            setEditForm(createItemForm(enforcedCategory));
+            await loadInventory();
+            setSuccess('Item details updated successfully');
+        } catch (err) {
+            setError(err.message || 'Failed to update item');
+        } finally {
+            setActiveAction('');
         }
     };
 
@@ -215,14 +566,14 @@ const UniMartStaffDashboard = ({ dashboardType = 'canteen' }) => {
         clearStatus();
 
         try {
-            setProcessingAction(true);
+            setActiveAction(`availability-${item._id}`);
             await api.updateStaffInventoryAvailability(item._id, !item.isAvailable);
-            setSuccess(`Availability updated for ${item.name}`);
             await loadInventory();
+            setSuccess(`Availability updated for ${item.name}`);
         } catch (err) {
             setError(err.message || 'Failed to update availability');
         } finally {
-            setProcessingAction(false);
+            setActiveAction('');
         }
     };
 
@@ -235,532 +586,988 @@ const UniMartStaffDashboard = ({ dashboardType = 'canteen' }) => {
                 throw new Error('Stock must be a non-negative integer');
             }
 
-            setProcessingAction(true);
+            setActiveAction(`stock-${itemId}`);
             await api.updateStaffInventoryStock(itemId, nextStock);
-            setSuccess('Stock updated successfully');
             await loadInventory();
+            setSuccess('Stock updated successfully');
         } catch (err) {
             setError(err.message || 'Failed to update stock');
         } finally {
-            setProcessingAction(false);
+            setActiveAction('');
         }
     };
 
     const handleDeleteItem = async (item) => {
         clearStatus();
 
-        const confirmed = window.confirm(`Delete ${item.name}? This action cannot be undone.`);
+        const confirmed = window.confirm(`Delete ${item.name}? This cannot be undone.`);
         if (!confirmed) return;
 
         try {
-            setProcessingAction(true);
+            setActiveAction(`delete-${item._id}`);
             await api.deleteStaffInventoryItem(item._id);
-            setSuccess(`${item.name} removed successfully`);
+            if (editingItemId === item._id) {
+                setEditingItemId(null);
+                setEditForm(createItemForm(enforcedCategory));
+            }
             await loadInventory();
+            setSuccess(`${item.name} was removed from inventory`);
         } catch (err) {
             setError(err.message || 'Failed to delete item');
         } finally {
-            setProcessingAction(false);
+            setActiveAction('');
         }
     };
 
-    const handleComplaintStatus = async (status, priority) => {
-        if (!selectedComplaint) return;
+    const handleComplaintStatus = async (complaintId, status, priority) => {
+        const complaint = complaints.find((entry) => entry._id === complaintId);
+        if (!complaint) return;
+
         clearStatus();
 
         try {
-            setProcessingAction(true);
+            setActiveAction(`complaint-status-${complaintId}`);
             await api.updateComplaintStatus(
-                selectedComplaint._id,
-                status || selectedComplaint.status,
-                priority || selectedComplaint.priority
+                complaintId,
+                status || complaint.status,
+                priority || complaint.priority
             );
-            setSuccess('Complaint updated successfully');
             await loadComplaints();
+            setSuccess('Complaint status updated');
         } catch (err) {
             setError(err.message || 'Failed to update complaint');
         } finally {
-            setProcessingAction(false);
+            setActiveAction('');
         }
     };
 
-    const handleAddNote = async () => {
-        if (!selectedComplaint || !noteText.trim()) return;
+    const handleAddNote = async (complaintId) => {
+        const draft = (complaintNoteDrafts[complaintId] || '').trim();
+        if (!draft) return;
+
         clearStatus();
 
         try {
-            setProcessingAction(true);
-            await api.addComplaintNote(selectedComplaint._id, noteText.trim());
-            setNoteText('');
-            setSuccess('Internal note added successfully');
+            setActiveAction(`complaint-note-${complaintId}`);
+            await api.addComplaintNote(complaintId, draft);
+            setComplaintNoteDrafts((prev) => ({ ...prev, [complaintId]: '' }));
             await loadComplaints();
+            setSuccess('Internal note added');
         } catch (err) {
             setError(err.message || 'Failed to add note');
         } finally {
-            setProcessingAction(false);
+            setActiveAction('');
         }
     };
 
-    const handleResolve = async () => {
-        if (!selectedComplaint || !resolutionText.trim()) return;
+    const handleComplaintReply = async (complaintId) => {
+        const message = (complaintReplyDrafts[complaintId] || '').trim();
+        if (!message) return;
+
         clearStatus();
 
         try {
-            setProcessingAction(true);
-            await api.resolveComplaint(selectedComplaint._id, resolutionText.trim());
-            setResolutionText('');
-            setSuccess('Complaint resolved successfully');
+            setActiveAction(`complaint-reply-${complaintId}`);
+            await api.replyToComplaint(complaintId, message);
             await loadComplaints();
+            setSuccess('Complaint reply saved');
+        } catch (err) {
+            setError(err.message || 'Failed to save complaint reply');
+        } finally {
+            setActiveAction('');
+        }
+    };
+
+    const handleResolve = async (complaintId) => {
+        const resolution = (complaintResolutionDrafts[complaintId] || '').trim();
+        if (!resolution) return;
+
+        clearStatus();
+
+        try {
+            setActiveAction(`complaint-resolve-${complaintId}`);
+            await api.resolveComplaint(complaintId, resolution);
+            await loadComplaints();
+            setSuccess('Complaint resolved successfully');
         } catch (err) {
             setError(err.message || 'Failed to resolve complaint');
         } finally {
-            setProcessingAction(false);
+            setActiveAction('');
         }
     };
 
     const handleReviewReply = async (reviewId) => {
-        clearStatus();
         const message = (reviewReplyDrafts[reviewId] || '').trim();
+        if (!message) return;
 
-        if (!message) {
-            setError('Please enter a reply before saving');
-            return;
-        }
+        clearStatus();
 
         try {
-            setProcessingAction(true);
+            setActiveAction(`review-reply-${reviewId}`);
             await api.replyToReview(reviewId, message);
-            setSuccess('Review reply saved successfully');
             await loadReviews();
+            setSuccess('Review reply saved');
         } catch (err) {
             setError(err.message || 'Failed to save review reply');
         } finally {
-            setProcessingAction(false);
+            setActiveAction('');
         }
     };
 
-    const statCards = [
-        { label: 'Total Items', value: summary.totalItems, tone: 'text-primary' },
-        { label: 'Available', value: summary.availableItems, tone: 'text-green-600' },
-        { label: 'Unavailable', value: summary.unavailableItems, tone: 'text-orange-600' },
-        { label: 'Low Stock (<=5)', value: summary.lowStockItems, tone: 'text-red-600' }
+    const overviewCards = [
+        {
+            icon: Box,
+            label: 'Visible Items',
+            value: summary.totalItems,
+            note: `${summary.availableItems} active and ${summary.unavailableItems} paused`,
+            accent: 'from-primary/20 via-primary/10 to-transparent'
+        },
+        {
+            icon: BadgeAlert,
+            label: 'Low Stock Risk',
+            value: summary.lowStockItems,
+            note: summary.lowStockItems ? 'Items need a restock check soon' : 'Stock levels look healthy',
+            accent: 'from-amber-500/20 via-amber-500/10 to-transparent'
+        },
+        {
+            icon: ClipboardList,
+            label: 'Open Complaints',
+            value: openComplaintsCount,
+            note: `${unresolvedComplaintReplies} still need a staff response`,
+            accent: 'from-red-500/18 via-red-500/10 to-transparent'
+        },
+        {
+            icon: MessageSquare,
+            label: 'Review Queue',
+            value: pendingReviewReplies,
+            note: `${reviews.length} reviews loaded, avg ${averageReviewRating} stars`,
+            accent: 'from-sky-500/18 via-sky-500/10 to-transparent'
+        }
     ];
 
     return (
-        <div className="min-h-screen bg-background text-text">
-            <div className="p-6 md:p-12 lg:p-24 border-b border-border">
-                <div className="max-w-7xl mx-auto">
-                    <Link to={dashboardMeta.routePath} className="inline-flex items-center gap-2 text-primary hover:underline mb-6 font-bold">
-                        ← {dashboardMeta.sectionLabel} Dashboard Home
-                    </Link>
-
-                    <motion.div initial={{ opacity: 0, y: -12 }} animate={{ opacity: 1, y: 0 }}>
-                        <h1 className="font-serif text-4xl md:text-5xl font-bold text-primary mb-3">{dashboardMeta.title}</h1>
-                        <p className="text-text-secondary">
-                            {dashboardMeta.subtitle}
-                        </p>
-                    </motion.div>
-                </div>
-            </div>
-
-            <div className="p-6 md:p-12 lg:p-24 space-y-10">
-                <div className="max-w-7xl mx-auto space-y-10">
-                {(error || success) && (
-                    <div className={`rounded-lg border px-4 py-3 ${error ? 'border-red-300 bg-red-500/10 text-red-700' : 'border-green-300 bg-green-500/10 text-green-700'}`}>
-                        {error || success}
-                    </div>
-                )}
-
-                <section className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
-                    {statCards.map((card) => (
-                        <div key={card.label} className="border border-border bg-soft-surface rounded-xl p-5">
-                            <p className="text-text-secondary text-xs uppercase tracking-widest mb-2">{card.label}</p>
-                            <p className={`text-3xl font-bold ${card.tone}`}>{card.value}</p>
-                        </div>
-                    ))}
-                </section>
-
-                <section className="grid grid-cols-1 xl:grid-cols-12 gap-8 items-start">
-                    <div className="xl:col-span-7 space-y-6">
-                        <div className="border border-border bg-soft-surface rounded-xl p-6">
-                            <h2 className="text-2xl font-bold text-text mb-4">Add {dashboardMeta.sectionLabel} Item</h2>
-                            <form onSubmit={handleAddItem} className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                <input
-                                    type="text"
-                                    placeholder="Item name"
-                                    value={itemForm.name}
-                                    onChange={(e) => setItemForm((prev) => ({ ...prev, name: e.target.value }))}
-                                    className="bg-background border border-border rounded px-3 py-2 text-text"
-                                    required
-                                />
-                                <div className="bg-background border border-border rounded px-3 py-2 text-text flex items-center text-sm">
-                                    Category: {dashboardMeta.sectionLabel}
-                                </div>
-                                <input
-                                    type="number"
-                                    min="0"
-                                    step="0.01"
-                                    placeholder="Price"
-                                    value={itemForm.price}
-                                    onChange={(e) => setItemForm((prev) => ({ ...prev, price: e.target.value }))}
-                                    className="bg-background border border-border rounded px-3 py-2 text-text"
-                                    required
-                                />
-                                <input
-                                    type="number"
-                                    min="0"
-                                    step="1"
-                                    placeholder="Stock"
-                                    value={itemForm.stock}
-                                    onChange={(e) => setItemForm((prev) => ({ ...prev, stock: e.target.value }))}
-                                    className="bg-background border border-border rounded px-3 py-2 text-text"
-                                    required
-                                />
-                                <input
-                                    type="text"
-                                    placeholder="Image URL (optional)"
-                                    value={itemForm.image}
-                                    onChange={(e) => setItemForm((prev) => ({ ...prev, image: e.target.value }))}
-                                    className="bg-background border border-border rounded px-3 py-2 text-text md:col-span-2"
-                                />
-                                <textarea
-                                    rows="3"
-                                    placeholder="Description"
-                                    value={itemForm.description}
-                                    onChange={(e) => setItemForm((prev) => ({ ...prev, description: e.target.value }))}
-                                    className="bg-background border border-border rounded px-3 py-2 text-text md:col-span-2"
-                                />
-                                <label className="md:col-span-2 flex items-center gap-2 text-sm text-text-secondary">
-                                    <input
-                                        type="checkbox"
-                                        checked={itemForm.isAvailable}
-                                        onChange={(e) => setItemForm((prev) => ({ ...prev, isAvailable: e.target.checked }))}
-                                    />
-                                    Mark item as available now
-                                </label>
-                                <button
-                                    type="submit"
-                                    disabled={processingAction}
-                                    className="md:col-span-2 bg-primary text-background py-3 rounded font-bold hover:opacity-90 transition disabled:opacity-60"
+        <div className="min-h-screen bg-[radial-gradient(circle_at_top,_rgba(250,204,21,0.12),_transparent_28%),linear-gradient(180deg,_rgba(255,255,255,0.98),_rgba(247,248,250,1))] text-text">
+            <div className="mx-auto max-w-[1600px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+                <div
+                    className="overflow-hidden rounded-[2.25rem] border border-border/70 bg-background/85 shadow-[0_30px_80px_rgba(15,23,42,0.09)] backdrop-blur-xl"
+                >
+                    <div className="border-b border-border/70 bg-[linear-gradient(135deg,rgba(245,158,11,0.18),rgba(15,23,42,0.02)),linear-gradient(180deg,rgba(255,255,255,0.92),rgba(255,255,255,0.78))] px-5 py-6 md:px-8 md:py-8">
+                        <div className="flex flex-col gap-6 xl:flex-row xl:items-start xl:justify-between">
+                            <div className="max-w-3xl">
+                                <Link
+                                    to={sectionHomePath}
+                                    className="inline-flex items-center gap-2 rounded-full border border-border/70 bg-background/75 px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-text-secondary transition hover:border-primary hover:text-primary"
                                 >
-                                    {processingAction ? 'Processing...' : 'Add Item'}
-                                </button>
-                            </form>
-                        </div>
+                                    <ArrowLeft size={14} />
+                                    Back to {dashboardMeta.sectionLabel} home
+                                </Link>
 
-                        <div className="border border-border bg-soft-surface rounded-xl p-6">
-                            <div className="flex flex-wrap gap-3 justify-between items-center mb-4">
-                                <h2 className="text-2xl font-bold text-text">{dashboardMeta.sectionLabel} Inventory Management</h2>
-                                <div className="flex gap-2">
-                                    <select
-                                        value={inventoryFilters.availability}
-                                        onChange={(e) => setInventoryFilters((prev) => ({ ...prev, availability: e.target.value }))}
-                                        className="bg-background border border-border rounded px-3 py-2 text-sm text-text"
-                                    >
-                                        <option value="all">All Availability</option>
-                                        <option value="available">Available</option>
-                                        <option value="unavailable">Unavailable</option>
-                                    </select>
+                                <div className="mt-5 flex flex-wrap items-center gap-3">
+                                    <span className="rounded-full border border-primary/20 bg-primary/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.24em] text-primary">
+                                        UniMart Staff Console
+                                    </span>
+                                    <span className="rounded-full border border-border/80 bg-background/75 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.2em] text-text-secondary">
+                                        {dashboardMeta.sectionLabel} operations
+                                    </span>
                                 </div>
+
+                                <h1 className="mt-5 text-4xl font-bold tracking-tight text-text md:text-5xl">
+                                    {dashboardMeta.title}
+                                </h1>
+                                <p className="mt-4 max-w-2xl text-base leading-7 text-text-secondary">
+                                    {dashboardMeta.subtitle} Track live stock health, keep complaints moving, and respond to reviews from one cleaner workspace.
+                                </p>
                             </div>
 
-                            {loadingInventory ? (
-                                <p className="text-text-muted">Loading inventory...</p>
-                            ) : inventory.length === 0 ? (
-                                <p className="text-text-muted">No items found for selected filters.</p>
-                            ) : (
-                                <div className="space-y-3 max-h-[580px] overflow-y-auto pr-1">
-                                    {inventory.map((item) => (
-                                        <div key={item._id} className="border border-border rounded-lg p-4 bg-background">
-                                            <div className="flex flex-wrap justify-between gap-3">
-                                                <div>
-                                                    <h3 className="font-bold text-text">{item.name}</h3>
-                                                    <p className="text-xs text-text-secondary uppercase tracking-widest">{item.category}</p>
-                                                    <p className="text-sm text-text-secondary mt-1">Rs. {Number(item.price).toFixed(2)}</p>
+                            <div className="grid w-full items-stretch gap-3 sm:grid-cols-3 xl:w-[420px]">
+                                <div className="flex h-full flex-col justify-center rounded-[1.5rem] border border-border/70 bg-background/80 p-4 shadow-sm">
+                                    <p className="text-[11px] uppercase tracking-[0.24em] text-text-secondary">Staff role</p>
+                                    <p className="mt-2 text-lg font-semibold text-text">{user?.role || 'Staff'}</p>
+                                </div>
+                                <div className="flex h-full flex-col justify-center rounded-[1.5rem] border border-border/70 bg-background/80 p-4 shadow-sm">
+                                    <p className="text-[11px] uppercase tracking-[0.24em] text-text-secondary">Department</p>
+                                    <p className="mt-2 text-lg font-semibold text-text">{dashboardMeta.sectionLabel}</p>
+                                </div>
+                                <button
+                                    onClick={refreshAll}
+                                    disabled={activeAction === 'refresh-all'}
+                                    className="flex h-full min-h-[88px] items-center justify-center gap-2 rounded-[1.5rem] border border-primary/20 bg-primary px-4 py-4 text-sm font-semibold text-background transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+                                >
+                                    <RefreshCcw size={16} className={activeAction === 'refresh-all' ? 'animate-spin' : ''} />
+                                    Refresh board
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div className="space-y-6 px-5 py-6 md:px-8 md:py-8">
+                        <StatusBanner tone="error" message={error} />
+                        <StatusBanner tone="success" message={success} />
+
+                        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+                            {overviewCards.map((card) => (
+                                <div key={card.label} className="h-full">
+                                    <StatCard {...card} />
+                                </div>
+                            ))}
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                            {TABS.map((tab) => (
+                                <a
+                                    key={tab}
+                                    href={`#${tab}`}
+                                    onClick={() => setActiveTab(tab)}
+                                    className={`rounded-full px-4 py-2 text-sm font-semibold capitalize transition ${
+                                        activeTab === tab
+                                            ? 'bg-primary text-background'
+                                            : 'border border-border bg-background text-text-secondary hover:border-primary hover:text-primary'
+                                    }`}
+                                >
+                                    {tab}
+                                </a>
+                            ))}
+                        </div>
+
+                        <div className="grid gap-6">
+                            <SectionCard
+                                id="overview"
+                                eyebrow="Overview"
+                                title="Operations snapshot"
+                                description="A quick pulse on stock pressure, response backlog, and where the team should focus next."
+                            >
+                                <div className="grid items-start gap-6 xl:grid-cols-[1.1fr_0.9fr]">
+                                    <div className="rounded-[1.6rem] border border-border bg-soft-surface/70 p-5">
+                                        <div className="flex items-center justify-between gap-3">
+                                            <div>
+                                                <p className="text-[11px] uppercase tracking-[0.24em] text-text-secondary">Restock watchlist</p>
+                                                <h3 className="mt-2 text-xl font-semibold text-text">Items needing attention</h3>
+                                            </div>
+                                            <span className="rounded-full border border-amber-300 bg-amber-500/10 px-3 py-1 text-xs font-semibold text-amber-800">
+                                                {summary.lowStockItems} low stock
+                                            </span>
+                                        </div>
+
+                                        <div className="mt-5 space-y-3">
+                                            {lowStockItems.length === 0 ? (
+                                                <EmptyState
+                                                    title="No low-stock items"
+                                                    description="Everything currently loaded for this department is stocked above the alert threshold."
+                                                />
+                                            ) : (
+                                                lowStockItems.map((item) => (
+                                                    <div key={item._id} className="flex flex-col gap-3 rounded-2xl border border-border bg-background/80 p-4 md:flex-row md:items-center md:justify-between">
+                                                        <div>
+                                                            <p className="font-semibold text-text">{item.name}</p>
+                                                            <p className="mt-1 text-sm text-text-secondary">{formatPrice(item.price)} per item</p>
+                                                        </div>
+                                                        <div className="flex items-center gap-3">
+                                                            <span className={`text-sm font-semibold ${getStockTone(item.stock ?? 0)}`}>
+                                                                {item.stock ?? 0} left
+                                                            </span>
+                                                            <button
+                                                                onClick={() => setActiveTab('inventory')}
+                                                                className="rounded-full border border-border px-3 py-1.5 text-xs font-semibold text-text-secondary transition hover:border-primary hover:text-primary"
+                                                            >
+                                                                Jump to stock board
+                                                            </button>
+                                                        </div>
+                                                    </div>
+                                                ))
+                                            )}
+                                        </div>
+                                    </div>
+
+                                    <div className="grid gap-4">
+                                        <div className="rounded-[1.6rem] border border-border bg-soft-surface/70 p-5">
+                                            <p className="text-[11px] uppercase tracking-[0.24em] text-text-secondary">Support queue</p>
+                                            <div className="mt-4 space-y-4">
+                                                <div className="flex items-center justify-between gap-3">
+                                                    <span className="text-sm text-text-secondary">Complaints without reply</span>
+                                                    <span className="text-2xl font-bold text-text">{unresolvedComplaintReplies}</span>
                                                 </div>
-                                                <div className="flex items-center gap-2">
-                                                    <span className={`px-2 py-1 rounded text-xs font-bold ${item.isAvailable ? 'bg-green-500/10 text-green-700' : 'bg-orange-500/10 text-orange-700'}`}>
-                                                        {item.isAvailable ? 'AVAILABLE' : 'UNAVAILABLE'}
-                                                    </span>
-                                                    <button
-                                                        onClick={() => handleAvailabilityToggle(item)}
-                                                        disabled={processingAction}
-                                                        className="px-3 py-1 border border-border rounded text-xs font-semibold hover:bg-hover transition"
-                                                    >
-                                                        Toggle
-                                                    </button>
+                                                <div className="flex items-center justify-between gap-3">
+                                                    <span className="text-sm text-text-secondary">Reviews awaiting reply</span>
+                                                    <span className="text-2xl font-bold text-text">{pendingReviewReplies}</span>
+                                                </div>
+                                                <div className="flex items-center justify-between gap-3">
+                                                    <span className="text-sm text-text-secondary">Open complaints</span>
+                                                    <span className="text-2xl font-bold text-text">{openComplaintsCount}</span>
                                                 </div>
                                             </div>
+                                        </div>
 
-                                            <div className="mt-3 flex flex-wrap items-center gap-2">
-                                                <label className="text-xs uppercase tracking-widest text-text-secondary">Stock</label>
+                                        <div className="rounded-[1.6rem] border border-border bg-soft-surface/70 p-5">
+                                            <p className="text-[11px] uppercase tracking-[0.24em] text-text-secondary">Customer sentiment</p>
+                                            <h3 className="mt-2 text-xl font-semibold text-text">Review health</h3>
+                                            <div className="mt-4 flex items-end gap-3">
+                                                <span className="text-4xl font-bold text-text">{averageReviewRating}</span>
+                                                <span className="pb-1 text-sm text-text-secondary">average stars across loaded reviews</span>
+                                            </div>
+                                            <div className="mt-4">
+                                                <RatingStars rating={Math.round(Number(averageReviewRating) || 0)} />
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </SectionCard>
+
+                            <SectionCard
+                                id="inventory"
+                                eyebrow="Inventory"
+                                title={`${dashboardMeta.sectionLabel} stock board`}
+                                description="Add new items, keep counts accurate, and pause listings when stock should not be visible to students."
+                                action={
+                                    <button
+                                        onClick={loadInventory}
+                                        disabled={loadingInventory}
+                                        className="rounded-full border border-border bg-background px-4 py-2 text-sm font-semibold text-text-secondary transition hover:border-primary hover:text-primary disabled:opacity-60"
+                                    >
+                                        Refresh inventory
+                                    </button>
+                                }
+                            >
+                                <div className="grid items-start gap-6 xl:grid-cols-[360px_minmax(0,1fr)]">
+                                    <form onSubmit={handleAddItem} className="rounded-[1.6rem] border border-border bg-soft-surface/70 p-5 space-y-4 xl:sticky xl:top-6">
+                                        <div className="flex items-center gap-3">
+                                            <div className="rounded-2xl border border-border bg-background p-3 text-primary">
+                                                <PackagePlus size={18} />
+                                            </div>
+                                            <div>
+                                                <p className="text-[11px] uppercase tracking-[0.24em] text-text-secondary">Quick add</p>
+                                                <h3 className="text-xl font-semibold text-text">Create new item</h3>
+                                            </div>
+                                        </div>
+
+                                        <div className="space-y-3">
+                                            <input
+                                                value={itemForm.name}
+                                                onChange={(e) => setItemForm((prev) => ({ ...prev, name: e.target.value }))}
+                                                placeholder="Item name"
+                                                className="w-full rounded-2xl border border-border bg-background px-4 py-3 text-sm text-text outline-none transition focus:border-primary"
+                                            />
+                                            <textarea
+                                                rows="4"
+                                                value={itemForm.description}
+                                                onChange={(e) => setItemForm((prev) => ({ ...prev, description: e.target.value }))}
+                                                placeholder="Short description for students"
+                                                className="w-full rounded-2xl border border-border bg-background px-4 py-3 text-sm text-text outline-none transition focus:border-primary"
+                                            />
+                                            <div className="grid grid-cols-2 gap-3">
+                                                <input
+                                                    type="number"
+                                                    min="0"
+                                                    step="0.01"
+                                                    value={itemForm.price}
+                                                    onChange={(e) => setItemForm((prev) => ({ ...prev, price: e.target.value }))}
+                                                    placeholder="Price"
+                                                    className="w-full rounded-2xl border border-border bg-background px-4 py-3 text-sm text-text outline-none transition focus:border-primary"
+                                                />
                                                 <input
                                                     type="number"
                                                     min="0"
                                                     step="1"
-                                                    value={stockDrafts[item._id] ?? String(item.stock ?? 0)}
-                                                    onChange={(e) => setStockDrafts((prev) => ({ ...prev, [item._id]: e.target.value }))}
-                                                    className="w-24 bg-soft-surface border border-border rounded px-2 py-1 text-sm text-text"
+                                                    value={itemForm.stock}
+                                                    onChange={(e) => setItemForm((prev) => ({ ...prev, stock: e.target.value }))}
+                                                    placeholder="Stock"
+                                                    className="w-full rounded-2xl border border-border bg-background px-4 py-3 text-sm text-text outline-none transition focus:border-primary"
                                                 />
-                                                <button
-                                                    onClick={() => handleStockUpdate(item._id)}
-                                                    disabled={processingAction}
-                                                    className="px-3 py-1 bg-primary text-background rounded text-xs font-semibold hover:opacity-90 transition"
-                                                >
-                                                    Save Stock
-                                                </button>
-                                                <button
-                                                    onClick={() => handleDeleteItem(item)}
-                                                    disabled={processingAction}
-                                                    className="px-3 py-1 border border-red-300 text-red-600 rounded text-xs font-semibold hover:bg-red-500/10 transition"
-                                                >
-                                                    Remove Item
-                                                </button>
                                             </div>
-                                        </div>
-                                    ))}
-                                </div>
-                            )}
-                        </div>
-                    </div>
-
-                    <div className="xl:col-span-5 border border-border bg-soft-surface rounded-xl p-6">
-                        <div className="flex flex-wrap gap-2 justify-between items-center mb-4">
-                            <h2 className="text-2xl font-bold text-text">Complaints Desk</h2>
-                            <div className="flex gap-2">
-                                <select
-                                    value={complaintFilters.status}
-                                    onChange={(e) => setComplaintFilters((prev) => ({ ...prev, status: e.target.value }))}
-                                    className="bg-background border border-border rounded px-3 py-2 text-sm text-text"
-                                >
-                                    <option value="all">All Status</option>
-                                    <option value="pending">Pending</option>
-                                    <option value="under_investigation">Under Investigation</option>
-                                    <option value="resolved">Resolved</option>
-                                    <option value="rejected">Rejected</option>
-                                </select>
-                                <select
-                                    value={complaintFilters.priority}
-                                    onChange={(e) => setComplaintFilters((prev) => ({ ...prev, priority: e.target.value }))}
-                                    className="bg-background border border-border rounded px-3 py-2 text-sm text-text"
-                                >
-                                    <option value="all">All Priority</option>
-                                    <option value="low">Low</option>
-                                    <option value="medium">Medium</option>
-                                    <option value="high">High</option>
-                                    <option value="critical">Critical</option>
-                                </select>
-                            </div>
-                        </div>
-
-                        {loadingComplaints ? (
-                            <p className="text-text-muted">Loading complaints...</p>
-                        ) : complaints.length === 0 ? (
-                            <p className="text-text-muted">No complaints found for selected filters.</p>
-                        ) : (
-                            <div className="grid grid-cols-1 2xl:grid-cols-2 gap-4">
-                                <div className="space-y-2 max-h-[620px] overflow-y-auto pr-1">
-                                    {complaints.map((complaint) => (
-                                        <button
-                                            key={complaint._id}
-                                            onClick={() => setSelectedComplaintId(complaint._id)}
-                                            className={`w-full text-left border rounded-lg p-3 transition ${selectedComplaintId === complaint._id ? 'border-primary bg-primary/10' : 'border-border bg-background hover:bg-hover'}`}
-                                        >
-                                            <p className="font-semibold text-text text-sm">{complaint.title}</p>
-                                            <p className="text-xs text-text-secondary mt-1">{complaint.userId?.firstName} {complaint.userId?.lastName}</p>
-                                            <p className="text-xs text-text-muted mt-1">{complaint.status.replace('_', ' ')} · {complaint.priority}</p>
-                                        </button>
-                                    ))}
-                                </div>
-
-                                <div>
-                                    {!selectedComplaint ? (
-                                        <p className="text-text-muted">Select a complaint to view details.</p>
-                                    ) : (
-                                        <div className="space-y-4">
-                                            <div className="bg-background border border-border rounded-lg p-4">
-                                                <h3 className="font-bold text-text text-lg mb-1">{selectedComplaint.title}</h3>
-                                                <p className="text-xs text-text-secondary mb-2">{selectedComplaint.category} · {selectedComplaint.complaintType.replace('_', ' ')}</p>
-                                                <p className="text-sm text-text">{selectedComplaint.description}</p>
-                                            </div>
-
-                                            <div className="grid grid-cols-2 gap-2">
-                                                <select
-                                                    value={selectedComplaint.status}
-                                                    onChange={(e) => handleComplaintStatus(e.target.value, null)}
-                                                    className="bg-background border border-border rounded px-3 py-2 text-sm text-text"
-                                                >
-                                                    <option value="pending">Pending</option>
-                                                    <option value="under_investigation">Under Investigation</option>
-                                                    <option value="resolved">Resolved</option>
-                                                    <option value="rejected">Rejected</option>
-                                                </select>
-                                                <select
-                                                    value={selectedComplaint.priority}
-                                                    onChange={(e) => handleComplaintStatus(null, e.target.value)}
-                                                    className="bg-background border border-border rounded px-3 py-2 text-sm text-text"
-                                                >
-                                                    <option value="low">Low</option>
-                                                    <option value="medium">Medium</option>
-                                                    <option value="high">High</option>
-                                                    <option value="critical">Critical</option>
-                                                </select>
-                                            </div>
-
-                                            <div className="bg-background border border-border rounded-lg p-4 space-y-3">
-                                                <p className="text-xs uppercase tracking-widest text-text-secondary">Internal Notes</p>
-                                                <div className="max-h-28 overflow-y-auto space-y-2">
-                                                    {(selectedComplaint.internalNotes || []).length === 0 ? (
-                                                        <p className="text-xs text-text-muted">No internal notes yet.</p>
-                                                    ) : (
-                                                        selectedComplaint.internalNotes.map((note, idx) => (
-                                                            <div key={idx} className="border border-border rounded p-2 text-xs">
-                                                                <p className="font-semibold text-text">{note.staffId?.firstName || 'Staff'} {note.staffId?.lastName || ''}</p>
-                                                                <p className="text-text-secondary mt-1">{note.note}</p>
-                                                            </div>
-                                                        ))
-                                                    )}
-                                                </div>
-                                                <div className="flex gap-2">
-                                                    <input
-                                                        type="text"
-                                                        placeholder="Add internal note"
-                                                        value={noteText}
-                                                        onChange={(e) => setNoteText(e.target.value)}
-                                                        className="flex-1 bg-soft-surface border border-border rounded px-3 py-2 text-sm text-text"
-                                                    />
-                                                    <button
-                                                        onClick={handleAddNote}
-                                                        disabled={processingAction || !noteText.trim()}
-                                                        className="px-3 py-2 bg-primary text-background rounded text-sm font-semibold hover:opacity-90 transition disabled:opacity-50"
-                                                    >
-                                                        Add
-                                                    </button>
-                                                </div>
-                                            </div>
-
-                                            {selectedComplaint.status !== 'resolved' && (
-                                                <div className="bg-background border border-border rounded-lg p-4 space-y-2">
-                                                    <p className="text-xs uppercase tracking-widest text-text-secondary">Reply / Resolution</p>
-                                                    <textarea
-                                                        rows="3"
-                                                        maxLength="500"
-                                                        value={resolutionText}
-                                                        onChange={(e) => setResolutionText(e.target.value)}
-                                                        placeholder="Write resolution message for this complaint"
-                                                        className="w-full bg-soft-surface border border-border rounded px-3 py-2 text-sm text-text"
-                                                    />
-                                                    <button
-                                                        onClick={handleResolve}
-                                                        disabled={processingAction || !resolutionText.trim()}
-                                                        className="w-full py-2 bg-green-600 text-white rounded text-sm font-semibold hover:bg-green-700 transition disabled:opacity-50"
-                                                    >
-                                                        Mark Resolved
-                                                    </button>
-                                                </div>
-                                            )}
-                                        </div>
-                                    )}
-                                </div>
-                            </div>
-                        )}
-                    </div>
-                </section>
-
-                <section className="border border-border bg-soft-surface rounded-xl p-6 space-y-5">
-                    <div className="flex flex-wrap gap-3 justify-between items-center">
-                        <h2 className="text-2xl font-bold text-text">{dashboardMeta.sectionLabel} Item Reviews</h2>
-                        <div className="flex gap-2">
-                            <select
-                                value={reviewFilters.rating}
-                                onChange={(e) => setReviewFilters((prev) => ({ ...prev, rating: e.target.value }))}
-                                className="bg-background border border-border rounded px-3 py-2 text-sm text-text"
-                            >
-                                <option value="all">All Ratings</option>
-                                <option value="5">5 Stars</option>
-                                <option value="4">4 Stars</option>
-                                <option value="3">3 Stars</option>
-                                <option value="2">2 Stars</option>
-                                <option value="1">1 Star</option>
-                            </select>
-                            <select
-                                value={reviewFilters.reply}
-                                onChange={(e) => setReviewFilters((prev) => ({ ...prev, reply: e.target.value }))}
-                                className="bg-background border border-border rounded px-3 py-2 text-sm text-text"
-                            >
-                                <option value="all">All Replies</option>
-                                <option value="replied">Replied</option>
-                                <option value="not_replied">Not Replied</option>
-                            </select>
-                        </div>
-                    </div>
-
-                    {loadingReviews ? (
-                        <p className="text-text-muted">Loading reviews...</p>
-                    ) : reviews.length === 0 ? (
-                        <p className="text-text-muted">No reviews found for selected filters.</p>
-                    ) : (
-                        <div className="space-y-4 max-h-[680px] overflow-y-auto pr-1">
-                            {reviews.map((review) => {
-                                const hasReply = !!review.staffReply?.message;
-                                const reviewerName = review.userId?.firstName
-                                    ? `${review.userId.firstName} ${review.userId?.lastName || ''}`.trim()
-                                    : review.userId?.username || 'Student';
-
-                                return (
-                                    <div key={review._id} className="border border-border rounded-xl p-4 bg-background space-y-3">
-                                        <div className="flex flex-wrap items-start justify-between gap-3">
-                                            <div>
-                                                <p className="font-semibold text-text">{review.itemId?.name || 'Item'}</p>
-                                                <p className="text-xs uppercase tracking-widest text-text-secondary mt-1">
-                                                    {review.category}
-                                                </p>
-                                            </div>
-                                            <span className={`px-2 py-1 rounded text-xs font-bold ${hasReply ? 'bg-green-500/10 text-green-700' : 'bg-orange-500/10 text-orange-700'}`}>
-                                                {hasReply ? 'REPLIED' : 'PENDING REPLY'}
-                                            </span>
-                                        </div>
-
-                                        <div className="text-sm text-text-secondary">
-                                            <p className="font-medium">{reviewerName}</p>
-                                            <p className="mt-1 text-amber-600">{'★'.repeat(Math.max(0, Math.min(5, review.rating || 0)))}{'☆'.repeat(Math.max(0, 5 - (review.rating || 0)))}</p>
-                                            <p className="mt-2 text-text">{review.reviewText || 'No written comment provided.'}</p>
-                                        </div>
-
-                                        {hasReply && (
-                                            <div className="border border-border rounded p-3 bg-soft-surface">
-                                                <p className="text-xs uppercase tracking-widest text-text-secondary">Current Staff Reply</p>
-                                                <p className="text-sm text-text mt-1">{review.staffReply.message}</p>
-                                                <p className="text-xs text-text-muted mt-2">
-                                                    By {review.staffReply.repliedByName || 'Staff'}
-                                                </p>
-                                            </div>
-                                        )}
-
-                                        <div className="space-y-2">
-                                            <label className="text-xs uppercase tracking-widest text-text-secondary">Reply to Review</label>
-                                            <textarea
-                                                rows="3"
-                                                maxLength="500"
-                                                value={reviewReplyDrafts[review._id] ?? ''}
-                                                onChange={(e) => setReviewReplyDrafts((prev) => ({ ...prev, [review._id]: e.target.value }))}
-                                                placeholder="Write a helpful response to the student"
-                                                className="w-full bg-soft-surface border border-border rounded px-3 py-2 text-sm text-text"
+                                            <input
+                                                value={itemForm.image}
+                                                onChange={(e) => setItemForm((prev) => ({ ...prev, image: e.target.value }))}
+                                                placeholder="Image URL"
+                                                className="w-full rounded-2xl border border-border bg-background px-4 py-3 text-sm text-text outline-none transition focus:border-primary"
                                             />
+                                            <label className="flex items-center gap-3 rounded-2xl border border-border bg-background px-4 py-3 text-sm text-text">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={itemForm.isAvailable}
+                                                    onChange={(e) => setItemForm((prev) => ({ ...prev, isAvailable: e.target.checked }))}
+                                                />
+                                                Visible to students immediately
+                                            </label>
+                                            <div className="rounded-2xl border border-primary/20 bg-primary/10 px-4 py-3 text-sm text-text-secondary">
+                                                Category is locked to <span className="font-semibold text-text">{dashboardMeta.sectionLabel}</span> for this dashboard.
+                                            </div>
                                             <button
-                                                onClick={() => handleReviewReply(review._id)}
-                                                disabled={processingAction || !(reviewReplyDrafts[review._id] || '').trim()}
-                                                className="px-4 py-2 bg-primary text-background rounded text-sm font-semibold hover:opacity-90 transition disabled:opacity-50"
+                                                type="submit"
+                                                disabled={activeAction === 'add-item'}
+                                                className="w-full rounded-2xl bg-primary px-4 py-3 text-sm font-semibold text-background transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
                                             >
-                                                {hasReply ? 'Update Reply' : 'Send Reply'}
+                                                {activeAction === 'add-item' ? 'Adding item...' : 'Add inventory item'}
                                             </button>
                                         </div>
+                                    </form>
+
+                                    <div className="space-y-5">
+                                        <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_180px_180px]">
+                                            <SearchField
+                                                value={inventorySearch}
+                                                onChange={(e) => setInventorySearch(e.target.value)}
+                                                placeholder="Search inventory by item name or description"
+                                            />
+                                            <FilterSelect
+                                                value={inventoryFilters.availability}
+                                                onChange={(e) => setInventoryFilters((prev) => ({ ...prev, availability: e.target.value }))}
+                                                options={[
+                                                    { value: 'all', label: 'All availability' },
+                                                    { value: 'available', label: 'Available only' },
+                                                    { value: 'unavailable', label: 'Unavailable only' }
+                                                ]}
+                                            />
+                                            <FilterSelect
+                                                value={inventorySort}
+                                                onChange={(e) => setInventorySort(e.target.value)}
+                                                options={[
+                                                    { value: 'low-stock', label: 'Sort: Low stock' },
+                                                    { value: 'recent', label: 'Sort: Newest' },
+                                                    { value: 'price-high', label: 'Sort: Highest price' },
+                                                    { value: 'price-low', label: 'Sort: Lowest price' },
+                                                    { value: 'name', label: 'Sort: Name' }
+                                                ]}
+                                            />
+                                        </div>
+
+                                        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                                            {loadingInventory ? (
+                                                <div className="xl:col-span-3">
+                                                    <EmptyState
+                                                        title="Loading inventory"
+                                                        description="Pulling the latest stock levels for this department."
+                                                    />
+                                                </div>
+                                            ) : filteredInventory.length === 0 ? (
+                                                <div className="xl:col-span-3">
+                                                    <EmptyState
+                                                        title="No inventory matches"
+                                                        description="Try a different search or filter, or add a new item from the panel on the left."
+                                                    />
+                                                </div>
+                                            ) : (
+                                                filteredInventory.map((item) => {
+                                                    const isEditing = editingItemId === item._id;
+                                                    const stockActionId = `stock-${item._id}`;
+                                                    const availabilityActionId = `availability-${item._id}`;
+                                                    const deleteActionId = `delete-${item._id}`;
+                                                    const editActionId = `edit-${item._id}`;
+
+                                                    return (
+                                                        <div key={item._id} className="rounded-[1.6rem] border border-border bg-soft-surface/70 p-5 shadow-sm">
+                                                            <div className="flex items-start justify-between gap-4">
+                                                                <div className="min-w-0">
+                                                                    <p className="truncate text-lg font-semibold text-text">{item.name}</p>
+                                                                    <p className="mt-1 text-sm text-text-secondary">{item.description || 'No description provided.'}</p>
+                                                                </div>
+                                                                <button
+                                                                    onClick={() => (isEditing ? setEditingItemId(null) : handleStartEdit(item))}
+                                                                    className="rounded-full border border-border bg-background p-2 text-text-secondary transition hover:border-primary hover:text-primary"
+                                                                    title={isEditing ? 'Close editor' : 'Edit item'}
+                                                                >
+                                                                    {isEditing ? <Eye size={16} /> : <Pencil size={16} />}
+                                                                </button>
+                                                            </div>
+
+                                                            <div className="mt-4 flex flex-wrap gap-2">
+                                                                <span className={`rounded-full border px-3 py-1 text-xs font-semibold ${getAvailabilityTone(item.isAvailable !== false)}`}>
+                                                                    {item.isAvailable !== false ? 'Visible' : 'Hidden'}
+                                                                </span>
+                                                                <span className="rounded-full border border-border bg-background px-3 py-1 text-xs font-semibold text-text-secondary">
+                                                                    {toTitleCase(item.category)}
+                                                                </span>
+                                                                <span className={`rounded-full border border-transparent bg-background px-3 py-1 text-xs font-semibold ${getStockTone(item.stock ?? 0)}`}>
+                                                                    {item.stock ?? 0} in stock
+                                                                </span>
+                                                            </div>
+
+                                                            <div className="mt-5 grid grid-cols-2 gap-3 rounded-2xl border border-border bg-background/80 p-4">
+                                                                <div>
+                                                                    <p className="text-[11px] uppercase tracking-[0.2em] text-text-secondary">Unit price</p>
+                                                                    <p className="mt-2 text-sm font-semibold text-text">{formatPrice(item.price)}</p>
+                                                                </div>
+                                                                <div>
+                                                                    <p className="text-[11px] uppercase tracking-[0.2em] text-text-secondary">Created</p>
+                                                                    <p className="mt-2 text-sm font-medium text-text">{formatDate(item.createdAt)}</p>
+                                                                </div>
+                                                            </div>
+
+                                                            <div className="mt-4 flex gap-2">
+                                                                <input
+                                                                    type="number"
+                                                                    min="0"
+                                                                    step="1"
+                                                                    value={stockDrafts[item._id] ?? ''}
+                                                                    onChange={(e) => setStockDrafts((prev) => ({ ...prev, [item._id]: e.target.value }))}
+                                                                    className="w-full rounded-2xl border border-border bg-background px-4 py-2.5 text-sm text-text outline-none transition focus:border-primary"
+                                                                />
+                                                                <button
+                                                                    onClick={() => handleStockUpdate(item._id)}
+                                                                    disabled={activeAction === stockActionId}
+                                                                    className="rounded-2xl border border-border bg-background px-4 py-2.5 text-sm font-semibold text-text transition hover:border-primary hover:text-primary disabled:opacity-60"
+                                                                >
+                                                                    {activeAction === stockActionId ? 'Saving...' : 'Save'}
+                                                                </button>
+                                                            </div>
+
+                                                            <div className="mt-4 grid gap-2 sm:grid-cols-2">
+                                                                <button
+                                                                    onClick={() => handleAvailabilityToggle(item)}
+                                                                    disabled={activeAction === availabilityActionId}
+                                                                    className="rounded-2xl border border-border bg-background px-4 py-2.5 text-sm font-semibold text-text transition hover:border-primary hover:text-primary disabled:opacity-60"
+                                                                >
+                                                                    {activeAction === availabilityActionId
+                                                                        ? 'Updating...'
+                                                                        : item.isAvailable !== false ? 'Hide item' : 'Show item'}
+                                                                </button>
+                                                                <button
+                                                                    onClick={() => handleDeleteItem(item)}
+                                                                    disabled={activeAction === deleteActionId}
+                                                                    className="flex items-center justify-center gap-2 rounded-2xl border border-red-300 bg-red-500/5 px-4 py-2.5 text-sm font-semibold text-red-700 transition hover:bg-red-500/10 disabled:opacity-60"
+                                                                >
+                                                                    <Trash2 size={15} />
+                                                                    {activeAction === deleteActionId ? 'Deleting...' : 'Delete'}
+                                                                </button>
+                                                            </div>
+
+                                                            {isEditing ? (
+                                                                <form onSubmit={handleSaveEdit} className="mt-5 space-y-3 rounded-[1.5rem] border border-primary/15 bg-background p-4">
+                                                                    <div className="flex items-center justify-between gap-3">
+                                                                        <div>
+                                                                            <p className="text-[11px] uppercase tracking-[0.24em] text-text-secondary">Edit item</p>
+                                                                            <p className="text-sm text-text-secondary">Update presentation details without leaving the board.</p>
+                                                                        </div>
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => setEditingItemId(null)}
+                                                                            className="rounded-full border border-border px-3 py-1 text-xs font-semibold text-text-secondary transition hover:border-primary hover:text-primary"
+                                                                        >
+                                                                            Close
+                                                                        </button>
+                                                                    </div>
+
+                                                                    <input
+                                                                        value={editForm.name}
+                                                                        onChange={(e) => setEditForm((prev) => ({ ...prev, name: e.target.value }))}
+                                                                        placeholder="Item name"
+                                                                        className="w-full rounded-2xl border border-border bg-soft-surface px-4 py-3 text-sm text-text outline-none transition focus:border-primary"
+                                                                    />
+                                                                    <textarea
+                                                                        rows="3"
+                                                                        value={editForm.description}
+                                                                        onChange={(e) => setEditForm((prev) => ({ ...prev, description: e.target.value }))}
+                                                                        placeholder="Description"
+                                                                        className="w-full rounded-2xl border border-border bg-soft-surface px-4 py-3 text-sm text-text outline-none transition focus:border-primary"
+                                                                    />
+                                                                    <div className="grid grid-cols-2 gap-3">
+                                                                        <input
+                                                                            type="number"
+                                                                            min="0"
+                                                                            step="0.01"
+                                                                            value={editForm.price}
+                                                                            onChange={(e) => setEditForm((prev) => ({ ...prev, price: e.target.value }))}
+                                                                            placeholder="Price"
+                                                                            className="w-full rounded-2xl border border-border bg-soft-surface px-4 py-3 text-sm text-text outline-none transition focus:border-primary"
+                                                                        />
+                                                                        <input
+                                                                            type="number"
+                                                                            min="0"
+                                                                            step="1"
+                                                                            value={editForm.stock}
+                                                                            onChange={(e) => setEditForm((prev) => ({ ...prev, stock: e.target.value }))}
+                                                                            placeholder="Stock"
+                                                                            className="w-full rounded-2xl border border-border bg-soft-surface px-4 py-3 text-sm text-text outline-none transition focus:border-primary"
+                                                                        />
+                                                                    </div>
+                                                                    <input
+                                                                        value={editForm.image}
+                                                                        onChange={(e) => setEditForm((prev) => ({ ...prev, image: e.target.value }))}
+                                                                        placeholder="Image URL"
+                                                                        className="w-full rounded-2xl border border-border bg-soft-surface px-4 py-3 text-sm text-text outline-none transition focus:border-primary"
+                                                                    />
+                                                                    <label className="flex items-center gap-3 rounded-2xl border border-border bg-soft-surface px-4 py-3 text-sm text-text">
+                                                                        <input
+                                                                            type="checkbox"
+                                                                            checked={editForm.isAvailable}
+                                                                            onChange={(e) => setEditForm((prev) => ({ ...prev, isAvailable: e.target.checked }))}
+                                                                        />
+                                                                        Visible to students
+                                                                    </label>
+                                                                    <button
+                                                                        type="submit"
+                                                                        disabled={activeAction === editActionId}
+                                                                        className="w-full rounded-2xl bg-primary px-4 py-3 text-sm font-semibold text-background transition hover:opacity-90 disabled:opacity-60"
+                                                                    >
+                                                                        {activeAction === editActionId ? 'Saving changes...' : 'Save changes'}
+                                                                    </button>
+                                                                </form>
+                                                            ) : null}
+                                                        </div>
+                                                    );
+                                                })
+                                            )}
+                                        </div>
                                     </div>
-                                );
-                            })}
+                                </div>
+                            </SectionCard>
+
+                            <SectionCard
+                                id="complaints"
+                                eyebrow="Complaints"
+                                title="Complaint command center"
+                                description="Prioritize urgent cases, reply to students, keep internal notes, and resolve issues without losing the thread."
+                            >
+                                <div className="space-y-5">
+                                    <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_180px_180px_180px]">
+                                        <SearchField
+                                            value={complaintSearch}
+                                            onChange={(e) => setComplaintSearch(e.target.value)}
+                                            placeholder="Search by student, item, title, SLIIT ID, or status"
+                                        />
+                                        <FilterSelect
+                                            value={complaintFilters.status}
+                                            onChange={(e) => setComplaintFilters((prev) => ({ ...prev, status: e.target.value }))}
+                                            options={[
+                                                { value: 'all', label: 'All statuses' },
+                                                { value: 'pending', label: 'Pending' },
+                                                { value: 'under_investigation', label: 'Under investigation' },
+                                                { value: 'resolved', label: 'Resolved' },
+                                                { value: 'rejected', label: 'Rejected' }
+                                            ]}
+                                        />
+                                        <FilterSelect
+                                            value={complaintFilters.priority}
+                                            onChange={(e) => setComplaintFilters((prev) => ({ ...prev, priority: e.target.value }))}
+                                            options={[
+                                                { value: 'all', label: 'All priorities' },
+                                                { value: 'critical', label: 'Critical first' },
+                                                { value: 'high', label: 'High' },
+                                                { value: 'medium', label: 'Medium' },
+                                                { value: 'low', label: 'Low' }
+                                            ]}
+                                        />
+                                        <FilterSelect
+                                            value={complaintSort}
+                                            onChange={(e) => setComplaintSort(e.target.value)}
+                                            options={[
+                                                { value: 'priority', label: 'Sort: Priority' },
+                                                { value: 'recent', label: 'Sort: Newest' },
+                                                { value: 'oldest', label: 'Sort: Oldest' }
+                                            ]}
+                                        />
+                                    </div>
+
+                                    <div className="grid gap-4 xl:grid-cols-2">
+                                        {loadingComplaints ? (
+                                            <div className="xl:col-span-2">
+                                                <EmptyState
+                                                    title="Loading complaints"
+                                                    description="Collecting the latest complaint queue for this department."
+                                                />
+                                            </div>
+                                        ) : filteredComplaints.length === 0 ? (
+                                            <div className="xl:col-span-2">
+                                                <EmptyState
+                                                    title="No complaints found"
+                                                    description="The selected complaint filters do not match any records right now."
+                                                />
+                                            </div>
+                                        ) : (
+                                            filteredComplaints.map((complaint) => {
+                                                const reporterName = complaint.userId?.firstName
+                                                    ? `${complaint.userId.firstName} ${complaint.userId?.lastName || ''}`.trim()
+                                                    : complaint.userId?.username || 'Student';
+                                                const hasReply = Boolean(complaint.staffReply?.message);
+                                                const noteDraft = complaintNoteDrafts[complaint._id] ?? '';
+                                                const replyDraft = complaintReplyDrafts[complaint._id] ?? '';
+                                                const resolutionDraft = complaintResolutionDrafts[complaint._id] ?? '';
+
+                                                return (
+                                                    <div key={complaint._id} className="rounded-[1.6rem] border border-border bg-soft-surface/70 p-5 shadow-sm">
+                                                        <div className="flex flex-wrap items-start justify-between gap-3">
+                                                            <div className="min-w-0">
+                                                                <p className="text-lg font-semibold text-text">{complaint.title}</p>
+                                                                <p className="mt-1 text-sm text-text-secondary">
+                                                                    {toTitleCase(complaint.complaintType)}{complaint.itemId?.name ? ` • ${complaint.itemId.name}` : ''}
+                                                                </p>
+                                                            </div>
+                                                            <div className="flex flex-wrap gap-2">
+                                                                <span className={`rounded-full border px-3 py-1 text-xs font-semibold ${getReplyTone(hasReply)}`}>
+                                                                    {hasReply ? 'Replied' : 'Needs reply'}
+                                                                </span>
+                                                                <span className="rounded-full border border-primary/20 bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
+                                                                    {toTitleCase(complaint.status)}
+                                                                </span>
+                                                                <span className={`rounded-full border px-3 py-1 text-xs font-semibold uppercase ${getComplaintTone(complaint.priority)}`}>
+                                                                    {complaint.priority}
+                                                                </span>
+                                                            </div>
+                                                        </div>
+
+                                                        <div className="mt-4 rounded-2xl border border-border bg-background/80 p-4">
+                                                            <div className="flex flex-wrap items-center justify-between gap-3">
+                                                                <div>
+                                                                    <p className="font-medium text-text">{reporterName}</p>
+                                                                    <p className="mt-1 text-sm text-text-secondary">{complaint.userId?.sliitId || 'SLIIT ID unavailable'}</p>
+                                                                </div>
+                                                                <p className="text-sm text-text-secondary">{formatDate(complaint.createdAt)}</p>
+                                                            </div>
+                                                            <p className="mt-3 text-sm leading-6 text-text">{complaint.description}</p>
+                                                        </div>
+
+                                                        <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                                                            <FilterSelect
+                                                                value={complaint.status}
+                                                                onChange={(e) => handleComplaintStatus(complaint._id, e.target.value, null)}
+                                                                options={[
+                                                                    { value: 'pending', label: 'Pending' },
+                                                                    { value: 'under_investigation', label: 'Under investigation' },
+                                                                    { value: 'resolved', label: 'Resolved' },
+                                                                    { value: 'rejected', label: 'Rejected' }
+                                                                ]}
+                                                            />
+                                                            <FilterSelect
+                                                                value={complaint.priority}
+                                                                onChange={(e) => handleComplaintStatus(complaint._id, null, e.target.value)}
+                                                                options={[
+                                                                    { value: 'low', label: 'Low priority' },
+                                                                    { value: 'medium', label: 'Medium priority' },
+                                                                    { value: 'high', label: 'High priority' },
+                                                                    { value: 'critical', label: 'Critical priority' }
+                                                                ]}
+                                                            />
+                                                        </div>
+
+                                                        {hasReply ? (
+                                                            <div className="mt-4 rounded-2xl border border-border bg-background p-4">
+                                                                <p className="text-[11px] uppercase tracking-[0.24em] text-text-secondary">Latest public reply</p>
+                                                                <p className="mt-2 text-sm leading-6 text-text">{complaint.staffReply.message}</p>
+                                                                <p className="mt-2 text-xs text-text-muted">
+                                                                    By {complaint.staffReply.repliedByName || 'Staff'} • {formatDate(complaint.staffReply.updatedAt || complaint.staffReply.repliedAt)}
+                                                                </p>
+                                                            </div>
+                                                        ) : null}
+
+                                                        <div className="mt-4 space-y-2">
+                                                            <label className="text-[11px] uppercase tracking-[0.24em] text-text-secondary">Reply to student</label>
+                                                            <textarea
+                                                                rows="3"
+                                                                maxLength="500"
+                                                                value={replyDraft}
+                                                                onChange={(e) => setComplaintReplyDrafts((prev) => ({ ...prev, [complaint._id]: e.target.value }))}
+                                                                placeholder="Write a clear public update for the student"
+                                                                className="w-full rounded-2xl border border-border bg-background px-4 py-3 text-sm text-text outline-none transition focus:border-primary"
+                                                            />
+                                                            <button
+                                                                onClick={() => handleComplaintReply(complaint._id)}
+                                                                disabled={activeAction === `complaint-reply-${complaint._id}` || !replyDraft.trim()}
+                                                                className="rounded-2xl bg-primary px-4 py-2.5 text-sm font-semibold text-background transition hover:opacity-90 disabled:opacity-60"
+                                                            >
+                                                                {activeAction === `complaint-reply-${complaint._id}`
+                                                                    ? 'Saving reply...'
+                                                                    : hasReply ? 'Update reply' : 'Send reply'}
+                                                            </button>
+                                                        </div>
+
+                                                        <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_220px]">
+                                                            <div className="space-y-2">
+                                                                <label className="text-[11px] uppercase tracking-[0.24em] text-text-secondary">Internal notes</label>
+                                                                <div className="max-h-40 space-y-2 overflow-y-auto rounded-2xl border border-border bg-background p-3">
+                                                                    {(complaint.internalNotes || []).length === 0 ? (
+                                                                        <p className="text-sm text-text-secondary">No notes yet.</p>
+                                                                    ) : (
+                                                                        (complaint.internalNotes || []).map((note, index) => (
+                                                                            <div key={note._id || index} className="rounded-xl border border-border bg-soft-surface/70 p-3">
+                                                                                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-text-secondary">
+                                                                                    {note.staffId?.firstName || 'Staff'} {note.staffId?.lastName || ''}
+                                                                                </p>
+                                                                                <p className="mt-2 text-sm text-text">{note.note}</p>
+                                                                            </div>
+                                                                        ))
+                                                                    )}
+                                                                </div>
+                                                                <div className="flex gap-2">
+                                                                    <input
+                                                                        value={noteDraft}
+                                                                        onChange={(e) => setComplaintNoteDrafts((prev) => ({ ...prev, [complaint._id]: e.target.value }))}
+                                                                        placeholder="Add internal note"
+                                                                        className="w-full rounded-2xl border border-border bg-background px-4 py-2.5 text-sm text-text outline-none transition focus:border-primary"
+                                                                    />
+                                                                    <button
+                                                                        onClick={() => handleAddNote(complaint._id)}
+                                                                        disabled={activeAction === `complaint-note-${complaint._id}` || !noteDraft.trim()}
+                                                                        className="rounded-2xl border border-border bg-background px-4 py-2.5 text-sm font-semibold text-text transition hover:border-primary hover:text-primary disabled:opacity-60"
+                                                                    >
+                                                                        Add
+                                                                    </button>
+                                                                </div>
+                                                            </div>
+
+                                                            <div className="space-y-2">
+                                                                <label className="text-[11px] uppercase tracking-[0.24em] text-text-secondary">Resolution</label>
+                                                                {complaint.status === 'resolved' && complaint.resolution ? (
+                                                                    <div className="rounded-2xl border border-emerald-300 bg-emerald-500/10 p-4">
+                                                                        <p className="text-sm text-text">{complaint.resolution}</p>
+                                                                        <p className="mt-2 text-xs text-text-muted">
+                                                                            Resolved by {complaint.resolvedBy?.firstName || 'Staff'} • {formatDate(complaint.resolvedAt)}
+                                                                        </p>
+                                                                    </div>
+                                                                ) : (
+                                                                    <>
+                                                                        <textarea
+                                                                            rows="5"
+                                                                            maxLength="500"
+                                                                            value={resolutionDraft}
+                                                                            onChange={(e) => setComplaintResolutionDrafts((prev) => ({ ...prev, [complaint._id]: e.target.value }))}
+                                                                            placeholder="Write the final resolution before marking this complaint resolved"
+                                                                            className="w-full rounded-2xl border border-border bg-background px-4 py-3 text-sm text-text outline-none transition focus:border-primary"
+                                                                        />
+                                                                        <button
+                                                                            onClick={() => handleResolve(complaint._id)}
+                                                                            disabled={activeAction === `complaint-resolve-${complaint._id}` || !resolutionDraft.trim()}
+                                                                            className="w-full rounded-2xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-60"
+                                                                        >
+                                                                            {activeAction === `complaint-resolve-${complaint._id}` ? 'Resolving...' : 'Mark resolved'}
+                                                                        </button>
+                                                                    </>
+                                                                )}
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                );
+                                            })
+                                        )}
+                                    </div>
+                                </div>
+                            </SectionCard>
+
+                            <SectionCard
+                                id="reviews"
+                                eyebrow="Reviews"
+                                title="Review response queue"
+                                description="Keep feedback loops healthy by replying to reviews quickly and consistently."
+                            >
+                                <div className="space-y-5">
+                                    <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_180px_180px_180px]">
+                                        <SearchField
+                                            value={reviewSearch}
+                                            onChange={(e) => setReviewSearch(e.target.value)}
+                                            placeholder="Search by item, reviewer, comment, or reply"
+                                        />
+                                        <FilterSelect
+                                            value={reviewFilters.rating}
+                                            onChange={(e) => setReviewFilters((prev) => ({ ...prev, rating: e.target.value }))}
+                                            options={[
+                                                { value: 'all', label: 'All ratings' },
+                                                { value: '5', label: '5 stars' },
+                                                { value: '4', label: '4 stars' },
+                                                { value: '3', label: '3 stars' },
+                                                { value: '2', label: '2 stars' },
+                                                { value: '1', label: '1 star' }
+                                            ]}
+                                        />
+                                        <FilterSelect
+                                            value={reviewFilters.reply}
+                                            onChange={(e) => setReviewFilters((prev) => ({ ...prev, reply: e.target.value }))}
+                                            options={[
+                                                { value: 'all', label: 'All replies' },
+                                                { value: 'replied', label: 'Replied' },
+                                                { value: 'not_replied', label: 'Not replied' }
+                                            ]}
+                                        />
+                                        <FilterSelect
+                                            value={reviewSort}
+                                            onChange={(e) => setReviewSort(e.target.value)}
+                                            options={[
+                                                { value: 'recent', label: 'Sort: Newest' },
+                                                { value: 'rating-high', label: 'Sort: Highest rated' },
+                                                { value: 'rating-low', label: 'Sort: Lowest rated' }
+                                            ]}
+                                        />
+                                    </div>
+
+                                    <div className="grid gap-4 xl:grid-cols-2">
+                                        {loadingReviews ? (
+                                            <div className="xl:col-span-2">
+                                                <EmptyState
+                                                    title="Loading reviews"
+                                                    description="Pulling the latest item feedback from students."
+                                                />
+                                            </div>
+                                        ) : filteredReviews.length === 0 ? (
+                                            <div className="xl:col-span-2">
+                                                <EmptyState
+                                                    title="No reviews found"
+                                                    description="There are no reviews matching the current filter combination."
+                                                />
+                                            </div>
+                                        ) : (
+                                            filteredReviews.map((review) => {
+                                                const reviewerName = review.userId?.firstName
+                                                    ? `${review.userId.firstName} ${review.userId?.lastName || ''}`.trim()
+                                                    : review.userId?.username || 'Student';
+                                                const hasReply = Boolean(review.staffReply?.message);
+
+                                                return (
+                                                    <div key={review._id} className="rounded-[1.6rem] border border-border bg-soft-surface/70 p-5 shadow-sm">
+                                                        <div className="flex items-start justify-between gap-3">
+                                                            <div>
+                                                                <p className="text-lg font-semibold text-text">{review.itemId?.name || 'Item'}</p>
+                                                                <p className="mt-1 text-sm text-text-secondary">{reviewerName}</p>
+                                                            </div>
+                                                            <span className={`rounded-full border px-3 py-1 text-xs font-semibold ${getReplyTone(hasReply)}`}>
+                                                                {hasReply ? 'Replied' : 'Awaiting reply'}
+                                                            </span>
+                                                        </div>
+
+                                                        <div className="mt-4 rounded-2xl border border-border bg-background/80 p-4">
+                                                            <div className="flex flex-wrap items-center justify-between gap-3">
+                                                                <RatingStars rating={review.rating || 0} />
+                                                                <span className="text-sm text-text-secondary">{formatDate(review.createdAt)}</span>
+                                                            </div>
+                                                            <p className="mt-3 text-sm leading-6 text-text">
+                                                                {review.reviewText || 'No written comment provided.'}
+                                                            </p>
+                                                        </div>
+
+                                                        {hasReply ? (
+                                                            <div className="mt-4 rounded-2xl border border-border bg-background p-4">
+                                                                <p className="text-[11px] uppercase tracking-[0.24em] text-text-secondary">Latest staff reply</p>
+                                                                <p className="mt-2 text-sm leading-6 text-text">{review.staffReply.message}</p>
+                                                                <p className="mt-2 text-xs text-text-muted">
+                                                                    By {review.staffReply.repliedByName || 'Staff'} • {formatDate(review.staffReply.updatedAt || review.staffReply.repliedAt)}
+                                                                </p>
+                                                            </div>
+                                                        ) : null}
+
+                                                        <div className="mt-4 space-y-2">
+                                                            <label className="text-[11px] uppercase tracking-[0.24em] text-text-secondary">Reply to review</label>
+                                                            <textarea
+                                                                rows="4"
+                                                                maxLength="500"
+                                                                value={reviewReplyDrafts[review._id] ?? ''}
+                                                                onChange={(e) => setReviewReplyDrafts((prev) => ({ ...prev, [review._id]: e.target.value }))}
+                                                                placeholder="Write a helpful, student-facing response"
+                                                                className="w-full rounded-2xl border border-border bg-background px-4 py-3 text-sm text-text outline-none transition focus:border-primary"
+                                                            />
+                                                            <button
+                                                                onClick={() => handleReviewReply(review._id)}
+                                                                disabled={activeAction === `review-reply-${review._id}` || !(reviewReplyDrafts[review._id] || '').trim()}
+                                                                className="rounded-2xl bg-primary px-4 py-2.5 text-sm font-semibold text-background transition hover:opacity-90 disabled:opacity-60"
+                                                            >
+                                                                {activeAction === `review-reply-${review._id}`
+                                                                    ? 'Saving reply...'
+                                                                    : hasReply ? 'Update reply' : 'Send reply'}
+                                                            </button>
+                                                        </div>
+                                                    </div>
+                                                );
+                                            })
+                                        )}
+                                    </div>
+                                </div>
+                            </SectionCard>
                         </div>
-                    )}
-                </section>
+                    </div>
                 </div>
             </div>
         </div>

@@ -56,6 +56,32 @@ const UniMartComplaintSchema = new mongoose.Schema({
         note: String,
         createdAt: { type: Date, default: Date.now }
     }],
+    staffReply: {
+        message: {
+            type: String,
+            trim: true,
+            maxlength: 500,
+            default: ''
+        },
+        repliedBy: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: 'User',
+            default: null
+        },
+        repliedByName: {
+            type: String,
+            trim: true,
+            default: ''
+        },
+        repliedAt: {
+            type: Date,
+            default: null
+        },
+        updatedAt: {
+            type: Date,
+            default: null
+        }
+    },
     resolution: {
         type: String,
         maxlength: 500,

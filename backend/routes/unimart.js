@@ -55,6 +55,20 @@ const ensureStaffItemAccess = (user, itemCategory) => {
     return scopedCategory === itemCategory;
 };
 
+const normalizeObjectId = (value) => (value ? value.toString() : null);
+
+const bookingHasItem = (booking, itemId) => {
+    if (!booking || !itemId) return false;
+    const normalizedItemId = normalizeObjectId(itemId);
+
+    if (!booking.isCartOrder) {
+        return normalizeObjectId(booking.itemId) === normalizedItemId;
+    }
+
+    return Array.isArray(booking.items)
+        && booking.items.some((cartItem) => normalizeObjectId(cartItem.itemId) === normalizedItemId);
+};
+
 // ───────────────────────────────────────
 // 📦 INVENTORY ENDPOINTS
 // ───────────────────────────────────────
@@ -1367,10 +1381,54 @@ router.post('/complaints', protect, async (req, res) => {
             });
         }
 
+        let normalizedItemId = itemId || null;
+
+        if (bookingId) {
+            const booking = await UniMartBooking.findOne({
+                bookingId,
+                userId: req.user._id
+            });
+
+            if (!booking) {
+                return res.status(404).json({
+                    success: false,
+                    message: 'Booking not found or does not belong to user'
+                });
+            }
+
+            if (normalizedItemId) {
+                if (!bookingHasItem(booking, normalizedItemId)) {
+                    return res.status(400).json({
+                        success: false,
+                        message: 'Selected item does not belong to this booking'
+                    });
+                }
+            } else if (!booking.isCartOrder && booking.itemId) {
+                normalizedItemId = booking.itemId;
+            }
+        }
+
+        if (normalizedItemId) {
+            const linkedItem = await Inventory.findById(normalizedItemId).select('_id category');
+            if (!linkedItem) {
+                return res.status(404).json({
+                    success: false,
+                    message: 'Selected complaint item was not found'
+                });
+            }
+
+            if (category !== 'general' && linkedItem.category && linkedItem.category !== category) {
+                return res.status(400).json({
+                    success: false,
+                    message: 'Complaint category does not match selected item category'
+                });
+            }
+        }
+
         const complaint = await UniMartComplaint.create({
             userId: req.user._id,
             bookingId: bookingId || null,
-            itemId: itemId || null,
+            itemId: normalizedItemId || null,
             category,
             complaintType,
             title,
@@ -1396,7 +1454,9 @@ router.get('/complaints', protect, async (req, res) => {
     try {
         const complaints = await UniMartComplaint.find({ userId: req.user._id })
             .populate('userId', 'firstName lastName email')
-            .populate('itemId', 'name')
+            .populate('itemId', 'name category image price')
+            .populate('staffReply.repliedBy', 'firstName lastName')
+            .populate('resolvedBy', 'firstName lastName')
             .sort({ createdAt: -1 });
 
         res.json({ success: true, complaints });
@@ -1427,6 +1487,7 @@ router.get('/complaints/staff/all', protect, checkRole(['staff', 'admin', 'manag
             .populate('userId', 'firstName lastName email sliitId')
             .populate('itemId', 'name category')
             .populate('internalNotes.staffId', 'firstName lastName')
+            .populate('staffReply.repliedBy', 'firstName lastName')
             .populate('resolvedBy', 'firstName lastName')
             .sort({ priority: -1, createdAt: -1 });
 
@@ -1445,6 +1506,7 @@ router.get('/complaints/staff/:complaintId', protect, checkRole(['staff', 'admin
             .populate('userId', 'firstName lastName email sliitId phone')
             .populate('itemId', 'name category price')
             .populate('internalNotes.staffId', 'firstName lastName')
+            .populate('staffReply.repliedBy', 'firstName lastName')
             .populate('resolvedBy', 'firstName lastName');
 
         if (!complaint) {
@@ -1519,6 +1581,55 @@ router.post('/complaints/staff/:complaintId/note', protect, checkRole(['staff', 
             success: true, 
             message: 'Internal note added', 
             complaint: await complaint.populate('internalNotes.staffId', 'firstName lastName') 
+        });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+});
+
+// @desc    Add or update staff reply for complaint (visible to user)
+// @route   PUT /api/unimart/complaints/staff/:complaintId/reply
+// @access  Private - Staff/Admin/Management only
+router.put('/complaints/staff/:complaintId/reply', protect, checkRole(['staff', 'admin', 'management']), async (req, res) => {
+    try {
+        const { message } = req.body;
+
+        if (!message || !message.trim()) {
+            return res.status(400).json({ success: false, message: 'Reply message is required' });
+        }
+
+        const trimmedMessage = message.trim();
+        if (trimmedMessage.length > 500) {
+            return res.status(400).json({ success: false, message: 'Reply must be less than 500 characters' });
+        }
+
+        const complaint = await UniMartComplaint.findById(req.params.complaintId);
+        if (!complaint) {
+            return res.status(404).json({ success: false, message: 'Complaint not found' });
+        }
+
+        if (!ensureStaffItemAccess(req.user, complaint.category)) {
+            return res.status(403).json({ success: false, message: 'Not allowed to reply to this complaint' });
+        }
+
+        const now = new Date();
+        const replierName = `${req.user.firstName || ''} ${req.user.lastName || ''}`.trim() || req.user.username || 'Staff';
+
+        complaint.staffReply = {
+            message: trimmedMessage,
+            repliedBy: req.user._id,
+            repliedByName: replierName,
+            repliedAt: complaint.staffReply?.repliedAt || now,
+            updatedAt: now
+        };
+
+        await complaint.save();
+        await complaint.populate('staffReply.repliedBy', 'firstName lastName');
+
+        res.json({
+            success: true,
+            message: 'Complaint reply saved successfully',
+            complaint
         });
     } catch (error) {
         res.status(500).json({ success: false, message: error.message });
