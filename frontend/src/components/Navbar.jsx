@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useSelector, useDispatch } from 'react-redux';
 import { io } from 'socket.io-client';
-import { logout } from '../redux/slices/authSlice';
+import { TEST_USERS, switchTestUser, logout } from '../redux/slices/authSlice';
 import NotificationHub from './NotificationHub';
 import { useNotifications } from '../hooks/useNotifications';
 
@@ -26,6 +26,14 @@ const Navbar = () => {
         dispatch(logout());
         navigate('/login');
     };
+
+    
+    const handleTestUserChange = (e) => {
+        dispatch(switchTestUser(e.target.value));
+        setShowProfileMenu(false);
+        setShowMobileMenu(false);
+    };
+
 
     // Module definitions with their dropdown content
     const modules = [
@@ -53,10 +61,10 @@ const Navbar = () => {
             name: 'Project Synergy',
             path: '/synergy',
             dropdown: [
-                { label: 'Find Collaborators', path: '/synergy', description: 'Connect with project partners' },
-                { label: 'Post a Bounty', path: '/synergy', description: 'Offer project opportunities' },
-                { label: 'My Projects', path: '/synergy', description: 'Track your collaborations' },
-                { label: 'Contracts & History', path: '/synergy', description: 'View completed work' }
+                // { label: 'Find Collaborators', path: '/synergy/collaborators', description: 'Connect with project partners' },
+                { label: 'Post a Bounty', path: '/synergy/bounties', description: 'Offer project opportunities' },
+                { label: 'My Projects', path: '/synergy/my-projects', description: 'Track your collaborations' },
+                { label: 'Contracts & History', path: '/synergy/history', description: 'View completed work' }
             ]
         },
         {
@@ -242,6 +250,49 @@ const Navbar = () => {
                                                 <div className="text-sm text-text-muted mt-1">Trust Score: <span className="text-primary font-semibold">{score || 50}</span></div>
                                             </div>
                                             <div className="space-y-1">
+                                                <div className="px-6 py-3 border-b border-divider/30 mb-2">
+                                                    <label htmlFor="test-user-switcher" className="block text-[11px] uppercase tracking-widest text-text-muted mb-2 font-bold">
+                                                        Test User
+                                                    </label>
+                                                    <select
+                                                        id="test-user-switcher"
+                                                        value={user?._id || ''}
+                                                        onChange={handleTestUserChange}
+                                                        className="w-full bg-transparent border border-divider/50 rounded-xl px-3 py-2 text-sm text-text-secondary focus:outline-none focus:border-primary"
+                                                    >
+                                                        {TEST_USERS.map((testUser) => (
+                                                            <option key={testUser._id} value={testUser._id} className="bg-surface text-text">
+                                                                {testUser.name}
+                                                            </option>
+                                                        ))}
+                                                    </select>
+                                                </div>
+                                                <Link
+                                                    to="/soulsync/profile"
+                                                    className="block px-6 py-3 text-base text-text-secondary hover:text-text hover:bg-soft-surface/80 transition-all duration-300"
+                                                >
+                                                    View Profile
+                                                </Link>
+                                                <Link
+                                                    to="/soulsync/connections"
+                                                    className="block px-6 py-3 text-base text-text-secondary hover:text-text hover:bg-soft-surface/80 transition-all duration-300"
+                                                >
+                                                    Connections
+                                                </Link>
+                                                <Link
+                                                    to="/"
+                                                    className="block px-6 py-3 text-base text-text-secondary hover:text-text hover:bg-soft-surface/80 transition-all duration-300"
+                                                >
+                                                    Settings
+                                                </Link>
+                                                <button
+                                                    onClick={handleLogout}
+                                                    className="block w-full text-left px-6 py-3 text-base text-text-secondary hover:text-text hover:bg-soft-surface/80 transition-all duration-300"
+                                                >
+                                                    Logout
+                                                </button>
+                                            </div>
+                                            <div className="space-y-1">
                                                 <Link
                                                     to="/soulsync/profile"
                                                     className="block px-6 py-3 text-base text-text-secondary hover:text-text hover:bg-soft-surface/80 transition-all duration-300"
@@ -332,23 +383,24 @@ const Navbar = () => {
                                 ))}
                             </div>
 
-                            {/* Mobile Auth */}
-                            {!isAuthenticated && (
-                                <div className="flex flex-col space-y-4 pt-6 border-t border-divider/30">
-                                    <Link
-                                        to="/login"
-                                        className="px-6 py-3 border border-divider/50 text-text-secondary rounded-2xl hover:border-text hover:text-text transition-all duration-300 text-center text-lg font-medium bg-surface/50"
-                                        onClick={() => setShowMobileMenu(false)}
+                            {/* Mobile Test User Switcher */}
+                            {isAuthenticated && (
+                                <div className="pt-6 border-t border-divider/30">
+                                    <label htmlFor="mobile-test-user-switcher" className="block text-xs uppercase tracking-widest text-text-muted mb-3 font-bold">
+                                        Test User
+                                    </label>
+                                    <select
+                                        id="mobile-test-user-switcher"
+                                        value={user?._id || ''}
+                                        onChange={handleTestUserChange}
+                                        className="w-full bg-transparent border border-divider/50 rounded-2xl px-4 py-3 text-base text-text-secondary focus:outline-none focus:border-primary"
                                     >
-                                        Sign In
-                                    </Link>
-                                    <Link
-                                        to="/login"
-                                        className="px-6 py-3 bg-primary text-background rounded-2xl hover:bg-primary/90 transition-all duration-300 text-center text-lg font-medium"
-                                        onClick={() => setShowMobileMenu(false)}
-                                    >
-                                        Register
-                                    </Link>
+                                        {TEST_USERS.map((testUser) => (
+                                            <option key={testUser._id} value={testUser._id} className="bg-surface text-text">
+                                                {testUser.name}
+                                            </option>
+                                        ))}
+                                    </select>
                                 </div>
                             )}
                         </div>
