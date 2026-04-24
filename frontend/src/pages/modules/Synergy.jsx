@@ -1,44 +1,35 @@
 import React from 'react';
-import { Link } from 'react-router-dom';
+import { Routes, Route } from 'react-router-dom';
 
-const Synergy = () => {
+// Pages
+import SynergyDashboard from './synergy/SynergyDashboard';
+import ProjectDetails from './synergy/ProjectDetails';
+import MyProjects from './synergy/MyProjects';
+import BountiesList from './synergy/BountiesList';
+import BountyDetails from './synergy/BountyDetails';
+import FindCollaborators from './synergy/FindCollaborators';
+import ContractsHistory from './synergy/ContractsHistory';
+import BrowseProjects from './synergy/BrowseProjects';
+import CreateProject from './synergy/CreateProject';
+import CreateBounty from './synergy/CreateBounty';
+import EditProject from './synergy/EditProject';
+
+export default function Synergy() {
     return (
-        <div className="animate-fade-in p-6 bg-surface border border-border rounded-xl">
-            <Link to="/" className="text-primary hover:underline font-bold mb-6 inline-block">&larr; Back to Dashboard</Link>
-
-            <h1 className="text-3xl font-black text-accent mb-4">💻 Project Synergy</h1>
-            <p className="opacity-80 mb-8">Member 03: Develop skill matching algorithms and bounty system here.</p>
-
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-                <div>
-                    <h2 className="text-xl font-bold border-b border-border pb-2 mb-4">Top Talents</h2>
-                    <div className="space-y-3">
-                        {['React Dev', 'Python Scripting', 'UI/UX'].map((skill, i) => (
-                            <div key={i} className="bg-background border border-border p-3 rounded flex justify-between">
-                                <span>User_{i + 100}</span>
-                                <span className="text-primary font-mono text-sm">{skill}</span>
-                            </div>
-                        ))}
-                    </div>
-                </div>
-
-                <div>
-                    <h2 className="text-xl font-bold border-b border-border pb-2 mb-4">Open Bounties</h2>
-                    <div className="space-y-3">
-                        {[1, 2].map(i => (
-                            <div key={i} className="bg-background border border-border p-3 rounded">
-                                <h4 className="font-bold">Need simple API endpoint</h4>
-                                <div className="flex justify-between text-sm mt-2 opacity-80">
-                                    <span>Reward: 50 pts</span>
-                                    <button className="text-primary hover:underline font-bold">Apply</button>
-                                </div>
-                            </div>
-                        ))}
-                    </div>
-                </div>
-            </div>
+        <div className="synergy-module-container" style={{ minHeight: 'calc(100vh - 80px)' }}>
+            <Routes>
+                <Route index element={<SynergyDashboard />} />
+                <Route path="projects" element={<BrowseProjects />} />
+                <Route path="projects/:id" element={<ProjectDetails />} />
+                <Route path="create-project" element={<CreateProject />} />
+                <Route path="edit-project/:id" element={<EditProject />} />
+                <Route path="my-projects" element={<MyProjects />} />
+                <Route path="bounties" element={<BountiesList />} />
+                <Route path="bounties/:id" element={<BountyDetails />} />
+                <Route path="post-bounty" element={<CreateBounty />} />
+                <Route path="find-collaborators" element={<FindCollaborators />} />
+                <Route path="contracts-history" element={<ContractsHistory />} />
+            </Routes>
         </div>
     );
-};
-
-export default Synergy;
+}

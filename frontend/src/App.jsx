@@ -56,7 +56,7 @@ function App() {
           <Route path="/dev/marketplace/edit/:id" element={<EditListingPage />} />
 
           
-          <Route path="/synergy" element={<ProtectedRoute><Synergy /></ProtectedRoute>} />
+          <Route path="/synergy/*" element={<ProtectedRoute><Synergy /></ProtectedRoute>} />
           <Route path="/soulsync" element={<ProtectedRoute><SoulSyncHomePage /></ProtectedRoute>} />
           <Route path="/soulsync/discover" element={<ProtectedRoute><SwipeFeedPage /></ProtectedRoute>} />
           <Route path="/soulsync/connections" element={<ProtectedRoute><ConnectionListPage /></ProtectedRoute>} />

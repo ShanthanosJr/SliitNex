@@ -53,10 +53,10 @@ const Navbar = () => {
             name: 'Project Synergy',
             path: '/synergy',
             dropdown: [
-                { label: 'Find Collaborators', path: '/synergy', description: 'Connect with project partners' },
-                { label: 'Post a Bounty', path: '/synergy', description: 'Offer project opportunities' },
-                { label: 'My Projects', path: '/synergy', description: 'Track your collaborations' },
-                { label: 'Contracts & History', path: '/synergy', description: 'View completed work' }
+                { label: 'Find Collaborators', path: '/synergy/find-collaborators', description: 'Connect with project partners' },
+                { label: 'Post a Bounty', path: '/synergy/post-bounty', description: 'Offer project opportunities' },
+                { label: 'My Projects', path: '/synergy/my-projects', description: 'Track your collaborations' },
+                { label: 'Contracts & History', path: '/synergy/contracts-history', description: 'View completed work' }
             ]
         },
         {
