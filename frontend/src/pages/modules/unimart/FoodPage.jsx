@@ -332,6 +332,14 @@ const FoodPage = () => {
         }
     };
 
+    const activeFoodBookings = bookings.filter((booking) => {
+        if (booking.type === 'food') return true;
+        if (booking.isCartOrder && Array.isArray(booking.items) && booking.items.length > 0) {
+            return booking.items.every((item) => item.category === 'food');
+        }
+        return false;
+    });
+
     return (
         <div className="min-h-screen bg-background text-text">
             {/* Cart Preview */}
@@ -396,11 +404,11 @@ const FoodPage = () => {
                 )}
 
                 {/* Active Bookings Section */}
-                {bookings.length > 0 && (
+                {activeFoodBookings.length > 0 && (
                     <div className="mt-16 pt-16 border-t border-border">
                         <h2 className="text-2xl font-bold text-text mb-6">Your Active Bookings</h2>
                         <div className="space-y-4">
-                            {bookings.map((booking) => (
+                            {activeFoodBookings.map((booking) => (
                                 <motion.div
                                     key={booking.bookingId}
                                     initial={{ opacity: 0, y: 10 }}

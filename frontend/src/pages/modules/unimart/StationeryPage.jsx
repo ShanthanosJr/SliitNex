@@ -333,6 +333,14 @@ const StationeryPage = () => {
         }
     };
 
+    const activeStationeryBookings = bookings.filter((booking) => {
+        if (booking.type === 'stationery') return true;
+        if (booking.isCartOrder && Array.isArray(booking.items) && booking.items.length > 0) {
+            return booking.items.every((item) => item.category === 'stationery');
+        }
+        return false;
+    });
+
     return (
         <div className="min-h-screen bg-background text-text">
             {/* Cart Preview */}
@@ -397,11 +405,11 @@ const StationeryPage = () => {
                 )}
 
                 {/* Active Bookings Section */}
-                {bookings.length > 0 && (
+                {activeStationeryBookings.length > 0 && (
                     <div className="mt-16 pt-16 border-t border-border">
                         <h2 className="text-2xl font-bold text-text mb-6">Your Active Bookings</h2>
                         <div className="space-y-4">
-                            {bookings.map((booking) => (
+                            {activeStationeryBookings.map((booking) => (
                                 <motion.div
                                     key={booking.bookingId}
                                     initial={{ opacity: 0, y: 10 }}
