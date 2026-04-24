@@ -2,10 +2,15 @@ import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import StockBadge from './StockBadge';
 import RatingBadge from './RatingBadge';
+import { unimartAPI } from '../../services/unimartService';
 
 const ItemCard = ({ item, onBook, onAddToCart, loading = false }) => {
     const [quantity, setQuantity] = useState(1);
     const [showModal, setShowModal] = useState(false);
+    const [showReviewsModal, setShowReviewsModal] = useState(false);
+    const [reviewsLoading, setReviewsLoading] = useState(false);
+    const [reviewsError, setReviewsError] = useState('');
+    const [reviews, setReviews] = useState([]);
     const [imageLoaded, setImageLoaded] = useState(false);
 
     const handleBook = () => {
@@ -46,6 +51,21 @@ const ItemCard = ({ item, onBook, onAddToCart, loading = false }) => {
 
     const handleImageError = () => {
         setImageLoaded(false);
+    };
+
+    const handleOpenReviews = async () => {
+        setShowReviewsModal(true);
+        setReviewsError('');
+
+        try {
+            setReviewsLoading(true);
+            const data = await unimartAPI.getItemReviews(item._id);
+            setReviews(data.reviews || []);
+        } catch (error) {
+            setReviewsError(error.message || 'Failed to load reviews');
+        } finally {
+            setReviewsLoading(false);
+        }
     };
 
     return (
@@ -98,6 +118,12 @@ const ItemCard = ({ item, onBook, onAddToCart, loading = false }) => {
                             reviewCount={item.reviewCount || 0}
                             showText={true}
                         />
+                        <button
+                            onClick={handleOpenReviews}
+                            className="mt-2 text-xs text-primary hover:underline font-semibold"
+                        >
+                            View Reviews ({item.reviewCount || 0})
+                        </button>
                     </div>
 
                     {/* Stock Badge */}
@@ -188,6 +214,60 @@ const ItemCard = ({ item, onBook, onAddToCart, loading = false }) => {
                                 {loading ? 'Booking...' : 'Book Now'}
                             </button>
                         </div>
+                    </motion.div>
+                </div>
+            )}
+
+            {/* Reviews Modal */}
+            {showReviewsModal && (
+                <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+                    <motion.div
+                        initial={{ opacity: 0, scale: 0.95 }}
+                        animate={{ opacity: 1, scale: 1 }}
+                        className="bg-surface border border-border rounded-xl p-6 w-full max-w-2xl max-h-[80vh] overflow-y-auto shadow-strong"
+                    >
+                        <div className="flex items-center justify-between mb-4">
+                            <h2 className="text-xl font-bold text-text">Reviews for {item.name}</h2>
+                            <button
+                                onClick={() => setShowReviewsModal(false)}
+                                className="text-text-muted hover:text-text transition"
+                            >
+                                ✕
+                            </button>
+                        </div>
+
+                        {reviewsLoading ? (
+                            <p className="text-text-muted">Loading reviews...</p>
+                        ) : reviewsError ? (
+                            <div className="p-3 rounded border border-red-300 bg-red-500/10 text-red-700 text-sm">
+                                {reviewsError}
+                            </div>
+                        ) : reviews.length === 0 ? (
+                            <p className="text-text-muted">No reviews yet for this item.</p>
+                        ) : (
+                            <div className="space-y-3">
+                                {reviews.map((review) => (
+                                    <div key={review.id} className="border border-border rounded-lg p-4 bg-background">
+                                        <div className="flex items-center justify-between gap-3">
+                                            <p className="font-semibold text-text">{review.userName || 'Student'}</p>
+                                            <p className="text-amber-600 text-sm font-semibold">
+                                                {'★'.repeat(Math.max(0, Math.min(5, review.rating || 0)))}
+                                                {'☆'.repeat(Math.max(0, 5 - (review.rating || 0)))}
+                                            </p>
+                                        </div>
+                                        <p className="text-sm text-text mt-2">{review.reviewText || 'No written comment.'}</p>
+
+                                        {review.staffReply?.message && (
+                                            <div className="mt-3 border border-border rounded p-3 bg-soft-surface">
+                                                <p className="text-xs uppercase tracking-widest text-text-secondary">Staff Reply</p>
+                                                <p className="text-sm text-text mt-1">{review.staffReply.message}</p>
+                                                <p className="text-xs text-text-muted mt-1">{review.staffReply.repliedByName || 'Staff Team'}</p>
+                                            </div>
+                                        )}
+                                    </div>
+                                ))}
+                            </div>
+                        )}
                     </motion.div>
                 </div>
             )}

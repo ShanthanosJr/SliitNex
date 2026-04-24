@@ -1303,7 +1303,7 @@ router.get('/items/:itemId/reviews', async (req, res) => {
                 id: r._id,
                 rating: r.rating,
                 reviewText: r.reviewText,
-                userName: r.userId.username,
+                userName: r.userId?.username || 'Anonymous User',
                 createdAt: r.createdAt,
                 staffReply: {
                     message: r.staffReply?.message || '',
