@@ -85,7 +85,7 @@ const UniMartHome = () => {
                     variants={containerVariants}
                     initial="hidden"
                     animate="show"
-                    className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8"
+                    className={`grid grid-cols-1 md:grid-cols-2 ${cards.length === 4 ? 'lg:grid-cols-4' : 'lg:grid-cols-3'} gap-8`}
                 >
                     {cards.map((card, idx) => (
                         <motion.div key={idx} variants={itemVariants}>

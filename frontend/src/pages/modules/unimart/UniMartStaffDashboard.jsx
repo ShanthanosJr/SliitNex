@@ -349,19 +349,22 @@ const UniMartStaffDashboard = ({ dashboardType = 'canteen' }) => {
     return (
         <div className="min-h-screen bg-background text-text">
             <div className="p-6 md:p-12 lg:p-24 border-b border-border">
-                <Link to={dashboardMeta.routePath} className="inline-flex items-center gap-2 text-primary hover:underline mb-6 font-bold">
-                    ← {dashboardMeta.sectionLabel} Dashboard Home
-                </Link>
+                <div className="max-w-7xl mx-auto">
+                    <Link to={dashboardMeta.routePath} className="inline-flex items-center gap-2 text-primary hover:underline mb-6 font-bold">
+                        ← {dashboardMeta.sectionLabel} Dashboard Home
+                    </Link>
 
-                <motion.div initial={{ opacity: 0, y: -12 }} animate={{ opacity: 1, y: 0 }}>
-                    <h1 className="font-serif text-4xl md:text-5xl font-bold text-primary mb-3">{dashboardMeta.title}</h1>
-                    <p className="text-text-secondary">
-                        {dashboardMeta.subtitle}
-                    </p>
-                </motion.div>
+                    <motion.div initial={{ opacity: 0, y: -12 }} animate={{ opacity: 1, y: 0 }}>
+                        <h1 className="font-serif text-4xl md:text-5xl font-bold text-primary mb-3">{dashboardMeta.title}</h1>
+                        <p className="text-text-secondary">
+                            {dashboardMeta.subtitle}
+                        </p>
+                    </motion.div>
+                </div>
             </div>
 
             <div className="p-6 md:p-12 lg:p-24 space-y-10">
+                <div className="max-w-7xl mx-auto space-y-10">
                 {(error || success) && (
                     <div className={`rounded-lg border px-4 py-3 ${error ? 'border-red-300 bg-red-500/10 text-red-700' : 'border-green-300 bg-green-500/10 text-green-700'}`}>
                         {error || success}
@@ -377,7 +380,7 @@ const UniMartStaffDashboard = ({ dashboardType = 'canteen' }) => {
                     ))}
                 </section>
 
-                <section className="grid grid-cols-1 xl:grid-cols-12 gap-8">
+                <section className="grid grid-cols-1 xl:grid-cols-12 gap-8 items-start">
                     <div className="xl:col-span-7 space-y-6">
                         <div className="border border-border bg-soft-surface rounded-xl p-6">
                             <h2 className="text-2xl font-bold text-text mb-4">Add {dashboardMeta.sectionLabel} Item</h2>
@@ -555,7 +558,7 @@ const UniMartStaffDashboard = ({ dashboardType = 'canteen' }) => {
                         ) : complaints.length === 0 ? (
                             <p className="text-text-muted">No complaints found for selected filters.</p>
                         ) : (
-                            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                            <div className="grid grid-cols-1 2xl:grid-cols-2 gap-4">
                                 <div className="space-y-2 max-h-[620px] overflow-y-auto pr-1">
                                     {complaints.map((complaint) => (
                                         <button
@@ -758,6 +761,7 @@ const UniMartStaffDashboard = ({ dashboardType = 'canteen' }) => {
                         </div>
                     )}
                 </section>
+                </div>
             </div>
         </div>
     );
