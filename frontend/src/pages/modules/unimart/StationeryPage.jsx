@@ -30,6 +30,7 @@ const StationeryPage = () => {
     const [cartCheckoutLoading, setCartCheckoutLoading] = useState(false);
     const [reviewedCartItems, setReviewedCartItems] = useState({}); // Track reviewed cart items
     const [complaintSuccess, setComplaintSuccess] = useState(null); // Track complaint success message
+    const [myComplaints, setMyComplaints] = useState([]);
     const [filedComplaints, setFiledComplaints] = useState(() => {
         try {
             const saved = localStorage.getItem('filedComplaints_stationery');
@@ -91,6 +92,19 @@ const StationeryPage = () => {
 
         fetchBookings();
     }, [dispatch, api]);
+
+    useEffect(() => {
+        const fetchComplaints = async () => {
+            try {
+                const response = await api.getComplaints();
+                setMyComplaints(response.complaints || []);
+            } catch (err) {
+                console.error('Error fetching complaints:', err);
+            }
+        };
+
+        fetchComplaints();
+    }, [api]);
 
     const handleBook = async (itemId, quantity) => {
         try {
@@ -323,6 +337,9 @@ const StationeryPage = () => {
                 if (complaintData.bookingId) {
                     setFiledComplaints(prev => ({ ...prev, [complaintData.bookingId]: true }));
                 }
+
+                const complaintResponse = await api.getComplaints();
+                setMyComplaints(complaintResponse.complaints || []);
             } else {
                 dispatch(setError(data.message));
             }
@@ -332,6 +349,16 @@ const StationeryPage = () => {
             setBookingLoading(false);
         }
     };
+
+    const activeStationeryBookings = bookings.filter((booking) => {
+        if (booking.type === 'stationery') return true;
+        if (booking.isCartOrder && Array.isArray(booking.items) && booking.items.length > 0) {
+            return booking.items.every((item) => item.category === 'stationery');
+        }
+        return false;
+    });
+
+    const stationeryComplaints = myComplaints.filter((complaint) => complaint.category === 'stationery');
 
     return (
         <div className="min-h-screen bg-background text-text">
@@ -397,11 +424,11 @@ const StationeryPage = () => {
                 )}
 
                 {/* Active Bookings Section */}
-                {bookings.length > 0 && (
+                {activeStationeryBookings.length > 0 && (
                     <div className="mt-16 pt-16 border-t border-border">
                         <h2 className="text-2xl font-bold text-text mb-6">Your Active Bookings</h2>
                         <div className="space-y-4">
-                            {bookings.map((booking) => (
+                            {activeStationeryBookings.map((booking) => (
                                 <motion.div
                                     key={booking.bookingId}
                                     initial={{ opacity: 0, y: 10 }}
@@ -667,12 +694,67 @@ const StationeryPage = () => {
                                         <ComplaintForm 
                                             bookingId={booking.bookingId}
                                             category="stationery"
+                                            itemOptions={booking.isCartOrder
+                                                ? (booking.items || [])
+                                                    .map((item) => ({
+                                                        id: item.itemId?.toString?.() || item.itemId,
+                                                        name: item.itemName || 'Booked item'
+                                                    }))
+                                                    .filter((item) => item.id)
+                                                : (booking.itemId
+                                                    ? [{
+                                                        id: booking.itemId?.toString?.() || booking.itemId,
+                                                        name: booking.itemName || 'Booked item'
+                                                    }]
+                                                    : [])}
                                             onSubmit={handleSubmitComplaint}
                                             loading={bookingLoading}
                                             submitted={filedComplaints[booking.bookingId] || false}
                                         />
                                     </div>
                                 </motion.div>
+                            ))}
+                        </div>
+                    </div>
+                )}
+
+                {stationeryComplaints.length > 0 && (
+                    <div className="mt-16 pt-16 border-t border-border">
+                        <h2 className="text-2xl font-bold text-text mb-6">Complaint Updates</h2>
+                        <div className="space-y-4">
+                            {stationeryComplaints.map((complaint) => (
+                                <div key={complaint._id} className="border border-border bg-soft-surface rounded-lg p-4 space-y-3">
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <div>
+                                            <p className="font-semibold text-text">{complaint.title}</p>
+                                            <p className="text-xs text-text-secondary mt-1">
+                                                Product: {complaint.itemId?.name || 'Product not linked'}
+                                            </p>
+                                        </div>
+                                        <span className="px-2 py-1 rounded text-xs font-bold bg-primary/10 text-primary">
+                                            {complaint.status.replace('_', ' ').toUpperCase()}
+                                        </span>
+                                    </div>
+
+                                    <p className="text-sm text-text-secondary">{complaint.description}</p>
+
+                                    {complaint.staffReply?.message && (
+                                        <div className="border border-border rounded p-3 bg-background">
+                                            <p className="text-xs uppercase tracking-widest text-text-secondary">Staff Reply</p>
+                                            <p className="text-sm text-text mt-1">{complaint.staffReply.message}</p>
+                                            <p className="text-xs text-text-muted mt-2">
+                                                By {complaint.staffReply.repliedByName || 'Staff'}
+                                            </p>
+                                        </div>
+                                    )}
+
+                                    {complaint.resolution && (
+                                        <div className="border border-green-500 rounded p-3 bg-green-500/10">
+                                            <p className="text-xs uppercase tracking-widest text-green-700">Resolution</p>
+                                            <p className="text-sm text-text mt-1">{complaint.resolution}</p>
+                                        </div>
+                                    )}
+                                </div>
                             ))}
                         </div>
                     </div>

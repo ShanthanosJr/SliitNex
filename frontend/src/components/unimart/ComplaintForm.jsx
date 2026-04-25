@@ -1,8 +1,16 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 
-const ComplaintForm = ({ bookingId, category = 'general', onSubmit, loading = false, submitted = false }) => {
+const ComplaintForm = ({
+    bookingId,
+    category = 'general',
+    itemOptions = [],
+    onSubmit,
+    loading = false,
+    submitted = false
+}) => {
     const [formData, setFormData] = useState({
+        itemId: itemOptions[0]?.id || '',
         complaintType: 'quality_issue',
         title: '',
         description: ''
@@ -29,19 +37,27 @@ const ComplaintForm = ({ bookingId, category = 'general', onSubmit, loading = fa
 
     const handleSubmit = async (e) => {
         e.preventDefault();
+        const selectedItemId = formData.itemId || itemOptions[0]?.id || '';
         
         if (!formData.title.trim() || !formData.description.trim()) {
             alert('Please fill in all fields');
             return;
         }
 
+        if (itemOptions.length > 0 && !selectedItemId) {
+            alert('Please select the product related to this complaint');
+            return;
+        }
+
         await onSubmit({
             ...formData,
+            itemId: selectedItemId,
             category,
             bookingId
         });
 
         setFormData({
+            itemId: itemOptions[0]?.id || '',
             complaintType: 'quality_issue',
             title: '',
             description: ''
@@ -76,6 +92,24 @@ const ComplaintForm = ({ bookingId, category = 'general', onSubmit, loading = fa
                     <h3 className="font-bold text-text mb-4">File a Complaint</h3>
                     
                     <form onSubmit={handleSubmit} className="space-y-4">
+                        {itemOptions.length > 0 && (
+                            <div>
+                                <label className="block text-text-secondary text-xs mb-2">Product</label>
+                                <select
+                                    name="itemId"
+                                    value={formData.itemId}
+                                    onChange={handleChange}
+                                    className="w-full bg-background border border-border rounded px-3 py-2 text-text text-sm"
+                                >
+                                    {itemOptions.map((item) => (
+                                        <option key={item.id} value={item.id}>
+                                            {item.name}
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+                        )}
+
                         {/* Complaint Type */}
                         <div>
                             <label className="block text-text-secondary text-xs mb-2">Complaint Type</label>

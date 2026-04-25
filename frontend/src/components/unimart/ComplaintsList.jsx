@@ -16,6 +16,12 @@ const ComplaintsList = ({ api }) => {
     const [loading, setLoading] = useState(false);
     const [noteText, setNoteText] = useState('');
     const [resolutionText, setResolutionText] = useState('');
+    const [replyText, setReplyText] = useState('');
+
+    useEffect(() => {
+        setReplyText(selectedComplaint?.staffReply?.message || '');
+        setResolutionText(selectedComplaint?.resolution || '');
+    }, [selectedComplaint?._id, selectedComplaint?.staffReply?.message, selectedComplaint?.resolution]);
 
     useEffect(() => {
         fetchComplaints();
@@ -134,6 +140,32 @@ const ComplaintsList = ({ api }) => {
         }
     };
 
+    const handleReply = async () => {
+        if (!selectedComplaint || !replyText.trim()) return;
+
+        try {
+            const response = await fetch(
+                `/api/unimart/complaints/staff/${selectedComplaint._id}/reply`,
+                {
+                    method: 'PUT',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${localStorage.getItem('token')}`
+                    },
+                    body: JSON.stringify({ message: replyText.trim() })
+                }
+            );
+
+            const data = await response.json();
+            if (data.success) {
+                setSelectedComplaint(data.complaint);
+                dispatch(updateComplaint(data.complaint));
+            }
+        } catch (error) {
+            console.error('Error saving complaint reply:', error);
+        }
+    };
+
     const filteredComplaints = allComplaints.filter(complaint => {
         let match = true;
         if (filters.status && filters.status !== 'all' && complaint.status !== filters.status) match = false;
@@ -233,6 +265,7 @@ const ComplaintsList = ({ api }) => {
                                         </span>
                                     </div>
                                     <p className="text-text-secondary text-xs">ID: {complaint._id.substring(0, 8)}</p>
+                                    <p className="text-text-secondary text-xs mt-1">Product: {complaint.itemId?.name || 'Not linked'}</p>
                                 </motion.button>
                             ))}
                         </div>
@@ -271,6 +304,7 @@ const ComplaintsList = ({ api }) => {
                                     <p><span className="text-text-secondary">User:</span> {selectedComplaint.userId?.firstName} {selectedComplaint.userId?.lastName}</p>
                                     <p><span className="text-text-secondary">SLIIT ID:</span> {selectedComplaint.userId?.sliitId}</p>
                                     <p><span className="text-text-secondary">Type:</span> {selectedComplaint.complaintType.replace('_', ' ')}</p>
+                                    <p><span className="text-text-secondary">Product:</span> {selectedComplaint.itemId?.name || 'Not linked'}</p>
                                     <p><span className="text-text-secondary">Filed:</span> {new Date(selectedComplaint.createdAt).toLocaleString()}</p>
                                 </div>
 
@@ -345,6 +379,30 @@ const ComplaintsList = ({ api }) => {
                                 </div>
 
                                 {/* Resolution */}
+                                <div className="bg-background rounded p-4 space-y-3">
+                                    <label className="block text-text-secondary text-xs font-bold">REPLY TO STUDENT</label>
+                                    {selectedComplaint.staffReply?.message && (
+                                        <div className="bg-soft-surface rounded border border-border p-3">
+                                            <p className="text-xs text-text-secondary">Current reply</p>
+                                            <p className="text-sm text-text mt-1">{selectedComplaint.staffReply.message}</p>
+                                        </div>
+                                    )}
+                                    <textarea
+                                        value={replyText}
+                                        onChange={(e) => setReplyText(e.target.value)}
+                                        placeholder="Write a reply visible to the student"
+                                        rows="3"
+                                        maxLength="500"
+                                        className="w-full bg-soft-surface border border-border rounded px-3 py-2 text-text text-sm resize-none"
+                                    />
+                                    <button
+                                        onClick={handleReply}
+                                        className="w-full py-2 px-3 bg-primary text-background rounded font-semibold text-sm hover:opacity-90 transition"
+                                    >
+                                        {selectedComplaint.staffReply?.message ? 'Update Reply' : 'Send Reply'}
+                                    </button>
+                                </div>
+
                                 {selectedComplaint.status !== 'resolved' && (
                                     <div className="bg-background rounded p-4 space-y-3">
                                         <label className="block text-text-secondary text-xs font-bold">MARK AS RESOLVED</label>

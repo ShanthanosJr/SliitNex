@@ -6,6 +6,7 @@ import { logout } from '../redux/slices/authSlice';
 import NotificationHub from './NotificationHub';
 import Badge from './Badge';
 import { useNotifications } from '../hooks/useNotifications';
+import { getStaffDashboardPath, isPrivilegedUser as isPrivilegedRole } from '../utils/staffDashboard';
 
 const Navbar = () => {
     const [activeDropdown, setActiveDropdown] = useState(null);
@@ -27,8 +28,12 @@ const Navbar = () => {
         navigate('/login');
     };
 
+    const isPrivilegedUser = isPrivilegedRole(user);
+    const staffDashboardPath = getStaffDashboardPath(user);
+    const staffDashboardLabel = user?.department === 'stationery' ? 'Stationery Dashboard' : 'Canteen Dashboard';
+
     // Module definitions with their dropdown content
-    const modules = [
+    const standardModules = [
         {
             name: 'Uni-Mart',
             path: '/unimart',
@@ -71,6 +76,22 @@ const Navbar = () => {
             ]
         }
     ];
+
+    const staffModules = [
+        {
+            name: staffDashboardLabel,
+            path: staffDashboardPath,
+            dropdown: [
+                {
+                    label: `Open ${staffDashboardLabel}`,
+                    path: staffDashboardPath,
+                    description: 'Manage inventory and complaints'
+                }
+            ]
+        }
+    ];
+
+    const modules = isPrivilegedUser ? staffModules : standardModules;
 
     const handleMouseEnter = (moduleName) => {
         if (dropdownTimeoutRef.current) {
@@ -258,24 +279,35 @@ const Navbar = () => {
                                                 </div>
                                             </div>
                                             <div className="space-y-1">
-                                                <Link
-                                                    to="/soulsync/profile"
-                                                    className="block px-6 py-3 text-base text-text-secondary hover:text-text hover:bg-soft-surface/80 transition-all duration-300"
-                                                >
-                                                    View Profile
-                                                </Link>
-                                                <Link
-                                                    to="/soulsync/connections"
-                                                    className="block px-6 py-3 text-base text-text-secondary hover:text-text hover:bg-soft-surface/80 transition-all duration-300"
-                                                >
-                                                    Connections
-                                                </Link>
-                                                <Link
-                                                    to="/soulsync/profile"
-                                                    className="block px-6 py-3 text-base text-text-secondary hover:text-text hover:bg-soft-surface/80 transition-all duration-300"
-                                                >
-                                                    Settings
-                                                </Link>
+                                                {isPrivilegedUser ? (
+                                                    <Link
+                                                        to={staffDashboardPath}
+                                                        className="block px-6 py-3 text-base text-text-secondary hover:text-text hover:bg-soft-surface/80 transition-all duration-300"
+                                                    >
+                                                        {staffDashboardLabel}
+                                                    </Link>
+                                                ) : (
+                                                    <>
+                                                        <Link
+                                                            to="/soulsync/profile"
+                                                            className="block px-6 py-3 text-base text-text-secondary hover:text-text hover:bg-soft-surface/80 transition-all duration-300"
+                                                        >
+                                                            View Profile
+                                                        </Link>
+                                                        <Link
+                                                            to="/soulsync/connections"
+                                                            className="block px-6 py-3 text-base text-text-secondary hover:text-text hover:bg-soft-surface/80 transition-all duration-300"
+                                                        >
+                                                            Connections
+                                                        </Link>
+                                                        <Link
+                                                            to="/soulsync/profile"
+                                                            className="block px-6 py-3 text-base text-text-secondary hover:text-text hover:bg-soft-surface/80 transition-all duration-300"
+                                                        >
+                                                            Settings
+                                                        </Link>
+                                                    </>
+                                                )}
                                                 <button
                                                     onClick={handleLogout}
                                                     className="block w-full text-left px-6 py-3 text-base text-text-secondary hover:text-text hover:bg-soft-surface/80 transition-all duration-300 cursor-pointer"

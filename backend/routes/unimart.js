@@ -37,6 +37,37 @@ const fileFilter = (req, file, cb) => {
 };
 
 const upload = multer({ storage, fileFilter });
+const STAFF_ROLES = ['staff', 'admin', 'management'];
+const ALLOWED_CATEGORIES = ['food', 'stationery'];
+const STAFF_DEPARTMENT_CATEGORY_MAP = {
+    canteen: 'food',
+    stationery: 'stationery'
+};
+
+const getScopedCategoryForStaff = (user) => {
+    if (user?.role !== 'staff') return null;
+    return STAFF_DEPARTMENT_CATEGORY_MAP[user.department] || 'food';
+};
+
+const ensureStaffItemAccess = (user, itemCategory) => {
+    const scopedCategory = getScopedCategoryForStaff(user);
+    if (!scopedCategory) return true;
+    return scopedCategory === itemCategory;
+};
+
+const normalizeObjectId = (value) => (value ? value.toString() : null);
+
+const bookingHasItem = (booking, itemId) => {
+    if (!booking || !itemId) return false;
+    const normalizedItemId = normalizeObjectId(itemId);
+
+    if (!booking.isCartOrder) {
+        return normalizeObjectId(booking.itemId) === normalizedItemId;
+    }
+
+    return Array.isArray(booking.items)
+        && booking.items.some((cartItem) => normalizeObjectId(cartItem.itemId) === normalizedItemId);
+};
 
 // ───────────────────────────────────────
 // 📦 INVENTORY ENDPOINTS
@@ -47,7 +78,7 @@ const upload = multer({ storage, fileFilter });
 // @access  Public
 router.get('/food', async (req, res) => {
     try {
-        const items = await Inventory.find({ category: 'food' });
+        const items = await Inventory.find({ category: 'food', isAvailable: { $ne: false } });
         res.json({ success: true, items });
     } catch (error) {
         res.status(500).json({ success: false, message: error.message });
@@ -59,7 +90,7 @@ router.get('/food', async (req, res) => {
 // @access  Public
 router.get('/stationery', async (req, res) => {
     try {
-        const items = await Inventory.find({ category: 'stationery' });
+        const items = await Inventory.find({ category: 'stationery', isAvailable: { $ne: false } });
         res.json({ success: true, items });
     } catch (error) {
         res.status(500).json({ success: false, message: error.message });
@@ -71,7 +102,7 @@ router.get('/stationery', async (req, res) => {
 // @access  Public
 router.get('/inventory', async (req, res) => {
     try {
-        const items = await Inventory.find({});
+        const items = await Inventory.find({ isAvailable: { $ne: false } });
         res.json({ success: true, items });
     } catch (error) {
         res.status(500).json({ success: false, message: error.message });
@@ -80,10 +111,10 @@ router.get('/inventory', async (req, res) => {
 
 // @desc    Add a new food item
 // @route   POST /api/unimart/food
-// @access  Public
-router.post('/food', async (req, res) => {
+// @access  Private - Staff/Admin/Management only
+router.post('/food', protect, checkRole(STAFF_ROLES), async (req, res) => {
     try {
-        const { name, description, price, stock, image } = req.body;
+        const { name, description, price, stock, image, isAvailable } = req.body;
 
         if (!name || price === undefined || stock === undefined) {
             return res.status(400).json({ 
@@ -97,6 +128,7 @@ router.post('/food', async (req, res) => {
             description: description || '',
             price,
             stock,
+            isAvailable: isAvailable !== undefined ? Boolean(isAvailable) : true,
             category: 'food',
             image: image || null
         });
@@ -113,10 +145,10 @@ router.post('/food', async (req, res) => {
 
 // @desc    Add a new stationery item
 // @route   POST /api/unimart/stationery
-// @access  Public
-router.post('/stationery', async (req, res) => {
+// @access  Private - Staff/Admin/Management only
+router.post('/stationery', protect, checkRole(STAFF_ROLES), async (req, res) => {
     try {
-        const { name, description, price, stock, image } = req.body;
+        const { name, description, price, stock, image, isAvailable } = req.body;
 
         if (!name || price === undefined || stock === undefined) {
             return res.status(400).json({ 
@@ -130,6 +162,7 @@ router.post('/stationery', async (req, res) => {
             description: description || '',
             price,
             stock,
+            isAvailable: isAvailable !== undefined ? Boolean(isAvailable) : true,
             category: 'stationery',
             image: image || null
         });
@@ -146,10 +179,10 @@ router.post('/stationery', async (req, res) => {
 
 // @desc    Add item to generic inventory endpoint
 // @route   POST /api/unimart/inventory
-// @access  Public
-router.post('/inventory', async (req, res) => {
+// @access  Private - Staff/Admin/Management only
+router.post('/inventory', protect, checkRole(STAFF_ROLES), async (req, res) => {
     try {
-        const { name, description, price, stock, category, image } = req.body;
+        const { name, description, price, stock, category, image, isAvailable } = req.body;
 
         if (!name || !category || price === undefined || stock === undefined) {
             return res.status(400).json({ 
@@ -158,7 +191,7 @@ router.post('/inventory', async (req, res) => {
             });
         }
 
-        if (!['food', 'stationery'].includes(category)) {
+        if (!ALLOWED_CATEGORIES.includes(category)) {
             return res.status(400).json({ 
                 success: false, 
                 message: 'category must be "food" or "stationery"' 
@@ -171,6 +204,7 @@ router.post('/inventory', async (req, res) => {
             price,
             stock,
             category,
+            isAvailable: isAvailable !== undefined ? Boolean(isAvailable) : true,
             image: image || null
         });
 
@@ -179,6 +213,231 @@ router.post('/inventory', async (req, res) => {
             message: 'Item added successfully',
             item 
         });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+});
+
+// @desc    Staff dashboard inventory view
+// @route   GET /api/unimart/staff/inventory
+// @access  Private - Staff/Admin/Management only
+router.get('/staff/inventory', protect, checkRole(STAFF_ROLES), async (req, res) => {
+    try {
+        const { category, availability } = req.query;
+        const scopedCategory = getScopedCategoryForStaff(req.user);
+        const filter = {};
+
+        if (scopedCategory) {
+            filter.category = scopedCategory;
+        }
+
+        if (!scopedCategory && category && ALLOWED_CATEGORIES.includes(category)) {
+            filter.category = category;
+        }
+
+        if (availability === 'available') {
+            filter.isAvailable = true;
+        }
+        if (availability === 'unavailable') {
+            filter.isAvailable = false;
+        }
+
+        const summaryScope = scopedCategory ? { category: scopedCategory } : {};
+
+        const [items, totalItems, availableItems, unavailableItems, lowStockItems] = await Promise.all([
+            Inventory.find(filter).sort({ createdAt: -1 }),
+            Inventory.countDocuments(summaryScope),
+            Inventory.countDocuments({ ...summaryScope, isAvailable: true }),
+            Inventory.countDocuments({ ...summaryScope, isAvailable: false }),
+            Inventory.countDocuments({ ...summaryScope, stock: { $lte: 5 }, isAvailable: { $ne: false } })
+        ]);
+
+        res.json({
+            success: true,
+            items,
+            summary: {
+                totalItems,
+                availableItems,
+                unavailableItems,
+                lowStockItems
+            }
+        });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+});
+
+// @desc    Staff adds inventory item
+// @route   POST /api/unimart/staff/inventory
+// @access  Private - Staff/Admin/Management only
+router.post('/staff/inventory', protect, checkRole(STAFF_ROLES), async (req, res) => {
+    try {
+        const { name, description, price, stock, category, image, isAvailable } = req.body;
+        const scopedCategory = getScopedCategoryForStaff(req.user);
+        const finalCategory = scopedCategory || category;
+
+        if (!name || !finalCategory || price === undefined || stock === undefined) {
+            return res.status(400).json({
+                success: false,
+                message: 'name, category, price, and stock are required'
+            });
+        }
+
+        if (!ALLOWED_CATEGORIES.includes(finalCategory)) {
+            return res.status(400).json({
+                success: false,
+                message: 'category must be "food" or "stationery"'
+            });
+        }
+
+        const item = await Inventory.create({
+            name,
+            description: description || '',
+            price,
+            stock,
+            category: finalCategory,
+            image: image || null,
+            isAvailable: isAvailable !== undefined ? Boolean(isAvailable) : true
+        });
+
+        res.status(201).json({ success: true, message: 'Item created successfully', item });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+});
+
+// @desc    Staff updates inventory item details
+// @route   PUT /api/unimart/staff/inventory/:itemId
+// @access  Private - Staff/Admin/Management only
+router.put('/staff/inventory/:itemId', protect, checkRole(STAFF_ROLES), async (req, res) => {
+    try {
+        const { name, description, price, stock, category, image, isAvailable } = req.body;
+        const existingItem = await Inventory.findById(req.params.itemId);
+
+        if (!existingItem) {
+            return res.status(404).json({ success: false, message: 'Item not found' });
+        }
+
+        if (!ensureStaffItemAccess(req.user, existingItem.category)) {
+            return res.status(403).json({ success: false, message: 'Not allowed to update this category item' });
+        }
+
+        const scopedCategory = getScopedCategoryForStaff(req.user);
+
+        const update = {};
+        if (name !== undefined) update.name = name;
+        if (description !== undefined) update.description = description;
+        if (price !== undefined) update.price = price;
+        if (stock !== undefined) update.stock = stock;
+        if (image !== undefined) update.image = image;
+        if (isAvailable !== undefined) update.isAvailable = Boolean(isAvailable);
+
+        if (category !== undefined) {
+            if (!ALLOWED_CATEGORIES.includes(category)) {
+                return res.status(400).json({ success: false, message: 'Invalid category value' });
+            }
+
+            if (scopedCategory && category !== scopedCategory) {
+                return res.status(403).json({ success: false, message: 'Not allowed to move item to this category' });
+            }
+
+            update.category = category;
+        } else if (scopedCategory) {
+            update.category = scopedCategory;
+        }
+
+        const item = await Inventory.findByIdAndUpdate(
+            req.params.itemId,
+            update,
+            { new: true, runValidators: true }
+        );
+
+        if (!item) {
+            return res.status(404).json({ success: false, message: 'Item not found' });
+        }
+
+        res.json({ success: true, message: 'Item updated successfully', item });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+});
+
+// @desc    Staff toggles item availability
+// @route   PATCH /api/unimart/staff/inventory/:itemId/availability
+// @access  Private - Staff/Admin/Management only
+router.patch('/staff/inventory/:itemId/availability', protect, checkRole(STAFF_ROLES), async (req, res) => {
+    try {
+        const { isAvailable } = req.body;
+
+        if (typeof isAvailable !== 'boolean') {
+            return res.status(400).json({ success: false, message: 'isAvailable must be true or false' });
+        }
+
+        const existingItem = await Inventory.findById(req.params.itemId);
+
+        if (!existingItem) {
+            return res.status(404).json({ success: false, message: 'Item not found' });
+        }
+
+        if (!ensureStaffItemAccess(req.user, existingItem.category)) {
+            return res.status(403).json({ success: false, message: 'Not allowed to update this category item' });
+        }
+
+        const item = await Inventory.findByIdAndUpdate(req.params.itemId, { isAvailable }, { new: true, runValidators: true });
+
+        res.json({ success: true, message: 'Availability updated successfully', item });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+});
+
+// @desc    Staff updates stock count
+// @route   PATCH /api/unimart/staff/inventory/:itemId/stock
+// @access  Private - Staff/Admin/Management only
+router.patch('/staff/inventory/:itemId/stock', protect, checkRole(STAFF_ROLES), async (req, res) => {
+    try {
+        const { stock } = req.body;
+
+        if (!Number.isInteger(stock) || stock < 0) {
+            return res.status(400).json({ success: false, message: 'stock must be a non-negative integer' });
+        }
+
+        const existingItem = await Inventory.findById(req.params.itemId);
+
+        if (!existingItem) {
+            return res.status(404).json({ success: false, message: 'Item not found' });
+        }
+
+        if (!ensureStaffItemAccess(req.user, existingItem.category)) {
+            return res.status(403).json({ success: false, message: 'Not allowed to update this category item' });
+        }
+
+        const item = await Inventory.findByIdAndUpdate(req.params.itemId, { stock }, { new: true, runValidators: true });
+
+        res.json({ success: true, message: 'Stock updated successfully', item });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+});
+
+// @desc    Staff deletes an inventory item
+// @route   DELETE /api/unimart/staff/inventory/:itemId
+// @access  Private - Staff/Admin/Management only
+router.delete('/staff/inventory/:itemId', protect, checkRole(STAFF_ROLES), async (req, res) => {
+    try {
+        const existingItem = await Inventory.findById(req.params.itemId);
+
+        if (!existingItem) {
+            return res.status(404).json({ success: false, message: 'Item not found' });
+        }
+
+        if (!ensureStaffItemAccess(req.user, existingItem.category)) {
+            return res.status(403).json({ success: false, message: 'Not allowed to delete this category item' });
+        }
+
+        const item = await Inventory.findByIdAndDelete(req.params.itemId);
+
+        res.json({ success: true, message: 'Item deleted successfully' });
     } catch (error) {
         res.status(500).json({ success: false, message: error.message });
     }
@@ -203,6 +462,10 @@ router.post('/book', protect, async (req, res) => {
         const item = await Inventory.findById(itemId);
         if (!item) {
             return res.status(404).json({ success: false, message: 'Item not found' });
+        }
+
+        if (item.isAvailable === false) {
+            return res.status(400).json({ success: false, message: 'This item is currently unavailable' });
         }
 
         // Check stock availability
@@ -273,6 +536,10 @@ router.post('/book-cart', protect, async (req, res) => {
             const item = await Inventory.findById(cartItem.itemId);
             if (!item) {
                 return res.status(404).json({ success: false, message: `Item ${cartItem.itemName} not found` });
+            }
+
+            if (item.isAvailable === false) {
+                return res.status(400).json({ success: false, message: `${item.name} is currently unavailable` });
             }
 
             if (item.stock < cartItem.quantity) {
@@ -719,12 +986,146 @@ router.delete('/print/:printId', protect, async (req, res) => {
             });
         }
 
-        // Delete the print request
-        await PrintRequest.deleteOne({ _id: printRequest._id });
+        // Mark the request as cancelled so the final state remains visible
+        printRequest.status = 'cancelled';
+        await printRequest.save();
 
         res.json({ 
             success: true, 
             message: 'Print request cancelled successfully' 
+        });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+});
+
+// @desc    Update a pending print request
+// @route   PUT /api/unimart/print/:printId
+// @access  Private
+router.put('/print/:printId', protect, async (req, res) => {
+    try {
+        const { copies, type, pages, total } = req.body;
+
+        const printRequest = await PrintRequest.findOne({ 
+            printId: req.params.printId, 
+            userId: req.user._id 
+        });
+
+        if (!printRequest) {
+            return res.status(404).json({ success: false, message: 'Print request not found' });
+        }
+
+        // Only allow updates if status is pending
+        if (printRequest.status !== 'pending') {
+            return res.status(400).json({ 
+                success: false, 
+                message: `Cannot update print request with status: ${printRequest.status}` 
+            });
+        }
+
+        // Update the print request
+        if (copies !== undefined) printRequest.copies = copies;
+        if (type !== undefined) printRequest.printType = type;
+        if (pages !== undefined) printRequest.pages = pages;
+        if (total !== undefined) printRequest.total = total;
+
+        await printRequest.save();
+
+        res.json({
+            success: true,
+            message: 'Print request updated successfully',
+            printRequest: {
+                printId: printRequest.printId,
+                fileName: printRequest.fileName,
+                copies: printRequest.copies,
+                type: printRequest.printType,
+                pages: printRequest.pages,
+                total: printRequest.total,
+                status: printRequest.status
+            }
+        });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+});
+
+// @desc    Get all print requests for staff dashboard
+// @route   GET /api/unimart/print/staff/all
+// @access  Private - Staff/Admin/Management only
+router.get('/print/staff/all', protect, checkRole(STAFF_ROLES), async (req, res) => {
+    try {
+        const { status } = req.query;
+        const query = {};
+
+        if (status && ['pending', 'ready', 'completed', 'cancelled'].includes(status)) {
+            query.status = status;
+        }
+
+        const printRequests = await PrintRequest.find(query)
+            .populate('userId', 'firstName lastName username sliitId email')
+            .sort({ createdAt: -1 });
+
+        res.json({
+            success: true,
+            printRequests: printRequests.map((request) => ({
+                _id: request._id,
+                printId: request.printId,
+                userId: request.userId,
+                fileUrl: request.fileUrl,
+                fileName: request.fileName,
+                copies: request.copies,
+                printType: request.printType,
+                pages: request.pages,
+                total: request.total,
+                status: request.status,
+                createdAt: request.createdAt,
+                updatedAt: request.updatedAt
+            }))
+        });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+});
+
+// @desc    Update a print request status for staff dashboard
+// @route   PUT /api/unimart/print/staff/:printId/status
+// @access  Private - Staff/Admin/Management only
+router.put('/print/staff/:printId/status', protect, checkRole(STAFF_ROLES), async (req, res) => {
+    try {
+        const { status } = req.body;
+
+        if (!['ready', 'cancelled'].includes(status)) {
+            return res.status(400).json({ success: false, message: 'Status must be ready or cancelled' });
+        }
+
+        const printRequest = await PrintRequest.findOne({ printId: req.params.printId });
+
+        if (!printRequest) {
+            return res.status(404).json({ success: false, message: 'Print request not found' });
+        }
+
+        if (printRequest.status !== 'pending') {
+            return res.status(400).json({
+                success: false,
+                message: `Cannot update print request with status: ${printRequest.status}`
+            });
+        }
+
+        printRequest.status = status;
+        await printRequest.save();
+
+        res.json({
+            success: true,
+            message: `Print request ${status === 'ready' ? 'accepted' : 'cancelled'} successfully`,
+            printRequest: {
+                printId: printRequest.printId,
+                fileName: printRequest.fileName,
+                copies: printRequest.copies,
+                type: printRequest.printType,
+                pages: printRequest.pages,
+                total: printRequest.total,
+                status: printRequest.status
+            }
         });
     } catch (error) {
         res.status(500).json({ success: false, message: error.message });
@@ -865,6 +1266,124 @@ router.post('/reviews', protect, async (req, res) => {
     }
 });
 
+// @desc    Get reviews for staff dashboard
+// @route   GET /api/unimart/reviews/staff/all
+// @access  Private - Staff/Admin/Management only
+router.get('/reviews/staff/all', protect, checkRole(STAFF_ROLES), async (req, res) => {
+    try {
+        const { category, rating, reply } = req.query;
+        const scopedCategory = getScopedCategoryForStaff(req.user);
+        const filter = {};
+
+        if (scopedCategory) {
+            filter.category = scopedCategory;
+        } else if (category && ALLOWED_CATEGORIES.includes(category)) {
+            filter.category = category;
+        }
+
+        if (rating) {
+            const numericRating = Number(rating);
+            if (Number.isInteger(numericRating) && numericRating >= 1 && numericRating <= 5) {
+                filter.rating = numericRating;
+            }
+        }
+
+        if (reply === 'replied') {
+            filter['staffReply.message'] = { $exists: true, $ne: '' };
+        }
+
+        if (reply === 'not_replied') {
+            filter.$or = [
+                { staffReply: { $exists: false } },
+                { 'staffReply.message': { $exists: false } },
+                { 'staffReply.message': '' }
+            ];
+        }
+
+        const reviews = await Review.find(filter)
+            .populate('itemId', 'name category image')
+            .populate('userId', 'username firstName lastName')
+            .sort({ createdAt: -1 });
+
+        res.json({
+            success: true,
+            reviews: reviews.map((review) => ({
+                _id: review._id,
+                itemId: review.itemId,
+                userId: review.userId,
+                category: review.category,
+                rating: review.rating,
+                reviewText: review.reviewText,
+                createdAt: review.createdAt,
+                staffReply: {
+                    message: review.staffReply?.message || '',
+                    repliedByName: review.staffReply?.repliedByName || '',
+                    repliedAt: review.staffReply?.repliedAt || null,
+                    updatedAt: review.staffReply?.updatedAt || null
+                }
+            }))
+        });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+});
+
+// @desc    Add or update staff reply for a review
+// @route   PUT /api/unimart/reviews/staff/:reviewId/reply
+// @access  Private - Staff/Admin/Management only
+router.put('/reviews/staff/:reviewId/reply', protect, checkRole(STAFF_ROLES), async (req, res) => {
+    try {
+        const { message } = req.body;
+
+        if (!message || !message.trim()) {
+            return res.status(400).json({ success: false, message: 'Reply message is required' });
+        }
+
+        if (message.trim().length > 500) {
+            return res.status(400).json({ success: false, message: 'Reply must be less than 500 characters' });
+        }
+
+        const review = await Review.findById(req.params.reviewId);
+        if (!review) {
+            return res.status(404).json({ success: false, message: 'Review not found' });
+        }
+
+        if (!ensureStaffItemAccess(req.user, review.category)) {
+            return res.status(403).json({ success: false, message: 'Not allowed to reply to this review' });
+        }
+
+        const now = new Date();
+        const trimmedMessage = message.trim();
+        const replierName = `${req.user.firstName || ''} ${req.user.lastName || ''}`.trim() || req.user.username || 'Staff';
+
+        review.staffReply = {
+            message: trimmedMessage,
+            repliedBy: req.user._id,
+            repliedByName: replierName,
+            repliedAt: review.staffReply?.repliedAt || now,
+            updatedAt: now
+        };
+
+        await review.save();
+
+        res.json({
+            success: true,
+            message: 'Review reply saved successfully',
+            review: {
+                _id: review._id,
+                staffReply: {
+                    message: review.staffReply.message,
+                    repliedByName: review.staffReply.repliedByName,
+                    repliedAt: review.staffReply.repliedAt,
+                    updatedAt: review.staffReply.updatedAt
+                }
+            }
+        });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+});
+
 // @desc    Get all reviews for an item
 // @route   GET /api/unimart/items/:itemId/reviews
 // @access  Public
@@ -882,8 +1401,14 @@ router.get('/items/:itemId/reviews', async (req, res) => {
                 id: r._id,
                 rating: r.rating,
                 reviewText: r.reviewText,
-                userName: r.userId.username,
-                createdAt: r.createdAt
+                userName: r.userId?.username || 'Anonymous User',
+                createdAt: r.createdAt,
+                staffReply: {
+                    message: r.staffReply?.message || '',
+                    repliedByName: r.staffReply?.repliedByName || '',
+                    repliedAt: r.staffReply?.repliedAt || null,
+                    updatedAt: r.staffReply?.updatedAt || null
+                }
             }))
         });
     } catch (error) {
@@ -940,10 +1465,54 @@ router.post('/complaints', protect, async (req, res) => {
             });
         }
 
+        let normalizedItemId = itemId || null;
+
+        if (bookingId) {
+            const booking = await UniMartBooking.findOne({
+                bookingId,
+                userId: req.user._id
+            });
+
+            if (!booking) {
+                return res.status(404).json({
+                    success: false,
+                    message: 'Booking not found or does not belong to user'
+                });
+            }
+
+            if (normalizedItemId) {
+                if (!bookingHasItem(booking, normalizedItemId)) {
+                    return res.status(400).json({
+                        success: false,
+                        message: 'Selected item does not belong to this booking'
+                    });
+                }
+            } else if (!booking.isCartOrder && booking.itemId) {
+                normalizedItemId = booking.itemId;
+            }
+        }
+
+        if (normalizedItemId) {
+            const linkedItem = await Inventory.findById(normalizedItemId).select('_id category');
+            if (!linkedItem) {
+                return res.status(404).json({
+                    success: false,
+                    message: 'Selected complaint item was not found'
+                });
+            }
+
+            if (category !== 'general' && linkedItem.category && linkedItem.category !== category) {
+                return res.status(400).json({
+                    success: false,
+                    message: 'Complaint category does not match selected item category'
+                });
+            }
+        }
+
         const complaint = await UniMartComplaint.create({
             userId: req.user._id,
             bookingId: bookingId || null,
-            itemId: itemId || null,
+            itemId: normalizedItemId || null,
             category,
             complaintType,
             title,
@@ -969,7 +1538,9 @@ router.get('/complaints', protect, async (req, res) => {
     try {
         const complaints = await UniMartComplaint.find({ userId: req.user._id })
             .populate('userId', 'firstName lastName email')
-            .populate('itemId', 'name')
+            .populate('itemId', 'name category image price')
+            .populate('staffReply.repliedBy', 'firstName lastName')
+            .populate('resolvedBy', 'firstName lastName')
             .sort({ createdAt: -1 });
 
         res.json({ success: true, complaints });
@@ -984,16 +1555,23 @@ router.get('/complaints', protect, async (req, res) => {
 router.get('/complaints/staff/all', protect, checkRole(['staff', 'admin', 'management']), async (req, res) => {
     try {
         const { status, priority, category } = req.query;
+        const scopedCategory = getScopedCategoryForStaff(req.user);
         
         let filter = {};
         if (status) filter.status = status;
         if (priority) filter.priority = priority;
-        if (category) filter.category = category;
+
+        if (scopedCategory) {
+            filter.category = scopedCategory;
+        } else if (category) {
+            filter.category = category;
+        }
 
         const complaints = await UniMartComplaint.find(filter)
             .populate('userId', 'firstName lastName email sliitId')
             .populate('itemId', 'name category')
             .populate('internalNotes.staffId', 'firstName lastName')
+            .populate('staffReply.repliedBy', 'firstName lastName')
             .populate('resolvedBy', 'firstName lastName')
             .sort({ priority: -1, createdAt: -1 });
 
@@ -1012,10 +1590,15 @@ router.get('/complaints/staff/:complaintId', protect, checkRole(['staff', 'admin
             .populate('userId', 'firstName lastName email sliitId phone')
             .populate('itemId', 'name category price')
             .populate('internalNotes.staffId', 'firstName lastName')
+            .populate('staffReply.repliedBy', 'firstName lastName')
             .populate('resolvedBy', 'firstName lastName');
 
         if (!complaint) {
             return res.status(404).json({ success: false, message: 'Complaint not found' });
+        }
+
+        if (!ensureStaffItemAccess(req.user, complaint.category)) {
+            return res.status(403).json({ success: false, message: 'Not allowed to access this complaint' });
         }
 
         res.json({ success: true, complaint });
@@ -1034,6 +1617,10 @@ router.put('/complaints/staff/:complaintId/status', protect, checkRole(['staff',
         const complaint = await UniMartComplaint.findById(req.params.complaintId);
         if (!complaint) {
             return res.status(404).json({ success: false, message: 'Complaint not found' });
+        }
+
+        if (!ensureStaffItemAccess(req.user, complaint.category)) {
+            return res.status(403).json({ success: false, message: 'Not allowed to update this complaint' });
         }
 
         if (status) complaint.status = status;
@@ -1063,6 +1650,10 @@ router.post('/complaints/staff/:complaintId/note', protect, checkRole(['staff', 
             return res.status(404).json({ success: false, message: 'Complaint not found' });
         }
 
+        if (!ensureStaffItemAccess(req.user, complaint.category)) {
+            return res.status(403).json({ success: false, message: 'Not allowed to update this complaint' });
+        }
+
         complaint.internalNotes.push({
             staffId: req.user._id,
             note
@@ -1074,6 +1665,55 @@ router.post('/complaints/staff/:complaintId/note', protect, checkRole(['staff', 
             success: true, 
             message: 'Internal note added', 
             complaint: await complaint.populate('internalNotes.staffId', 'firstName lastName') 
+        });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+});
+
+// @desc    Add or update staff reply for complaint (visible to user)
+// @route   PUT /api/unimart/complaints/staff/:complaintId/reply
+// @access  Private - Staff/Admin/Management only
+router.put('/complaints/staff/:complaintId/reply', protect, checkRole(['staff', 'admin', 'management']), async (req, res) => {
+    try {
+        const { message } = req.body;
+
+        if (!message || !message.trim()) {
+            return res.status(400).json({ success: false, message: 'Reply message is required' });
+        }
+
+        const trimmedMessage = message.trim();
+        if (trimmedMessage.length > 500) {
+            return res.status(400).json({ success: false, message: 'Reply must be less than 500 characters' });
+        }
+
+        const complaint = await UniMartComplaint.findById(req.params.complaintId);
+        if (!complaint) {
+            return res.status(404).json({ success: false, message: 'Complaint not found' });
+        }
+
+        if (!ensureStaffItemAccess(req.user, complaint.category)) {
+            return res.status(403).json({ success: false, message: 'Not allowed to reply to this complaint' });
+        }
+
+        const now = new Date();
+        const replierName = `${req.user.firstName || ''} ${req.user.lastName || ''}`.trim() || req.user.username || 'Staff';
+
+        complaint.staffReply = {
+            message: trimmedMessage,
+            repliedBy: req.user._id,
+            repliedByName: replierName,
+            repliedAt: complaint.staffReply?.repliedAt || now,
+            updatedAt: now
+        };
+
+        await complaint.save();
+        await complaint.populate('staffReply.repliedBy', 'firstName lastName');
+
+        res.json({
+            success: true,
+            message: 'Complaint reply saved successfully',
+            complaint
         });
     } catch (error) {
         res.status(500).json({ success: false, message: error.message });
@@ -1094,6 +1734,10 @@ router.put('/complaints/staff/:complaintId/resolve', protect, checkRole(['staff'
         const complaint = await UniMartComplaint.findById(req.params.complaintId);
         if (!complaint) {
             return res.status(404).json({ success: false, message: 'Complaint not found' });
+        }
+
+        if (!ensureStaffItemAccess(req.user, complaint.category)) {
+            return res.status(403).json({ success: false, message: 'Not allowed to resolve this complaint' });
         }
 
         complaint.resolution = resolution;

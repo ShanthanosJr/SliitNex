@@ -8,10 +8,10 @@ import PrintPage from './unimart/PrintPage';
 const UniMart = () => {
     return (
         <Routes>
-            <Route path="/" element={<UniMartHome />} />
-            <Route path="/food" element={<FoodPage />} />
-            <Route path="/stationery" element={<StationeryPage />} />
-            <Route path="/print" element={<PrintPage />} />
+            <Route index element={<UniMartHome />} />
+            <Route path="food" element={<FoodPage />} />
+            <Route path="stationery" element={<StationeryPage />} />
+            <Route path="print" element={<PrintPage />} />
         </Routes>
     );
 };

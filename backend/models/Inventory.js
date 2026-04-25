@@ -5,6 +5,7 @@ const InventorySchema = new mongoose.Schema({
     description: { type: String },
     price: { type: Number, required: true },
     stock: { type: Number, required: true, default: 0 },
+    isAvailable: { type: Boolean, default: true },
     category: { type: String, enum: ['food', 'stationery'], default: 'food' }, // Type of item
     image: { type: String, default: null }, // Image URL
     lockedUntil: { type: Date, default: null }, // Concurrency lock for cart reserve

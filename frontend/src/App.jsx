@@ -7,6 +7,8 @@ import LoginRegister from './pages/LoginRegister';
 import Dashboard from './pages/Dashboard';
 
 import UniMart from './pages/modules/UniMart';
+import UniMartCanteenStaffDashboard from './pages/modules/unimart/UniMartCanteenStaffDashboard';
+import UniMartStationeryStaffDashboard from './pages/modules/unimart/UniMartStationeryStaffDashboard';
 import Marketplace from './pages/modules/Marketplace';
 import ListingsPage from './pages/modules/ListingsPage';
 import ItemDetailPage from './pages/modules/ItemDetailPage';
@@ -23,10 +25,66 @@ import ChatPage from './pages/soulsync/ChatPage';
 import ProfileEditPage from './pages/soulsync/ProfileEditPage';
 import SoulSyncMusicPage from './pages/soulsync/SoulSyncMusicPage';
 import NexiaPage from './pages/soulsync/NexiaPage';
+import { getStaffDashboardPath, getStaffDepartment, isPrivilegedUser } from './utils/staffDashboard';
 
-const ProtectedRoute = ({ children }) => {
-  const { isAuthenticated } = useSelector((state) => state.auth);
-  return isAuthenticated ? children : <Navigate to="/login" replace />;
+const StandardUserRoute = ({ children }) => {
+  const { isAuthenticated, user } = useSelector((state) => state.auth);
+
+  if (!isAuthenticated) {
+    return <Navigate to="/login" replace />;
+  }
+
+  if (isPrivilegedUser(user)) {
+    return <Navigate to={getStaffDashboardPath(user)} replace />;
+  }
+
+  return children;
+};
+
+const PrivilegedDashboardRoute = ({ children, dashboardType }) => {
+  const { isAuthenticated, user } = useSelector((state) => state.auth);
+
+  if (!isAuthenticated) {
+    return <Navigate to="/login" replace />;
+  }
+
+  if (!isPrivilegedUser(user)) {
+    return <Navigate to="/" replace />;
+  }
+
+  if (user?.role === 'staff' && getStaffDepartment(user) !== dashboardType) {
+    return <Navigate to={getStaffDashboardPath(user)} replace />;
+  }
+
+  return children;
+};
+
+const PrivilegedDefaultRoute = () => {
+  const { isAuthenticated, user } = useSelector((state) => state.auth);
+
+  if (!isAuthenticated) {
+    return <Navigate to="/login" replace />;
+  }
+
+  if (!isPrivilegedUser(user)) {
+    return <Navigate to="/" replace />;
+  }
+
+  return <Navigate to={getStaffDashboardPath(user)} replace />;
+};
+
+const HomeRoute = () => {
+  const { isAuthenticated, user } = useSelector((state) => state.auth);
+
+  if (!isAuthenticated) {
+    return <Navigate to="/login" replace />;
+  }
+
+  if (isPrivilegedUser(user)) {
+    return <Navigate to={getStaffDashboardPath(user)} replace />;
+  }
+
+  return <Dashboard />;
 };
 
 function App() {
@@ -39,33 +97,36 @@ function App() {
       <main className={isFullWidthTheme ? "w-full" : "container mx-auto px-4 py-8"}>
         <Routes>
           <Route path="/login" element={<LoginRegister />} />
-          <Route path="/" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
-          <Route path="/unimart/*" element={<ProtectedRoute><UniMart /></ProtectedRoute>} />
+          <Route path="/" element={<HomeRoute />} />
+          <Route path="/unimart/staff/dashboard" element={<PrivilegedDefaultRoute />} />
+          <Route path="/unimart/staff/canteen-dashboard" element={<PrivilegedDashboardRoute dashboardType="canteen"><UniMartCanteenStaffDashboard /></PrivilegedDashboardRoute>} />
+          <Route path="/unimart/staff/stationery-dashboard" element={<PrivilegedDashboardRoute dashboardType="stationery"><UniMartStationeryStaffDashboard /></PrivilegedDashboardRoute>} />
+          <Route path="/unimart/*" element={<StandardUserRoute><UniMart /></StandardUserRoute>} />
 
-          <Route path="/marketplace" element={<ProtectedRoute><ListingsPage /></ProtectedRoute>} />
-          <Route path="/marketplace/create" element={<ProtectedRoute><CreateListingPage /></ProtectedRoute>} />
-          <Route path="/marketplace/item/:id" element={<ProtectedRoute><ItemDetailPage /></ProtectedRoute>} />
-          <Route path="/marketplace/my-listings" element={<ProtectedRoute><MyListingsPage /></ProtectedRoute>} />
-          <Route path="/marketplace/edit/:id" element={<ProtectedRoute><EditListingPage /></ProtectedRoute>} />
+          <Route path="/marketplace" element={<StandardUserRoute><ListingsPage /></StandardUserRoute>} />
+          <Route path="/marketplace/create" element={<StandardUserRoute><CreateListingPage /></StandardUserRoute>} />
+          <Route path="/marketplace/item/:id" element={<StandardUserRoute><ItemDetailPage /></StandardUserRoute>} />
+          <Route path="/marketplace/my-listings" element={<StandardUserRoute><MyListingsPage /></StandardUserRoute>} />
+          <Route path="/marketplace/edit/:id" element={<StandardUserRoute><EditListingPage /></StandardUserRoute>} />
 
-          {/* Dev preview routes (no login needed) */}
-          <Route path="/dev/marketplace" element={<ListingsPage />} />
-          <Route path="/dev/marketplace/create" element={<CreateListingPage />} />
-          <Route path="/dev/marketplace/item/:id" element={<ItemDetailPage />} />
-          <Route path="/dev/marketplace/my-listings" element={<MyListingsPage />} />
-          <Route path="/dev/marketplace/edit/:id" element={<EditListingPage />} />
+          {/* Dev preview routes (restricted to standard users) */}
+          <Route path="/dev/marketplace" element={<StandardUserRoute><ListingsPage /></StandardUserRoute>} />
+          <Route path="/dev/marketplace/create" element={<StandardUserRoute><CreateListingPage /></StandardUserRoute>} />
+          <Route path="/dev/marketplace/item/:id" element={<StandardUserRoute><ItemDetailPage /></StandardUserRoute>} />
+          <Route path="/dev/marketplace/my-listings" element={<StandardUserRoute><MyListingsPage /></StandardUserRoute>} />
+          <Route path="/dev/marketplace/edit/:id" element={<StandardUserRoute><EditListingPage /></StandardUserRoute>} />
 
           
-          <Route path="/synergy" element={<ProtectedRoute><Synergy /></ProtectedRoute>} />
-          <Route path="/soulsync" element={<ProtectedRoute><SoulSyncHomePage /></ProtectedRoute>} />
-          <Route path="/soulsync/discover" element={<ProtectedRoute><SwipeFeedPage /></ProtectedRoute>} />
-          <Route path="/soulsync/connections" element={<ProtectedRoute><ConnectionListPage /></ProtectedRoute>} />
-          <Route path="/soulsync/profile/view/:id" element={<ProtectedRoute><SoulSyncProfilePage /></ProtectedRoute>} />
-          <Route path="/soulsync/chat" element={<ProtectedRoute><ChatPage /></ProtectedRoute>} />
-          <Route path="/soulsync/chat/:conversationId" element={<ProtectedRoute><ChatPage /></ProtectedRoute>} />
-          <Route path="/soulsync/profile" element={<ProtectedRoute><ProfileEditPage /></ProtectedRoute>} />
-          <Route path="/soulsync/music" element={<ProtectedRoute><SoulSyncMusicPage /></ProtectedRoute>} />
-          <Route path="/soulsync/nexia" element={<ProtectedRoute><NexiaPage /></ProtectedRoute>} />
+          <Route path="/synergy" element={<StandardUserRoute><Synergy /></StandardUserRoute>} />
+          <Route path="/soulsync" element={<StandardUserRoute><SoulSyncHomePage /></StandardUserRoute>} />
+          <Route path="/soulsync/discover" element={<StandardUserRoute><SwipeFeedPage /></StandardUserRoute>} />
+          <Route path="/soulsync/connections" element={<StandardUserRoute><ConnectionListPage /></StandardUserRoute>} />
+          <Route path="/soulsync/profile/view/:id" element={<StandardUserRoute><SoulSyncProfilePage /></StandardUserRoute>} />
+          <Route path="/soulsync/chat" element={<StandardUserRoute><ChatPage /></StandardUserRoute>} />
+          <Route path="/soulsync/chat/:conversationId" element={<StandardUserRoute><ChatPage /></StandardUserRoute>} />
+          <Route path="/soulsync/profile" element={<StandardUserRoute><ProfileEditPage /></StandardUserRoute>} />
+          <Route path="/soulsync/music" element={<StandardUserRoute><SoulSyncMusicPage /></StandardUserRoute>} />
+          <Route path="/soulsync/nexia" element={<StandardUserRoute><NexiaPage /></StandardUserRoute>} />
 
         </Routes>
       </main>

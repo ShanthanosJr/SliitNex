@@ -1,8 +1,14 @@
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
+import { useSelector } from 'react-redux';
+import { getStaffDashboardPath, isPrivilegedUser } from '../../../utils/staffDashboard';
 
 const UniMartHome = () => {
+    const { user } = useSelector((state) => state.auth);
+    const canAccessStaffDashboard = isPrivilegedUser(user);
+    const staffDashboardPath = getStaffDashboardPath(user);
+
     const cards = [
         {
             icon: '🍔',
@@ -24,7 +30,16 @@ const UniMartHome = () => {
             description: 'Quick printing service',
             path: '/unimart/print',
             color: 'from-purple-400/20 to-purple-600/20'
-        }
+        },
+        ...(canAccessStaffDashboard
+            ? [{
+                icon: '🧭',
+                title: 'Staff Dashboard',
+                description: 'Manage inventory and complaints',
+                path: staffDashboardPath,
+                color: 'from-emerald-400/20 to-emerald-600/20'
+            }]
+            : [])
     ];
 
     const containerVariants = {
@@ -70,7 +85,7 @@ const UniMartHome = () => {
                     variants={containerVariants}
                     initial="hidden"
                     animate="show"
-                    className="grid grid-cols-1 md:grid-cols-3 gap-8"
+                    className={`grid grid-cols-1 md:grid-cols-2 ${cards.length === 4 ? 'lg:grid-cols-4' : 'lg:grid-cols-3'} gap-8`}
                 >
                     {cards.map((card, idx) => (
                         <motion.div key={idx} variants={itemVariants}>

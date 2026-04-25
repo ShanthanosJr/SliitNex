@@ -1,4 +1,5 @@
 const User = require('../models/User');
+const AdminStaff = require('../models/AdminStaff');
 const jwt = require('jsonwebtoken');
 
 const generateToken = (id) => {
@@ -53,6 +54,11 @@ const registerUser = async (req, res) => {
 
         if (bio && bio.length > 500) {
             return res.status(400).json({ success: false, message: 'Bio must be less than 500 characters' });
+        }
+
+        const adminStaffUsernameExists = await AdminStaff.findOne({ username: username.toLowerCase() });
+        if (adminStaffUsernameExists) {
+            return res.status(400).json({ success: false, message: 'Username is reserved. Please choose another username.' });
         }
 
         const userExists = await User.findOne({ $or: [{ username }, { sliitId }, { email }] });
@@ -123,13 +129,37 @@ const registerUser = async (req, res) => {
 // @access  Public
 const loginUser = async (req, res) => {
     try {
-        const { identity, password } = req.body;
+        const { identity, password, isAdminStaffLogin = false } = req.body;
         
         if (!identity || !password) {
             return res.status(400).json({ success: false, message: 'Identity and password are required' });
         }
 
-        // Find user by username OR sliitId OR email
+        if (isAdminStaffLogin) {
+            const adminStaff = await AdminStaff.findOne({
+                username: identity.toLowerCase()
+            }).select('+password');
+
+            if (adminStaff && (await adminStaff.matchPassword(password))) {
+                const account = {
+                    _id: adminStaff._id,
+                    username: adminStaff.username,
+                    firstName: adminStaff.firstName,
+                    lastName: adminStaff.lastName,
+                    role: adminStaff.role,
+                    department: adminStaff.department || null
+                };
+
+                return res.json({
+                    success: true,
+                    user: account,
+                    token: generateToken(adminStaff._id)
+                });
+            }
+
+            return res.status(401).json({ success: false, message: 'Invalid admin/staff credentials.' });
+        }
+
         const user = await User.findOne({
             $or: [
                 { username: identity },
@@ -142,14 +172,14 @@ const loginUser = async (req, res) => {
             const userObj = user.toObject();
             delete userObj.password;
 
-            res.json({
+            return res.json({
                 success: true,
                 user: userObj,
                 token: generateToken(user._id)
             });
-        } else {
-            res.status(401).json({ success: false, message: 'Invalid credentials. Please check your username/ID and password.' });
         }
+
+        return res.status(401).json({ success: false, message: 'Invalid credentials. Please check your username/ID and password.' });
     } catch (error) {
         res.status(500).json({ success: false, message: error.message });
     }
@@ -159,6 +189,10 @@ const loginUser = async (req, res) => {
 // @route   GET /api/auth/profile
 // @access  Private
 const getUserProfile = async (req, res) => {
+    if (req.user?.accountType === 'staff') {
+        return res.json({ success: true, user: req.user });
+    }
+
     const user = await User.findById(req.user._id);
     if (user) {
         res.json({ success: true, user });
