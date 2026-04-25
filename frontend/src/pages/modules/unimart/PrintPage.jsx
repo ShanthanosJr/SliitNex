@@ -1,16 +1,15 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { useSelector, useDispatch } from 'react-redux';
-import { motion } from 'framer-motion';
 import UploadForm from '../../../components/unimart/UploadForm';
-import { setPrintRequests, addPrintRequest, setError, setLoading } from '../../../redux/slices/uniMartSlice';
+import { setPrintRequests, addPrintRequest, setError } from '../../../redux/slices/uniMartSlice';
 import { useUnimartAPI } from '../../../services/unimartService';
 import { generatePrintPDF } from '../../../utils/pdfGenerator';
 
 const PrintPage = () => {
     const dispatch = useDispatch();
     const api = useUnimartAPI();
-    const { printRequests, loading, error } = useSelector((state) => state.uniMart);
+    const { printRequests, error } = useSelector((state) => state.uniMart);
 
     const [uploadedFile, setUploadedFile] = useState(null);
     const [copies, setCopies] = useState(1);
@@ -61,6 +60,15 @@ const PrintPage = () => {
         calculateCost();
     }, [pageStart, pageEnd, printType, copies, api]);
 
+    const calculateEditCost = useCallback(async (pages, type, copiesNum) => {
+        try {
+            const response = await api.calculatePrintCost(pages, type, copiesNum);
+            setEditTotalCost(response.total);
+        } catch (err) {
+            console.error('Cost calculation error:', err);
+        }
+    }, [api]);
+
     // Calculate edit cost when edit parameters change
     useEffect(() => {
         if (editingPrintId) {
@@ -69,7 +77,7 @@ const PrintPage = () => {
                 calculateEditCost(numPages, editPrintType, editCopies);
             }
         }
-    }, [editPageStart, editPageEnd, editPrintType, editCopies, editingPrintId]);
+    }, [editPageStart, editPageEnd, editPrintType, editCopies, editingPrintId, calculateEditCost]);
 
     const handleFileUpload = async (file) => {
         try {
@@ -106,7 +114,6 @@ const PrintPage = () => {
                 uploadedFile.fileName,
                 totalCost
             );
-
             dispatch(addPrintRequest(response.printRequest));
             setShowConfirm(true);
             setUploadedFile(null);
@@ -154,15 +161,6 @@ const PrintPage = () => {
         calculateEditCost(request.pages, request.printType, request.copies);
     };
 
-    const calculateEditCost = async (pages, type, copiesNum) => {
-        try {
-            const response = await api.calculatePrintCost(pages, type, copiesNum);
-            setEditTotalCost(response.total);
-        } catch (err) {
-            console.error('Cost calculation error:', err);
-        }
-    };
-
     const handleConfirmEditPrintRequest = async () => {
         if (editPageEnd < editPageStart) {
             dispatch(setError('End page must be greater than or equal to start page'));
@@ -173,7 +171,7 @@ const PrintPage = () => {
             setPrintLoading(true);
             const numPages = editPageEnd - editPageStart + 1;
             
-            const response = await api.updatePrintRequest(
+            await api.updatePrintRequest(
                 editingPrintId,
                 editCopies,
                 editPrintType,
@@ -205,15 +203,12 @@ const PrintPage = () => {
                     ← Back to Uni-Mart
                 </Link>
 
-                <motion.div
-                    initial={{ opacity: 0, y: -20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                >
+                <div>
                     <h1 className="font-serif text-4xl md:text-5xl font-bold text-primary mb-4">
                         🖨️ Urgent Print Request
                     </h1>
                     <p className="text-text-secondary">Quick digital printing at your fingertips</p>
-                </motion.div>
+                </div>
             </div>
 
             {/* Content */}
@@ -226,21 +221,13 @@ const PrintPage = () => {
 
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-12">
                     {/* Upload Section */}
-                    <motion.div
-                        initial={{ opacity: 0, x: -20 }}
-                        animate={{ opacity: 1, x: 0 }}
-                        transition={{ duration: 0.5 }}
-                    >
+                    <div>
                         <h2 className="text-2xl font-bold text-text mb-6">Step 1: Upload Document</h2>
                         <UploadForm onUpload={handleFileUpload} loading={uploadLoading} />
-                    </motion.div>
+                    </div>
 
                     {/* Configuration Section */}
-                    <motion.div
-                        initial={{ opacity: 0, x: 20 }}
-                        animate={{ opacity: 1, x: 0 }}
-                        transition={{ duration: 0.5 }}
-                    >
+                    <div>
                         <h2 className="text-2xl font-bold text-text mb-6">Step 2: Configure Print</h2>
 
                         <div className="space-y-6">
@@ -349,23 +336,17 @@ const PrintPage = () => {
                                 {printLoading ? 'Confirming...' : 'Confirm Print Request'}
                             </button>
                         </div>
-                    </motion.div>
+                    </div>
                 </div>
 
                 {/* Print Requests History */}
                 {printRequests.length > 0 && (
                     <div className="mt-16 pt-16 border-t border-border">
                         <h2 className="text-2xl font-bold text-text mb-6">Your Print Requests</h2>
-                        <motion.div
-                            initial={{ opacity: 0 }}
-                            animate={{ opacity: 1 }}
-                            className="space-y-4"
-                        >
+                        <div className="space-y-4">
                             {printRequests.map((request) => (
-                                <motion.div
+                                <div
                                     key={request._id}
-                                    initial={{ opacity: 0, y: 10 }}
-                                    animate={{ opacity: 1, y: 0 }}
                                     className="border border-border bg-soft-surface rounded-lg p-6"
                                 >
                                     <div className="flex justify-between items-start mb-4">
@@ -378,9 +359,17 @@ const PrintPage = () => {
                                                 ? 'bg-yellow-400/20 text-yellow-600'
                                                 : request.status === 'ready'
                                                 ? 'bg-green-400/20 text-green-600'
+                                                : request.status === 'cancelled'
+                                                ? 'bg-red-400/20 text-red-600'
                                                 : 'bg-blue-400/20 text-blue-600'
                                         }`}>
-                                            {request.status === 'pending' ? '⏳ Pending' : request.status === 'ready' ? '✓ Ready' : '✓ Completed'}
+                                            {request.status === 'pending'
+                                                ? '⏳ Pending'
+                                                : request.status === 'ready'
+                                                ? '✓ Ready'
+                                                : request.status === 'cancelled'
+                                                ? '✕ Cancelled'
+                                                : '✓ Completed'}
                                         </span>
                                     </div>
                                     <div className="grid grid-cols-2 gap-4 text-sm mb-4">
@@ -421,9 +410,9 @@ const PrintPage = () => {
                                             </>
                                         )}
                                     </div>
-                                </motion.div>
+                                </div>
                             ))}
-                        </motion.div>
+                        </div>
                     </div>
                 )}
             </div>
@@ -431,11 +420,7 @@ const PrintPage = () => {
             {/* Confirmation Modal */}
             {showConfirm && (
                 <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-                    <motion.div
-                        initial={{ opacity: 0, scale: 0.9 }}
-                        animate={{ opacity: 1, scale: 1 }}
-                        className="bg-surface border border-border rounded-xl p-8 w-96 shadow-strong text-center"
-                    >
+                    <div className="bg-surface border border-border rounded-xl p-8 w-96 shadow-strong text-center">
                         <div className="text-6xl mb-4">✓</div>
                         <h2 className="text-2xl font-serif font-bold text-primary mb-4">Print Request Submitted!</h2>
                         <p className="text-text-secondary mb-6">Your document will be ready for pickup soon.</p>
@@ -445,18 +430,14 @@ const PrintPage = () => {
                         >
                             Close
                         </button>
-                    </motion.div>
+                    </div>
                 </div>
             )}
 
             {/* Cancel Confirmation Modal */}
             {showCancelConfirm && (
                 <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-                    <motion.div
-                        initial={{ opacity: 0, scale: 0.9 }}
-                        animate={{ opacity: 1, scale: 1 }}
-                        className="bg-surface border border-border rounded-xl p-8 w-96 shadow-strong text-center"
-                    >
+                    <div className="bg-surface border border-border rounded-xl p-8 w-96 shadow-strong text-center">
                         <div className="text-6xl mb-4">⚠️</div>
                         <h2 className="text-2xl font-serif font-bold text-text mb-4">Cancel Print Request?</h2>
                         <p className="text-text-secondary mb-6">Are you sure you want to cancel this print request? This action cannot be undone.</p>
@@ -477,18 +458,14 @@ const PrintPage = () => {
                                 Cancel Request
                             </button>
                         </div>
-                    </motion.div>
+                    </div>
                 </div>
             )}
 
             {/* Edit Print Request Modal */}
             {editingPrintId && (
                 <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 overflow-y-auto">
-                    <motion.div
-                        initial={{ opacity: 0, scale: 0.9 }}
-                        animate={{ opacity: 1, scale: 1 }}
-                        className="bg-surface border border-border rounded-xl p-8 w-full max-w-md shadow-strong my-8"
-                    >
+                    <div className="bg-surface border border-border rounded-xl p-8 w-full max-w-md shadow-strong my-8">
                         <h2 className="text-2xl font-bold text-text mb-6">Edit Print Request</h2>
                         
                         <div className="space-y-6">
@@ -601,7 +578,7 @@ const PrintPage = () => {
                                 </button>
                             </div>
                         </div>
-                    </motion.div>
+                    </div>
                 </div>
             )}
         </div>

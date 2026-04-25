@@ -196,6 +196,40 @@ export const unimartAPI = {
         return data;
     },
 
+    async getStaffPrintRequests(token, status) {
+        const query = new URLSearchParams();
+        if (status && status !== 'all') query.set('status', status);
+
+        const res = await fetch(`${API_BASE}/print/staff/all${query.toString() ? `?${query.toString()}` : ''}`, {
+            headers: {
+                'Authorization': `Bearer ${token}`
+            }
+        });
+
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+            throw new Error(data.message || 'Failed to fetch staff print requests');
+        }
+        return data;
+    },
+
+    async updateStaffPrintRequestStatus(printId, status, token) {
+        const res = await fetch(`${API_BASE}/print/staff/${printId}/status`, {
+            method: 'PUT',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${token}`
+            },
+            body: JSON.stringify({ status })
+        });
+
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+            throw new Error(data.message || 'Failed to update print request status');
+        }
+        return data;
+    },
+
     // ─── Reviews ───
     async submitReview(bookingId, itemId, rating, reviewText, category, cartItemIndex, token) {
         const payload = { 
@@ -516,6 +550,8 @@ export const useUnimartAPI = () => {
         getPrintRequests: () => unimartAPI.getPrintRequests(token),
         cancelPrintRequest: (printId) => unimartAPI.cancelPrintRequest(printId, token),
         updatePrintRequest: (printId, copies, type, pages, total) => unimartAPI.updatePrintRequest(printId, copies, type, pages, total, token),
+        getStaffPrintRequests: (status) => unimartAPI.getStaffPrintRequests(token, status),
+        updateStaffPrintRequestStatus: (printId, status) => unimartAPI.updateStaffPrintRequestStatus(printId, status, token),
 
         // Reviews
         submitReview: (bookingId, itemId, rating, reviewText, category, cartItemIndex) =>

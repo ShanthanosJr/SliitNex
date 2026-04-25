@@ -7,6 +7,7 @@ import {
     Box,
     ClipboardList,
     Eye,
+    FileText,
     MessageSquare,
     PackagePlus,
     Pencil,
@@ -89,6 +90,21 @@ const getStockTone = (stock) => {
     if (stock <= 0) return 'text-red-700';
     if (stock <= 5) return 'text-amber-700';
     return 'text-emerald-700';
+};
+
+const getPrintStatusTone = (status) => {
+    if (status === 'pending') return 'border-amber-400/40 bg-amber-500/10 text-amber-800';
+    if (status === 'ready') return 'border-emerald-400/40 bg-emerald-500/10 text-emerald-800';
+    if (status === 'cancelled') return 'border-red-400/40 bg-red-500/10 text-red-800';
+    return 'border-sky-400/40 bg-sky-500/10 text-sky-800';
+};
+
+const getPrintStatusLabel = (status) => {
+    if (status === 'pending') return 'Pending';
+    if (status === 'ready') return 'Accepted';
+    if (status === 'cancelled') return 'Cancelled';
+    if (status === 'completed') return 'Completed';
+    return toTitleCase(status);
 };
 
 const SectionCard = ({ id, eyebrow, title, description, action, children }) => (
@@ -188,16 +204,20 @@ const UniMartStaffDashboard = ({ dashboardType = 'canteen' }) => {
     const dashboardMeta = getDashboardMeta(dashboardType);
     const enforcedCategory = dashboardMeta.category;
     const sectionHomePath = enforcedCategory === 'food' ? '/unimart/food' : '/unimart/stationery';
+    const showPrintQueue = dashboardType === 'stationery';
+    const tabs = showPrintQueue ? [...TABS, 'prints'] : TABS;
 
     const [activeTab, setActiveTab] = useState('overview');
     const [inventory, setInventory] = useState([]);
     const [summary, setSummary] = useState(DEFAULT_SUMMARY);
     const [complaints, setComplaints] = useState([]);
     const [reviews, setReviews] = useState([]);
+    const [printRequests, setPrintRequests] = useState([]);
 
     const [inventoryFilters, setInventoryFilters] = useState({ category: enforcedCategory, availability: 'all' });
     const [complaintFilters, setComplaintFilters] = useState({ status: 'all', priority: 'all', category: enforcedCategory });
     const [reviewFilters, setReviewFilters] = useState({ category: enforcedCategory, rating: 'all', reply: 'all' });
+    const printFilters = { status: 'pending' };
 
     const [inventorySearch, setInventorySearch] = useState('');
     const [complaintSearch, setComplaintSearch] = useState('');
@@ -218,6 +238,7 @@ const UniMartStaffDashboard = ({ dashboardType = 'canteen' }) => {
     const [loadingInventory, setLoadingInventory] = useState(true);
     const [loadingComplaints, setLoadingComplaints] = useState(true);
     const [loadingReviews, setLoadingReviews] = useState(true);
+    const [loadingPrintRequests, setLoadingPrintRequests] = useState(true);
     const [activeAction, setActiveAction] = useState('');
     const [error, setError] = useState('');
     const [success, setSuccess] = useState('');
@@ -328,6 +349,18 @@ const UniMartStaffDashboard = ({ dashboardType = 'canteen' }) => {
         }
     }, [api, reviewFilters]);
 
+    const loadPrintRequests = useCallback(async () => {
+        try {
+            setLoadingPrintRequests(true);
+            const data = await api.getStaffPrintRequests(printFilters.status);
+            setPrintRequests(data.printRequests || []);
+        } catch (err) {
+            setError(err.message || 'Failed to load print requests');
+        } finally {
+            setLoadingPrintRequests(false);
+        }
+    }, [api, printFilters.status]);
+
     useEffect(() => {
         if (isStaff) {
             loadInventory();
@@ -345,6 +378,12 @@ const UniMartStaffDashboard = ({ dashboardType = 'canteen' }) => {
             loadReviews();
         }
     }, [isStaff, loadReviews]);
+
+    useEffect(() => {
+        if (isStaff && showPrintQueue) {
+            loadPrintRequests();
+        }
+    }, [isStaff, showPrintQueue, loadPrintRequests]);
 
     const filteredInventory = useMemo(() => {
         const searchTerm = inventorySearch.trim().toLowerCase();
@@ -439,6 +478,11 @@ const UniMartStaffDashboard = ({ dashboardType = 'canteen' }) => {
         [complaints]
     );
 
+    const pendingPrintRequestsCount = useMemo(
+        () => printRequests.filter((request) => request.status === 'pending').length,
+        [printRequests]
+    );
+
     const unresolvedComplaintReplies = useMemo(
         () => complaints.filter((complaint) => !complaint.staffReply?.message).length,
         [complaints]
@@ -468,7 +512,12 @@ const UniMartStaffDashboard = ({ dashboardType = 'canteen' }) => {
         setActiveAction('refresh-all');
 
         try {
-            await Promise.all([loadInventory(), loadComplaints(), loadReviews()]);
+            await Promise.all([
+                loadInventory(),
+                loadComplaints(),
+                loadReviews(),
+                showPrintQueue ? loadPrintRequests() : Promise.resolve()
+            ]);
             setSuccess('Dashboard data refreshed');
         } catch (err) {
             setError(err.message || 'Failed to refresh dashboard');
@@ -714,6 +763,21 @@ const UniMartStaffDashboard = ({ dashboardType = 'canteen' }) => {
         }
     };
 
+    const handlePrintRequestStatus = async (printId, status) => {
+        clearStatus();
+
+        try {
+            setActiveAction(`print-${printId}`);
+            await api.updateStaffPrintRequestStatus(printId, status);
+            await loadPrintRequests();
+            setSuccess(`Print request ${status === 'ready' ? 'accepted' : 'cancelled'} successfully`);
+        } catch (err) {
+            setError(err.message || 'Failed to update print request');
+        } finally {
+            setActiveAction('');
+        }
+    };
+
     const overviewCards = [
         {
             icon: Box,
@@ -742,7 +806,14 @@ const UniMartStaffDashboard = ({ dashboardType = 'canteen' }) => {
             value: pendingReviewReplies,
             note: `${reviews.length} reviews loaded, avg ${averageReviewRating} stars`,
             accent: 'from-sky-500/18 via-sky-500/10 to-transparent'
-        }
+        },
+        ...(showPrintQueue ? [{
+            icon: FileText,
+            label: 'Print Queue',
+            value: pendingPrintRequestsCount,
+            note: `${printRequests.length} pending requests in the stationery queue`,
+            accent: 'from-violet-500/18 via-violet-500/10 to-transparent'
+        }] : [])
     ];
 
     return (
@@ -813,7 +884,7 @@ const UniMartStaffDashboard = ({ dashboardType = 'canteen' }) => {
                         </div>
 
                         <div className="flex flex-wrap items-center gap-2">
-                            {TABS.map((tab) => (
+                            {tabs.map((tab) => (
                                 <a
                                     key={tab}
                                     href={`#${tab}`}
@@ -1439,6 +1510,112 @@ const UniMartStaffDashboard = ({ dashboardType = 'canteen' }) => {
                                     </div>
                                 </div>
                             </SectionCard>
+
+                            {showPrintQueue && (
+                                <SectionCard
+                                    id="prints"
+                                    eyebrow="Prints"
+                                    title="Print request queue"
+                                    description="Review stationery print jobs, accept requests that are ready to process, or cancel ones you cannot handle."
+                                    action={
+                                        <button
+                                            onClick={loadPrintRequests}
+                                            disabled={loadingPrintRequests}
+                                            className="rounded-full border border-border bg-background px-4 py-2 text-sm font-semibold text-text-secondary transition hover:border-primary hover:text-primary disabled:opacity-60"
+                                        >
+                                            Refresh print queue
+                                        </button>
+                                    }
+                                >
+                                    <div className="space-y-4">
+                                        {loadingPrintRequests ? (
+                                            <EmptyState
+                                                title="Loading print requests"
+                                                description="Fetching the latest stationery print queue."
+                                            />
+                                        ) : printRequests.length === 0 ? (
+                                            <EmptyState
+                                                title="No print requests"
+                                                description="There are no print requests in the queue right now."
+                                            />
+                                        ) : (
+                                            printRequests.map((request) => {
+                                                const requesterName = request.userId?.firstName
+                                                    ? `${request.userId.firstName} ${request.userId?.lastName || ''}`.trim()
+                                                    : request.userId?.username || 'Student';
+                                                const requestActionId = `print-${request.printId}`;
+
+                                                return (
+                                                    <div key={request._id} className="rounded-[1.6rem] border border-border bg-soft-surface/70 p-5 shadow-sm">
+                                                        <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+                                                            <div className="min-w-0">
+                                                                <div className="flex flex-wrap items-center gap-3">
+                                                                    <p className="text-[11px] uppercase tracking-[0.24em] text-text-secondary">Print ID: {request.printId}</p>
+                                                                    <span className={`rounded-full border px-3 py-1 text-xs font-semibold ${getPrintStatusTone(request.status)}`}>
+                                                                        {getPrintStatusLabel(request.status)}
+                                                                    </span>
+                                                                </div>
+
+                                                                <h3 className="mt-3 text-xl font-semibold text-text">{request.fileName}</h3>
+                                                                <p className="mt-2 text-sm text-text-secondary">Requested by {requesterName}</p>
+
+                                                                <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                                                                    <div className="rounded-2xl border border-border bg-background/80 p-4">
+                                                                        <p className="text-xs uppercase tracking-[0.2em] text-text-secondary">Copies</p>
+                                                                        <p className="mt-2 text-lg font-semibold text-text">{request.copies}</p>
+                                                                    </div>
+                                                                    <div className="rounded-2xl border border-border bg-background/80 p-4">
+                                                                        <p className="text-xs uppercase tracking-[0.2em] text-text-secondary">Pages</p>
+                                                                        <p className="mt-2 text-lg font-semibold text-text">{request.pages}</p>
+                                                                    </div>
+                                                                    <div className="rounded-2xl border border-border bg-background/80 p-4">
+                                                                        <p className="text-xs uppercase tracking-[0.2em] text-text-secondary">Type</p>
+                                                                        <p className="mt-2 text-lg font-semibold text-text">{request.printType === 'bw' ? 'Black & White' : 'Color'}</p>
+                                                                    </div>
+                                                                    <div className="rounded-2xl border border-border bg-background/80 p-4">
+                                                                        <p className="text-xs uppercase tracking-[0.2em] text-text-secondary">Total</p>
+                                                                        <p className="mt-2 text-lg font-semibold text-text">Rs. {request.total}</p>
+                                                                    </div>
+                                                                </div>
+                                                            </div>
+
+                                                            <div className="flex shrink-0 flex-col gap-2 lg:w-44">
+                                                                {request.status === 'pending' ? (
+                                                                    <>
+                                                                        <button
+                                                                            onClick={() => handlePrintRequestStatus(request.printId, 'ready')}
+                                                                            disabled={activeAction === requestActionId}
+                                                                            className="rounded-full border border-emerald-500/30 bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+                                                                        >
+                                                                            Accept
+                                                                        </button>
+                                                                        <button
+                                                                            onClick={() => {
+                                                                                const confirmed = window.confirm(`Cancel print request ${request.printId}?`);
+                                                                                if (confirmed) {
+                                                                                    handlePrintRequestStatus(request.printId, 'cancelled');
+                                                                                }
+                                                                            }}
+                                                                            disabled={activeAction === requestActionId}
+                                                                            className="rounded-full border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-sm font-semibold text-red-700 transition hover:bg-red-500/15 disabled:cursor-not-allowed disabled:opacity-60"
+                                                                        >
+                                                                            Cancel
+                                                                        </button>
+                                                                    </>
+                                                                ) : (
+                                                                    <div className="rounded-2xl border border-border bg-background/80 px-4 py-3 text-sm text-text-secondary">
+                                                                        Finalized requests cannot be changed.
+                                                                    </div>
+                                                                )}
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                );
+                                            })
+                                        )}
+                                    </div>
+                                </SectionCard>
+                            )}
 
                             <SectionCard
                                 id="reviews"

@@ -986,8 +986,9 @@ router.delete('/print/:printId', protect, async (req, res) => {
             });
         }
 
-        // Delete the print request
-        await PrintRequest.deleteOne({ _id: printRequest._id });
+        // Mark the request as cancelled so the final state remains visible
+        printRequest.status = 'cancelled';
+        await printRequest.save();
 
         res.json({ 
             success: true, 
@@ -1033,6 +1034,89 @@ router.put('/print/:printId', protect, async (req, res) => {
         res.json({
             success: true,
             message: 'Print request updated successfully',
+            printRequest: {
+                printId: printRequest.printId,
+                fileName: printRequest.fileName,
+                copies: printRequest.copies,
+                type: printRequest.printType,
+                pages: printRequest.pages,
+                total: printRequest.total,
+                status: printRequest.status
+            }
+        });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+});
+
+// @desc    Get all print requests for staff dashboard
+// @route   GET /api/unimart/print/staff/all
+// @access  Private - Staff/Admin/Management only
+router.get('/print/staff/all', protect, checkRole(STAFF_ROLES), async (req, res) => {
+    try {
+        const { status } = req.query;
+        const query = {};
+
+        if (status && ['pending', 'ready', 'completed', 'cancelled'].includes(status)) {
+            query.status = status;
+        }
+
+        const printRequests = await PrintRequest.find(query)
+            .populate('userId', 'firstName lastName username sliitId email')
+            .sort({ createdAt: -1 });
+
+        res.json({
+            success: true,
+            printRequests: printRequests.map((request) => ({
+                _id: request._id,
+                printId: request.printId,
+                userId: request.userId,
+                fileUrl: request.fileUrl,
+                fileName: request.fileName,
+                copies: request.copies,
+                printType: request.printType,
+                pages: request.pages,
+                total: request.total,
+                status: request.status,
+                createdAt: request.createdAt,
+                updatedAt: request.updatedAt
+            }))
+        });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+});
+
+// @desc    Update a print request status for staff dashboard
+// @route   PUT /api/unimart/print/staff/:printId/status
+// @access  Private - Staff/Admin/Management only
+router.put('/print/staff/:printId/status', protect, checkRole(STAFF_ROLES), async (req, res) => {
+    try {
+        const { status } = req.body;
+
+        if (!['ready', 'cancelled'].includes(status)) {
+            return res.status(400).json({ success: false, message: 'Status must be ready or cancelled' });
+        }
+
+        const printRequest = await PrintRequest.findOne({ printId: req.params.printId });
+
+        if (!printRequest) {
+            return res.status(404).json({ success: false, message: 'Print request not found' });
+        }
+
+        if (printRequest.status !== 'pending') {
+            return res.status(400).json({
+                success: false,
+                message: `Cannot update print request with status: ${printRequest.status}`
+            });
+        }
+
+        printRequest.status = status;
+        await printRequest.save();
+
+        res.json({
+            success: true,
+            message: `Print request ${status === 'ready' ? 'accepted' : 'cancelled'} successfully`,
             printRequest: {
                 printId: printRequest.printId,
                 fileName: printRequest.fileName,

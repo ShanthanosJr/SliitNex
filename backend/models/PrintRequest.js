@@ -9,7 +9,7 @@ const PrintRequestSchema = new mongoose.Schema({
     printType: { type: String, enum: ['bw', 'color'], required: true }, // black & white or color
     pages: { type: Number, required: true, min: 1 },
     total: { type: Number, required: true },
-    status: { type: String, enum: ['pending', 'ready', 'completed'], default: 'pending' }
+    status: { type: String, enum: ['pending', 'ready', 'completed', 'cancelled'], default: 'pending' }
 }, { timestamps: true });
 
 module.exports = mongoose.model('PrintRequest', PrintRequestSchema);
