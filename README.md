@@ -371,8 +371,8 @@ Base URL: `http://localhost:5000/api`
 | Member | Module | Status |
 |---|---|---|
 | Member 01 | 🛒 Uni-Mart | ✅ Complete |
-| Member 02 | 🏪 Campus Marketplace | 🔧 In Progress |
-| Member 03 | 🤝 Project Synergy | 🔧 In Progress |
+| Member 02 | 🏪 Campus Marketplace |  ✅ Complete|
+| Member 03 | 🤝 Project Synergy | ✅ Complete  |
 | Member 04 | 💜 Soul Sync | ✅ Complete |
 
 ---
